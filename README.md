@@ -170,6 +170,7 @@ flutter build ios --release --no-codesign
 
 - [Implemented Features Reference (`docs/FEATURES.md`)](docs/FEATURES.md)
 - [Material 3 Expressive Design System (`docs/DESIGN.md`)](docs/DESIGN.md)
+- [Privacy Policy (`PRIVACY.md`)](PRIVACY.md)
 
 ---
 
