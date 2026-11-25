@@ -1,0 +1,376 @@
+name: Release Build & Publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag name (e.g. v0.7.0) when running manually'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.50.0'
+
+jobs:
+  verify:
+    name: Analyze & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze lib/ test/
+
+      - name: Run core unit & supporter tests
+        run: |
+          flutter test \
+            test/ui/supporter/supporter_and_themes_test.dart \
+            test/data/feed/ \
+            test/data/api/e621_api_client_test.dart
+
+  android:
+    name: Android (FOSS + Full APK + Play AAB)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve version tag
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Android release signing (if secrets are provided)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.E305_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.E305_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.E305_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.E305_KEY_PASSWORD }}
+        run: |
+          if [[ -n "${KEYSTORE_BASE64}" && -n "${KEYSTORE_PASSWORD}" && -n "${KEY_ALIAS}" && -n "${KEY_PASSWORD}" ]]; then
+            echo "${KEYSTORE_BASE64}" | base64 --decode > android/release-keystore.jks
+            cat <<EOF > android/key.properties
+          storeFile=release-keystore.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Android release signing configured from repository secrets."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::E305_KEYSTORE_* secrets not configured; APKs will be built with default signing."
+          fi
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build Android FOSS split APKs (zero Google SDKs)
+        run: flutter build apk --flavor foss --release --split-per-abi
+
+      - name: Build Android Full split APKs (GitHub — Play Billing + Gemini Nano)
+        run: |
+          flutter build apk \
+            --flavor full \
+            --release \
+            --split-per-abi \
+            --obfuscate \
+            --split-debug-info=build/debug-info-android-github \
+            --dart-define=E305_DISTRIBUTION=github
+
+      - name: Build Android Full Play Store App Bundle (.aab)
+        run: |
+          flutter build appbundle \
+            --flavor full \
+            --release \
+            --obfuscate \
+            --split-debug-info=build/debug-info-android-play \
+            --dart-define=E305_DISTRIBUTION=play_store
+
+      - name: Stage release files
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dist/release dist/play-store dist/debug-info
+
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-${abi}-foss-release.apk" \
+               "dist/release/e305-${TAG}-android-foss-${abi}.apk"
+            cp "build/app/outputs/flutter-apk/app-${abi}-full-release.apk" \
+               "dist/release/e305-${TAG}-android-full-${abi}.apk"
+          done
+
+          cp build/app/outputs/bundle/fullRelease/app-full-release.aab \
+             "dist/play-store/e305-${TAG}-android-play-store.aab"
+
+          tar -czf "dist/debug-info/e305-${TAG}-android-debug-info.tar.gz" \
+            -C build debug-info-android-github debug-info-android-play
+
+          (cd dist/release && sha256sum *.apk > SHA256SUMS-android.txt)
+
+      - name: Clean up keystore files
+        if: always()
+        run: rm -f android/release-keystore.jks android/key.properties
+
+      - name: Upload Android GitHub release APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: dist/release/*
+
+      - name: Upload Play Store AAB & debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-play-store-and-symbols
+          path: |
+            dist/play-store/*
+            dist/debug-info/*
+
+  linux:
+    name: Linux (x64)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libmpv-dev mpv
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve version tag
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build Linux release
+        run: |
+          flutter pub get
+          flutter build linux --release
+
+      - name: Package Linux bundle
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dist/release
+          tar -czf "dist/release/e305-${TAG}-linux-x64.tar.gz" \
+            -C build/linux/x64/release/bundle .
+          (cd dist/release && sha256sum *.tar.gz > SHA256SUMS-linux.txt)
+
+      - name: Upload Linux release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: dist/release/*
+
+  windows:
+    name: Windows (x64)
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve version tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.release_tag }}" -ne "") {
+            $tag = "${{ inputs.release_tag }}"
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Build Windows release
+        run: |
+          flutter pub get
+          flutter build windows --release
+
+      - name: Package Windows bundle
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          New-Item -ItemType Directory -Force -Path dist/release | Out-Null
+          $zipPath = "dist/release/e305-$tag-windows-x64.zip"
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLower()
+          "$hash  e305-$tag-windows-x64.zip" | Out-File -Encoding ascii "dist/release/SHA256SUMS-windows.txt"
+
+      - name: Upload Windows release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/release/*
+
+  macos:
+    name: macOS (Unofficial)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve version tag
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build macOS release
+        run: |
+          flutter pub get
+          flutter build macos --release
+
+      - name: Bundle MIT ONNX Runtime into macOS app
+        run: |
+          chmod +x macos/scripts/bundle_onnxruntime.sh
+          ./macos/scripts/bundle_onnxruntime.sh build/macos/Build/Products/Release/e305.app/Contents/Frameworks
+
+      - name: Package macOS release zip
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dist/release
+          (cd build/macos/Build/Products/Release && zip -r -y "${GITHUB_WORKSPACE}/dist/release/e305-${TAG}-macos-unofficial.zip" e305.app)
+          (cd dist/release && shasum -a 256 *.zip > SHA256SUMS-macos.txt)
+
+      - name: Upload macOS release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/release/*
+
+  ios-unofficial:
+    name: iOS (Unofficial Unsigned IPA)
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve version tag
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned iOS release app
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA for sideloading
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p dist/ipa/Payload dist/release
+          cp -R build/ios/iphoneos/Runner.app dist/ipa/Payload/
+          (cd dist/ipa && zip -r -y "${GITHUB_WORKSPACE}/dist/release/e305-${TAG}-ios-unofficial-unsigned.ipa" Payload)
+          (cd dist/release && shasum -a 256 *.ipa > SHA256SUMS-ios.txt)
+
+      - name: Upload unofficial iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: dist/release/*
+
+  publish-release:
+    name: Create Draft GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, linux, windows, macos, ios-unofficial]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: all-release-assets
+          merge-multiple: true
+
+      - name: Combine SHA-256 checksums
+        run: |
+          cd all-release-assets
+          cat SHA256SUMS-*.txt | sort > SHA256SUMS.txt
+          rm -f SHA256SUMS-*.txt
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: all-release-assets/*
+          body: |
+            ## Downloads
+
+            - **Android (`foss`)**: Pure open-source APK with zero Google SDKs (F-Droid / IzzyOnDroid compatible). Use `arm64-v8a` for modern phones.
+            - **Android (`full`)**: Includes Google Play Billing (voluntary donations) and Google ML Kit Gemini Nano on-device AI tagging.
+            - **Linux / Windows**: Portable desktop bundles with bundled MIT ONNX Runtime for offline AI auto-tagging.
+            - **macOS (Unofficial)**: Unsigned macOS `.app` bundle with bundled MIT ONNX Runtime.
+            - **iOS (Unofficial Unsigned `.ipa`)**: Sideloadable via AltStore, SideStore, TrollStore, or Sideloadly (no iOS billing).
+
+            > All app features — including all 20 color palettes, Pure-Black AMOLED dark mode, and all 6 custom app icons — are **100% free** across every build.
+            >
+            > **Community Milestones:** `$200` for official signed iOS & macOS store releases · `$3,000` for dedicated Apple hardware & proper native iOS/macOS versions.
+            > Support development voluntarily via [GitHub Sponsors](https://github.com/sponsors/snuffyslime) (0% fee), [Patreon](https://www.patreon.com/snuffyslime), or Google Play Billing.

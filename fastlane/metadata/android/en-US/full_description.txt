@@ -1,0 +1,8 @@
+e305 is a fast, open-source, Material 3 Expressive client for e621 and e926 built directly on the native API (no WebView wrappers).
+
+Features:
+* Browse Search, Personalized Feed, Hot, Favorites, History, Pools, Sets, Wiki, Tags, Artists, Comments, Forums, Blips, Notes, DMails, Popular Archive, Search Trends, and Reverse Image Search.
+* Followed Tags tracking with background sync and grouped notifications.
+* Native post, pool, and daily DB export downloading with Android SAF folder support and foreground progress notifications.
+* Local on-device ONNX AI auto-tagging support (bring your own model; no proprietary cloud SDKs in the FOSS build).
+* Offline tag autocomplete database, blacklist management, DText and Markdown composers, and Material You Dynamic Color theming.
