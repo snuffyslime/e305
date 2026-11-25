@@ -38,6 +38,7 @@ final class AiTaggerChannelHandler {
 
   private static func checkAvailability() -> String {
     #if canImport(FoundationModels)
+    #if E305_APPLE_MULTIMODAL_FOUNDATION_MODELS
     if #available(iOS 27.0, *) {
       switch SystemLanguageModel.default.availability {
       case .available:
@@ -48,6 +49,7 @@ final class AiTaggerChannelHandler {
         return "unavailable"
       }
     }
+    #endif
     if #available(iOS 26.0, *) {
       return "requires_os_27"
     }
@@ -74,7 +76,7 @@ final class AiTaggerChannelHandler {
     prompt: String,
     result: @escaping FlutterResult
   ) {
-    #if canImport(FoundationModels)
+    #if canImport(FoundationModels) && E305_APPLE_MULTIMODAL_FOUNDATION_MODELS
     if #available(iOS 27.0, *) {
       guard let fileUrl = isRegularNonSymlinkFile(path: imagePath) else {
         result(
@@ -111,6 +113,7 @@ final class AiTaggerChannelHandler {
       return
     }
     #endif
+    let _ = isRegularNonSymlinkFile(path: imagePath)
     result(
       FlutterError(
         code: "UNAVAILABLE",
