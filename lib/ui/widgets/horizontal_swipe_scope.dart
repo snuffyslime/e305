@@ -7,24 +7,35 @@ import 'package:material_ui/material_ui.dart';
 /// Priority tiers for content-area horizontal swipe navigation.
 ///
 /// Higher-priority controls (smaller [index]) take precedence when a screen
-/// hosts multiple switchable chrome elements (for example, Forums renders both
-/// an `AppSegmentedPillBar` for Topics/Posts and a `ListingFilterChipStrip`
-/// for categories alongside a `ListingPagerBar`).
+/// hosts multiple switchable chrome elements.
+///
+/// [pager] takes top priority whenever a screen has multiple pages so phone
+/// users (where the visible pager pill is hidden) can always swipe between
+/// pages; on single-page or non-paginated screens, swipes step [modeTabs] or
+/// [filterChips] instead.
 enum AppHorizontalSwipePriority {
-  /// Top-level screen mode tabs (`AppSegmentedPillBar`, e.g. Forums
-  /// Topics/Posts, Popular Archive Day/Week/Month, Search Trends, Reverse
-  /// Search, Tag Proposals, Upload Post, Staff Modqueue).
+  /// Paginated listing / feed page switching (`ListingBottomSearchDock`,
+  /// `ListingFloatingBottomActions`, or standalone `ListingPagerBar`).
+  pager,
+
+  /// Top-level screen mode tabs (`AppSegmentedPillBar`, e.g. Upload Post,
+  /// Reverse Search, Popular Archive, Search Trends, Admin Governance).
   modeTabs,
 
-  /// Horizontal filter chip strips (`ListingFilterChipStrip`, e.g. Bans
-  /// All/Active/Expired, Tags categories, Pools All/Series/Collection, DMails,
-  /// Avoid Posting, Mod Actions, Takedowns, My Uploads, Staff queues).
+  /// Horizontal filter chip strips (`ListingFilterChipStrip`) on non-paginated
+  /// or single-page screens.
   filterChips,
+}
 
-  /// Fallback page switcher (`ListingBottomSearchDock` /
-  /// `ListingFloatingBottomActions` pager) when no mode tabs or filter chips
-  /// claim the swipe gesture.
-  pager,
+/// Width of the hamburger-menu proximity zone on phones where an inward
+/// horizontal swipe opens the navigation drawer instead of switching pages or
+/// internal menus.
+///
+/// Sized comfortably past Android's ~24dp system-back gesture strip (`~104dp`
+/// on typical phones, clamped to `[84, 112]` / 28% of viewport width).
+double hamburgerMenuSwipeZoneWidth(double screenWidth) {
+  if (screenWidth <= 0) return 96.0;
+  return (screenWidth * 0.28).clamp(84.0, 112.0);
 }
 
 /// Registration descriptor for a swipeable control inside an
@@ -174,6 +185,10 @@ class AppHorizontalSwipeDetector extends StatefulWidget {
     required this.child,
     this.onStep,
     this.controller,
+    this.onOpenDrawer,
+    this.drawerOnRight = false,
+    this.drawerZoneWidth,
+    this.oppositeEdgeExclusionWidth = 20.0,
     this.enabled = true,
     this.excludeScreenEdges = true,
     this.edgeExclusionWidth = 72.0,
@@ -193,17 +208,39 @@ class AppHorizontalSwipeDetector extends StatefulWidget {
   /// Optional explicit controller override when [onStep] is null.
   final AppHorizontalSwipeController? controller;
 
+  /// Optional callback invoked on phones when a swipe starts close to the
+  /// hamburger-menu side of the screen (left side in normal mode, right side
+  /// when [drawerOnRight] is `true`) and moves inward toward the screen center.
+  ///
+  /// When non-null, swipes starting *outside* the hamburger-menu proximity zone
+  /// switch pages or internal menus instead of opening the drawer.
+  final VoidCallback? onOpenDrawer;
+
+  /// Whether the hamburger menu & navigation drawer live on the right edge
+  /// (`AppSettings.leftHandedMode`).
+  final bool drawerOnRight;
+
+  /// Optional explicit width of the hamburger-menu proximity strip. Defaults
+  /// to [hamburgerMenuSwipeZoneWidth] when [onOpenDrawer] is provided.
+  final double? drawerZoneWidth;
+
+  /// Thin system-back margin on the opposite (non-drawer) screen edge when
+  /// [onOpenDrawer] is provided and [excludeScreenEdges] is `true`.
+  final double oppositeEdgeExclusionWidth;
+
   /// When `false`, horizontal swipe detection is disabled completely so inner
   /// drag interactions (such as grid multi-select drag) run unimpeded.
   final bool enabled;
 
-  /// When `true`, drags starting within [edgeExclusionWidth] logical pixels of
-  /// the left or right viewport edge are ignored so phone drawer edge-swipes
-  /// and system back gestures remain undisturbed.
+  /// When `true` and [onOpenDrawer] is null, drags starting within
+  /// [edgeExclusionWidth] logical pixels of either viewport edge are ignored.
+  /// When [onOpenDrawer] is non-null, drags near the drawer edge open the
+  /// drawer on inward swipes while only [oppositeEdgeExclusionWidth] is
+  /// excluded on the opposite edge.
   final bool excludeScreenEdges;
 
   /// Width in logical pixels excluded on both left and right viewport edges
-  /// when [excludeScreenEdges] is `true`.
+  /// when [excludeScreenEdges] is `true` and [onOpenDrawer] is null.
   final double edgeExclusionWidth;
 
   /// Minimum horizontal travel (`|dx|`) required for a slow drag to trigger.
@@ -225,12 +262,15 @@ class AppHorizontalSwipeDetector extends StatefulWidget {
 class _AppHorizontalSwipeDetectorState
     extends State<AppHorizontalSwipeDetector> {
   static const double _maxVerticalScrollBeforeIgnore = 12.0;
+  static const double _hamburgerBottomCornerExtraWidth = 36.0;
+  static const double _hamburgerBottomCornerHeight = 160.0;
 
   final Set<int> _downPointers = <int>{};
   int? _activePointer;
   Offset? _startPosition;
   VelocityTracker? _velocityTracker;
   bool _dragIgnored = false;
+  bool _startedNearHamburgerMenu = false;
   bool _consumedByHorizontalScroll = false;
   double _verticalScrollAccumulated = 0.0;
   int _downSuppressionToken = 0;
@@ -243,6 +283,7 @@ class _AppHorizontalSwipeDetectorState
     _startPosition = null;
     _velocityTracker = null;
     _dragIgnored = false;
+    _startedNearHamburgerMenu = false;
     _consumedByHorizontalScroll = false;
     _verticalScrollAccumulated = 0.0;
     _downSuppressionToken = 0;
@@ -273,9 +314,35 @@ class _AppHorizontalSwipeDetectorState
       return;
     }
 
-    if (widget.excludeScreenEdges && widget.edgeExclusionWidth > 0) {
-      final screenWidth = MediaQuery.maybeSizeOf(context)?.width;
-      if (screenWidth != null && screenWidth > 0) {
+    final screenSize = MediaQuery.maybeSizeOf(context);
+    final screenWidth = screenSize?.width;
+    final screenHeight = screenSize?.height;
+    if (screenWidth != null && screenWidth > 0) {
+      if (widget.onOpenDrawer != null) {
+        final zone =
+            widget.drawerZoneWidth ?? hamburgerMenuSwipeZoneWidth(screenWidth);
+        final nearBottom =
+            screenHeight != null &&
+            event.position.dy >= screenHeight - _hamburgerBottomCornerHeight;
+        final effectiveZone =
+            nearBottom ? zone + _hamburgerBottomCornerExtraWidth : zone;
+        _startedNearHamburgerMenu = widget.drawerOnRight
+            ? event.position.dx >= screenWidth - effectiveZone
+            : event.position.dx <= effectiveZone;
+
+        if (widget.excludeScreenEdges &&
+            widget.oppositeEdgeExclusionWidth > 0 &&
+            !_startedNearHamburgerMenu) {
+          final inOppositeEdge = widget.drawerOnRight
+              ? event.position.dx < widget.oppositeEdgeExclusionWidth
+              : event.position.dx >
+                    screenWidth - widget.oppositeEdgeExclusionWidth;
+          if (inOppositeEdge) {
+            _dragIgnored = true;
+            return;
+          }
+        }
+      } else if (widget.excludeScreenEdges && widget.edgeExclusionWidth > 0) {
         if (event.position.dx < widget.edgeExclusionWidth ||
             event.position.dx > screenWidth - widget.edgeExclusionWidth) {
           _dragIgnored = true;
@@ -306,6 +373,7 @@ class _AppHorizontalSwipeDetectorState
     if (event.pointer != _activePointer) return;
 
     final ignored = _dragIgnored;
+    final startedNearHamburger = _startedNearHamburgerMenu;
     final consumedByHorizontal = _consumedByHorizontalScroll;
     final start = _startPosition;
     final end = event.position;
@@ -350,6 +418,18 @@ class _AppHorizontalSwipeDetectorState
     final delta = totalDx != 0
         ? (totalDx < 0 ? 1 : -1)
         : (velocityX < 0 ? 1 : -1);
+
+    final openDrawer = widget.onOpenDrawer;
+    if (openDrawer != null && startedNearHamburger) {
+      final opensDrawerDirection = widget.drawerOnRight
+          ? delta > 0
+          : delta < 0;
+      if (opensDrawerDirection) {
+        unawaited(HapticFeedback.selectionClick());
+        openDrawer();
+        return;
+      }
+    }
 
     final directOnStep = widget.onStep;
     if (directOnStep != null) {

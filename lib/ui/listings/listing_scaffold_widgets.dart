@@ -201,6 +201,68 @@ Future<void> _openListingJumpToPageDialog({
 }
 
 class _ListingPagerBarState extends State<ListingPagerBar> {
+  AppHorizontalSwipeController? _swipeController;
+  VoidCallback? _unregisterSwipe;
+  bool _routeIsCurrent = true;
+
+  bool _isStandalonePagerSwipeActive() {
+    if (!mounted || !_routeIsCurrent) return false;
+    return widget.canGoPrevious || widget.canGoNext;
+  }
+
+  bool _handleStandalonePagerSwipeStep(int delta) {
+    if (!mounted || !_routeIsCurrent) return false;
+    if (delta > 0) {
+      if (!widget.canGoNext) return false;
+      widget.onNext();
+      if (!shouldShowPageSwitcher(context)) {
+        showTransientPageIndicator(context, widget.page + 1);
+      }
+      return true;
+    }
+    if (delta < 0) {
+      if (!widget.canGoPrevious) return false;
+      widget.onPrevious();
+      if (!shouldShowPageSwitcher(context)) {
+        showTransientPageIndicator(context, math.max(1, widget.page - 1));
+      }
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    final shouldRegisterStandalone = !shouldShowPageSwitcher(context);
+    final nextController = shouldRegisterStandalone
+        ? AppHorizontalSwipeScope.maybeOf(context)
+        : null;
+    if (!identical(nextController, _swipeController)) {
+      _unregisterSwipe?.call();
+      _unregisterSwipe = null;
+      _swipeController = nextController;
+      if (nextController != null) {
+        _unregisterSwipe = nextController.register(
+          AppHorizontalSwipeHandler(
+            priority: AppHorizontalSwipePriority.pager,
+            isActive: _isStandalonePagerSwipeActive,
+            onStep: _handleStandalonePagerSwipeStep,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _unregisterSwipe?.call();
+    _unregisterSwipe = null;
+    _swipeController = null;
+    super.dispose();
+  }
+
   Future<void> _openJumpDialog() async {
     final onJump = widget.onJumpToPage;
     if (onJump == null || widget.isLoading) return;
@@ -214,6 +276,9 @@ class _ListingPagerBarState extends State<ListingPagerBar> {
 
   @override
   Widget build(BuildContext context) {
+    if (!shouldShowPageSwitcher(context)) {
+      return const SizedBox.shrink();
+    }
     final colors = Theme.of(context).colorScheme;
     final canJump = widget.onJumpToPage != null && !widget.isLoading;
 
@@ -415,6 +480,7 @@ VoidCallback? _extractCreateCallback(Widget? createButton) {
 
 class _ListingPagerCallbacks {
   const _ListingPagerCallbacks({
+    required this.page,
     required this.canGoPrevious,
     required this.canGoNext,
     required this.onPrevious,
@@ -422,6 +488,7 @@ class _ListingPagerCallbacks {
     this.onJump,
   });
 
+  final int page;
   final bool canGoPrevious;
   final bool canGoNext;
   final VoidCallback onPrevious;
@@ -438,6 +505,7 @@ _ListingPagerCallbacks? _extractPagerCallbacks(
   if (inner is ListingPagerBar) {
     final onJump = inner.onJumpToPage;
     return _ListingPagerCallbacks(
+      page: inner.page,
       canGoPrevious: inner.canGoPrevious,
       canGoNext: inner.canGoNext,
       onPrevious: inner.onPrevious,
@@ -456,6 +524,7 @@ _ListingPagerCallbacks? _extractPagerCallbacks(
   }
   if (inner is AppPagerPill) {
     return _ListingPagerCallbacks(
+      page: inner.page,
       canGoPrevious: inner.canGoPrevious,
       canGoNext: inner.canGoNext,
       onPrevious: inner.onPrevious,
@@ -814,7 +883,9 @@ class _ListingBottomSearchDockState extends State<ListingBottomSearchDock> {
 
   bool _isPagerSwipeActive() {
     if (!mounted || !_routeIsCurrent) return false;
-    return _extractPagerCallbacks(context, widget.pager) != null;
+    final pagerCallbacks = _extractPagerCallbacks(context, widget.pager);
+    return pagerCallbacks != null &&
+        (pagerCallbacks.canGoPrevious || pagerCallbacks.canGoNext);
   }
 
   bool _handlePagerSwipeStep(int delta) {
@@ -824,11 +895,20 @@ class _ListingBottomSearchDockState extends State<ListingBottomSearchDock> {
     if (delta > 0) {
       if (!pagerCallbacks.canGoNext) return false;
       pagerCallbacks.onNext();
+      if (!shouldShowPageSwitcher(context)) {
+        showTransientPageIndicator(context, pagerCallbacks.page + 1);
+      }
       return true;
     }
     if (delta < 0) {
       if (!pagerCallbacks.canGoPrevious) return false;
       pagerCallbacks.onPrevious();
+      if (!shouldShowPageSwitcher(context)) {
+        showTransientPageIndicator(
+          context,
+          math.max(1, pagerCallbacks.page - 1),
+        );
+      }
       return true;
     }
     return false;
@@ -893,63 +973,83 @@ class _ListingBottomSearchDockState extends State<ListingBottomSearchDock> {
       widget.trailingActions,
       widget.createButton,
     );
-    // Refresh stays inside the search bar; everything else sits above it.
+    // Every action (including Clear when non-empty, with Refresh at the far
+    // right) lives in the horizontal action pill above the search bar.
+    // Inside the search bar: only Hamburger Menu (leading) and Send (trailing).
     final refreshActions = mergedActions.where(_isRefreshAction).toList();
-    final aboveActions = mergedActions
+    final nonRefreshActions = mergedActions
         .where((action) => !_isRefreshAction(action))
         .toList();
 
-    final actionsPill = widget.batchBar == null && aboveActions.isNotEmpty
-        ? AppActionPill(
-            key: const ValueKey('listing_search_actions_pill'),
-            floating: widget.floating,
-            actions: aboveActions,
-          )
-        : null;
+    final content = ValueListenableBuilder<TextEditingValue>(
+      valueListenable: widget.controller,
+      builder: (context, value, _) {
+        final clearButton = (widget.showClearButton && value.text.isNotEmpty)
+            ? AppSearchBarClearButton(
+                key: const ValueKey('listing_search_clear_button'),
+                onPressed: _clearSearchQuery,
+              )
+            : null;
+        final aboveActions = <Widget>[
+          ...nonRefreshActions,
+          ?clearButton,
+          ...refreshActions,
+        ];
+        final actionsPill = widget.batchBar == null && aboveActions.isNotEmpty
+            ? AppActionPill(
+                key: const ValueKey('listing_search_actions_pill'),
+                floating: widget.floating,
+                actions: aboveActions,
+              )
+            : null;
 
-    final hasTopRow = widget.pager != null || actionsPill != null;
+        final visiblePager =
+            shouldShowPageSwitcher(context) ? widget.pager : null;
+        final hasTopRow = visiblePager != null || actionsPill != null;
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (hasTopRow) ...[
-          AppBottomUtilityRow(pager: widget.pager, trailing: actionsPill),
-          const SizedBox(height: kBottomChromeGap),
-        ],
-        if (widget.filterStrip != null) ...[
-          widget.filterStrip!,
-          const SizedBox(height: kBottomChromeGap),
-        ],
-        if (widget.batchBar != null)
-          widget.batchBar!
-        else
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: widget.controller,
-            builder: (context, value, _) {
-              final trailing = <Widget>[
-                if (widget.showClearButton && value.text.isNotEmpty)
-                  AppSearchBarClearButton(
-                    key: const ValueKey('listing_search_clear_button'),
-                    onPressed: _clearSearchQuery,
-                  ),
-                ...refreshActions,
-              ];
+        final effectiveLeading =
+            widget.leading ??
+            IconButton(
+              key: const ValueKey('listing_search_menu_button'),
+              tooltip: AppShortcutCatalog.tooltipWithShortcut(
+                'Open navigation menu',
+                'Ctrl+B',
+                platform: theme.platform,
+              ),
+              onPressed: () => _toggleDrawerForContext(context),
+              icon: const Icon(Icons.menu),
+            );
 
-              final effectiveLeading =
-                  widget.leading ??
-                  IconButton(
-                    key: const ValueKey('listing_search_menu_button'),
-                    tooltip: AppShortcutCatalog.tooltipWithShortcut(
-                      'Open navigation menu',
-                      'Ctrl+B',
-                      platform: theme.platform,
-                    ),
-                    onPressed: () => _toggleDrawerForContext(context),
-                    icon: const Icon(Icons.menu),
-                  );
+        final submitButton = AppSearchBarSubmitButton(
+          key: const ValueKey('listing_search_submit_button'),
+          onPressed: () {
+            focusNode.unfocus();
+            widget.onSubmitted(widget.controller.text);
+          },
+        );
 
-              return AppBottomSearchBar(
+        final leftHandedMode = AppLeftHandedModeScope.of(context);
+        final barLeading = leftHandedMode ? submitButton : effectiveLeading;
+        final barTrailing = <Widget>[
+          leftHandedMode ? effectiveLeading : submitButton,
+        ];
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (hasTopRow) ...[
+              AppBottomUtilityRow(pager: visiblePager, trailing: actionsPill),
+              const SizedBox(height: kBottomChromeGap),
+            ],
+            if (widget.filterStrip != null) ...[
+              widget.filterStrip!,
+              const SizedBox(height: kBottomChromeGap),
+            ],
+            if (widget.batchBar != null)
+              widget.batchBar!
+            else
+              AppBottomSearchBar(
                 searchBarKey:
                     widget.searchBarKey ??
                     const ValueKey('listing_bottom_search_bar'),
@@ -959,12 +1059,12 @@ class _ListingBottomSearchDockState extends State<ListingBottomSearchDock> {
                 onChanged: widget.onChanged,
                 onSubmitted: widget.onSubmitted,
                 floating: widget.floating,
-                leading: effectiveLeading,
-                trailing: trailing,
-              );
-            },
-          ),
-      ],
+                leading: barLeading,
+                trailing: barTrailing,
+              ),
+          ],
+        );
+      },
     );
 
     final constrainedContent = Center(
@@ -1084,7 +1184,9 @@ class _ListingFloatingBottomActionsState
 
   bool _isPagerSwipeActive() {
     if (!mounted || !_routeIsCurrent) return false;
-    return _extractPagerCallbacks(context, widget.pager) != null;
+    final pagerCallbacks = _extractPagerCallbacks(context, widget.pager);
+    return pagerCallbacks != null &&
+        (pagerCallbacks.canGoPrevious || pagerCallbacks.canGoNext);
   }
 
   bool _handlePagerSwipeStep(int delta) {
@@ -1094,11 +1196,20 @@ class _ListingFloatingBottomActionsState
     if (delta > 0) {
       if (!pagerCallbacks.canGoNext) return false;
       pagerCallbacks.onNext();
+      if (!shouldShowPageSwitcher(context)) {
+        showTransientPageIndicator(context, pagerCallbacks.page + 1);
+      }
       return true;
     }
     if (delta < 0) {
       if (!pagerCallbacks.canGoPrevious) return false;
       pagerCallbacks.onPrevious();
+      if (!shouldShowPageSwitcher(context)) {
+        showTransientPageIndicator(
+          context,
+          math.max(1, pagerCallbacks.page - 1),
+        );
+      }
       return true;
     }
     return false;
@@ -1135,12 +1246,17 @@ class _ListingFloatingBottomActionsState
 
   @override
   Widget build(BuildContext context) {
-    final mergedActions = _mergeCreateButtonIntoActions(
+    final rawMergedActions = _mergeCreateButtonIntoActions(
       widget.actions,
       widget.createButton,
     );
+    final mergedActions = <Widget>[
+      ...rawMergedActions.where((action) => !_isRefreshAction(action)),
+      ...rawMergedActions.where(_isRefreshAction),
+    ];
+    final visiblePager = shouldShowPageSwitcher(context) ? widget.pager : null;
     final hasActions = mergedActions.isNotEmpty;
-    final hasBottomRow = widget.pager != null || hasActions;
+    final hasBottomRow = visiblePager != null || hasActions;
 
     final Widget body;
     if (!hasBottomRow && widget.filterStrip == null) {
@@ -1165,7 +1281,7 @@ class _ListingFloatingBottomActionsState
             if (hasBottomRow) const SizedBox(height: kBottomChromeGap),
           ],
           if (hasBottomRow)
-            AppBottomUtilityRow(pager: widget.pager, trailing: trailingCluster),
+            AppBottomUtilityRow(pager: visiblePager, trailing: trailingCluster),
         ],
       );
 

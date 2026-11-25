@@ -188,6 +188,137 @@ const double kBottomChromeMaxWidth = 720;
 /// Elevation shared by floating pills and the floating search bar.
 const double kBottomChromeElevation = 3;
 
+/// Whether the visible `[ ‹ Page N › ]` page switcher pill should be shown.
+///
+/// Desktop platforms (`Linux`, `Windows`, `macOS`) display the pager pill for
+/// mouse/pointer interaction; phone/mobile platforms (`Android`, `iOS`) hide
+/// the page switcher everywhere and use horizontal swipe gestures instead.
+bool shouldShowPageSwitcher(BuildContext context) =>
+    isDesktopPlatform(Theme.of(context).platform);
+
+OverlayEntry? _activeTransientPageOverlay;
+
+/// Shows a brief, non-interactive `Page N` floating stadium pill on mobile
+/// when a swipe gesture switches pages so users see immediate confirmation
+/// without permanent page-switcher chrome.
+void showTransientPageIndicator(BuildContext context, int page) {
+  if (!context.mounted) return;
+  final overlay = Overlay.maybeOf(context);
+  if (overlay == null) return;
+
+  final previous = _activeTransientPageOverlay;
+  _activeTransientPageOverlay = null;
+  if (previous != null && previous.mounted) {
+    previous.remove();
+  }
+
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (overlayContext) => _TransientPageBadge(
+      key: ValueKey('transient_page_badge_$page'),
+      page: page,
+      onDone: () {
+        if (identical(_activeTransientPageOverlay, entry)) {
+          _activeTransientPageOverlay = null;
+        }
+        if (entry.mounted) {
+          entry.remove();
+        }
+      },
+    ),
+  );
+  _activeTransientPageOverlay = entry;
+  overlay.insert(entry);
+}
+
+class _TransientPageBadge extends StatefulWidget {
+  const _TransientPageBadge({
+    super.key,
+    required this.page,
+    required this.onDone,
+  });
+
+  final int page;
+  final VoidCallback onDone;
+
+  @override
+  State<_TransientPageBadge> createState() => _TransientPageBadgeState();
+}
+
+class _TransientPageBadgeState extends State<_TransientPageBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          widget.onDone();
+        }
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  double _opacityFor(double t) {
+    if (t < 0.14) return (t / 0.14).clamp(0.0, 1.0);
+    if (t > 0.72) return ((1.0 - t) / 0.28).clamp(0.0, 1.0);
+    return 1.0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Positioned(
+      top: topInset + 16,
+      left: 0,
+      right: 0,
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) => Opacity(
+            opacity: _opacityFor(_controller.value),
+            child: child,
+          ),
+          child: Center(
+            child: Material(
+              key: const ValueKey('transient_page_indicator'),
+              color: colors.inverseSurface,
+              elevation: kBottomChromeElevation,
+              shape: const StadiumBorder(),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Text(
+                  'Page ${widget.page}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.onInverseSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Floating rounded pill (stadium) with the shared border, elevation, height
 /// and icon-button sizing. Building block for [AppActionPill] and
 /// [AppPagerPill].
@@ -258,12 +389,12 @@ class AppBottomPill extends StatelessWidget {
   }
 }
 
-/// Floating pill holding every search bar button except Menu, Refresh and Clear
-/// (Filters, Save this search, Semantic search, Sort, Create, …).
+/// Floating pill holding every search bar button except Hamburger Menu and
+/// Send/Search (Filters, Save this search, Semantic search, Sort, Create,
+/// Clear, and Refresh at the far right).
 ///
-/// Defaults to [Axis.horizontal] (`Row`, `48 dp` high) on desktop platforms
-/// (`Linux`, `Windows`, `macOS`) and [Axis.vertical] (`Column`, `48 dp` wide)
-/// on mobile (`Android`, `iOS`). Pass [axis] to override explicitly. Pass plain
+/// Defaults to [Axis.horizontal] (`Row`, `48 dp` high) across both mobile and
+/// desktop platforms. Pass [axis] to override explicitly. Pass plain
 /// [IconButton]s, `ListingSortMenuButton<T>`, or
 /// `PopupMenuButton(padding: EdgeInsets.zero, icon: ...)` — callers should not
 /// pass `visualDensity: VisualDensity.compact` or `padding: EdgeInsets.all(8)`.
@@ -282,11 +413,7 @@ class AppActionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveAxis =
-        axis ??
-        (isDesktopPlatform(Theme.of(context).platform)
-            ? Axis.horizontal
-            : Axis.vertical);
+    final effectiveAxis = axis ?? Axis.horizontal;
     final slots = [for (final action in actions) _PillSlot(child: action)];
 
     return AppBottomPill(
@@ -295,10 +422,13 @@ class AppActionPill extends StatelessWidget {
           ? const EdgeInsets.symmetric(horizontal: 4)
           : const EdgeInsets.symmetric(vertical: 4),
       child: effectiveAxis == Axis.horizontal
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: slots,
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: slots,
+              ),
             )
           : Column(
               mainAxisSize: MainAxisSize.min,
@@ -462,7 +592,7 @@ class _AppPagerPillState extends State<AppPagerPill> {
   }
 }
 
-/// Standard clear (×) button for the inside of an [AppBottomSearchBar].
+/// Standard clear (×) button for search controls.
 class AppSearchBarClearButton extends StatelessWidget {
   const AppSearchBarClearButton({super.key, required this.onPressed});
 
@@ -479,6 +609,28 @@ class AppSearchBarClearButton extends StatelessWidget {
       ),
       onPressed: onPressed,
       icon: const Icon(Icons.close_rounded),
+    );
+  }
+}
+
+/// Standard send / submit button (`Icons.send_rounded`) inside an
+/// [AppBottomSearchBar] that submits the currently typed search query.
+class AppSearchBarSubmitButton extends StatelessWidget {
+  const AppSearchBarSubmitButton({
+    super.key,
+    required this.onPressed,
+    this.tooltip = 'Search',
+  });
+
+  final VoidCallback? onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: const Icon(Icons.send_rounded),
     );
   }
 }

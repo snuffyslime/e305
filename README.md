@@ -6,7 +6,7 @@
 
 *Zero WebViews · Zero Paywalls · Cross-Platform (Android, Linux, Windows, macOS & iOS)*
 
-[![Version](https://img.shields.io/badge/version-0.7.0-6750A4?style=for-the-badge)](https://github.com/snuffyslime/e305/releases)
+[![Version](https://img.shields.io/badge/version-0.7.0.1-6750A4?style=for-the-badge)](https://github.com/snuffyslime/e305/releases)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Material 3 Expressive](https://img.shields.io/badge/Material%203-Expressive-B4BEFE?style=for-the-badge)](https://m3.material.io)

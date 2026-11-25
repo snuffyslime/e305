@@ -40,24 +40,18 @@ class GesturesGuideContent extends StatelessWidget {
     final colors = theme.colorScheme;
 
     final drawerSwipeTitle = leftHandedMode
-        ? 'Swipe from the right edge (or the side rail)'
-        : 'Swipe from the left edge (or the side rail)';
+        ? 'Swipe near the right hamburger menu side'
+        : 'Swipe near the left hamburger menu side';
     final drawerSwipeSubtitle = leftHandedMode
-        ? 'On phones, swipe inward from the right edge to open the navigation menu. On big screens, swipe the right navigation rail to expand or collapse it.'
-        : 'On phones, swipe inward from the left edge to open the navigation menu. On big screens, swipe the left navigation rail to expand or collapse it.';
+        ? 'On phones, swipe inward starting close to the right edge or hamburger menu to open the navigation drawer. On big screens, swipe the right navigation rail to expand or collapse it.'
+        : 'On phones, swipe inward starting close to the left edge or hamburger menu to open the navigation drawer. On big screens, swipe the left navigation rail to expand or collapse it.';
 
     final items = <_GestureItem>[
       const _GestureItem(
         icon: Icons.swap_horiz_rounded,
-        title: 'Swipe across feeds or the page pill (‹ Page 1 ›)',
+        title: 'Swipe across screens to switch pages or tabs',
         subtitle:
-            'Swipe left or right across paged post grids or the page bar to switch pages, or tap the page number to jump to any page.',
-      ),
-      const _GestureItem(
-        icon: Icons.view_carousel_outlined,
-        title: 'Swipe across menus to switch tabs & filters',
-        subtitle:
-            'Swipe left or right anywhere on Forums, Bans, Tags, Pools, DMails, and other listings to step between tabs, filter chips, or pages.',
+            'Start away from the hamburger menu side and swipe left or right to switch pages on paginated feeds and listings, or switch tabs and filters on single-page screens.',
       ),
       _GestureItem(
         icon: Icons.swipe_rounded,

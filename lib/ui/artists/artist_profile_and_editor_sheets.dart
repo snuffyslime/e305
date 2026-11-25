@@ -9,9 +9,11 @@ import '../../data/posts/post_detail.dart';
 import '../../data/wiki/wiki_help_artist_api.dart';
 import '../listings/listing_scaffold_widgets.dart';
 import '../post_viewer/tag_category_colors.dart';
+import '../widgets/bottom_chrome.dart';
 import '../widgets/dtext_composer_field.dart';
 import '../widgets/dtext_view.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/horizontal_swipe_scope.dart';
 
 /// Outcome returned by [showArtistProfileSheet].
 class ArtistProfileResult {
@@ -1638,7 +1640,25 @@ class _ArtistVersionsSheetBodyState extends State<_ArtistVersionsSheetBody> {
             ),
           ),
         Expanded(
-          child: ListingStateBody(
+          child: AppHorizontalSwipeDetector(
+            excludeScreenEdges: false,
+            onStep: (delta) {
+              if (_isLoading) return;
+              if (delta > 0 && _hasNextPage) {
+                final nextPage = _page + 1;
+                if (!shouldShowPageSwitcher(context)) {
+                  showTransientPageIndicator(context, nextPage);
+                }
+                _loadPage(nextPage);
+              } else if (delta < 0 && _page > 1) {
+                final prevPage = _page - 1;
+                if (!shouldShowPageSwitcher(context)) {
+                  showTransientPageIndicator(context, prevPage);
+                }
+                _loadPage(prevPage);
+              }
+            },
+            child: ListingStateBody(
             isLoading: _isLoading,
             isEmpty: _versions.isEmpty,
             error: _error,
@@ -1792,8 +1812,9 @@ class _ArtistVersionsSheetBodyState extends State<_ArtistVersionsSheetBody> {
               },
             ),
           ),
+          ),
         ),
-        if (_page > 1 || _hasNextPage)
+        if ((_page > 1 || _hasNextPage) && shouldShowPageSwitcher(context))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: ListingPagerBar(

@@ -1,0 +1,5 @@
+e305 0.7.0.1
+
+- Added a Send button inside the search bar to submit searches directly.
+- Moved Refresh (at the far right), Clear, and all other action buttons into a clean horizontal pill above the search bar.
+- Removed the page switcher pill on phones in favor of swipe gestures: swipe near the hamburger menu side to open the navigation drawer, and swipe anywhere else to switch pages or internal menus.

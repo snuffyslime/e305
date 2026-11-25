@@ -50,7 +50,7 @@ Rules of thumb:
 | Minimum touch target (any tappable) | **44 × 44 dp** (48 for Material default tap padding) | |
 | Icon button (normal) | 48 × 48 (Material default) | `IconButton`, app bar actions |
 | Icon button / menu **inside a bottom pill** (`AppActionPill`, `AppPagerPill`) | **44 × 44** (`kBottomChromeIconButtonSize`) | Locked via `AppBottomPill` (`fixedSize: 44×44`, `VisualDensity.standard`, uniform `colorScheme.onSurfaceVariant` foreground + `24dp` icon size matching `Refresh`, while preserving active `IconButton.filledTonal` toggle colors) and `_PillSlot` for `IconButton`, `IconButton.filledTonal`, `PopupMenuButton`, `ListingCreateButton`, `ListingSortMenuButton<T>`. Callers must **not** pass `visualDensity: VisualDensity.compact` or `padding: EdgeInsets.all(8)`. |
-| Icon button **inside the search bar** (`AppBottomSearchBar`) | **40 × 40** (`kBottomChromeSearchBarIconSize`) | Applied automatically by `AppBottomSearchBar` (`fixedSize: 40×40`, `padding: EdgeInsets.zero`, `VisualDensity.standard`). **Only** leading/Menu, Clear, and Refresh live inside the bar. |
+| Icon button **inside the search bar** (`AppBottomSearchBar`) | **40 × 40** (`kBottomChromeSearchBarIconSize`) | Applied automatically by `AppBottomSearchBar` (`fixedSize: 40×40`, `padding: EdgeInsets.zero`, `VisualDensity.standard`). **Only** Hamburger Menu (or leading icon) and Send/Submit (`AppSearchBarSubmitButton`) live inside the bar. |
 | Icon glyph | 24 (20 in dense chips, 18 inside 28-dp avatars) | |
 | `ElevatedButton` / `FilledButton` / `FilledButton.tonal` / `OutlinedButton` / `TextButton` / `SegmentedButton` | min height **44** (theme, `StadiumBorder()`) | Prefer `FilledButton` over `ElevatedButton`. |
 | Chips (`FilterChip`, `ChoiceChip`, `ActionChip`) | M3 default (32 visual height, 48 tap target, `12 dp` radius) | Label role `labelLarge`; do not shrink with `VisualDensity.compact` + `shrinkWrap` |
@@ -59,8 +59,8 @@ Rules of thumb:
 
 | Element | Size |
 |---|---|
-| Pager pill `[ ‹ Page N › ]` (`AppPagerPill`) | **48 high** (`kBottomChromePillHeight`), content width |
-| Action pill (`AppActionPill`) | **Desktop (`Linux`/`Windows`/`macOS`):** **48 high** (`kBottomChromePillHeight`), horizontal `Row` of `44 × 44` slots, `4 dp` horizontal padding.<br>**Mobile (`Android`/`iOS`):** **48 wide** (`kBottomChromePillHeight`), vertical `Column` stack of `44 × 44` slots, `4 dp` vertical padding. Accepts optional explicit `Axis? axis` override. |
+| Pager pill `[ ‹ Page N › ]` (`AppPagerPill`) | **48 high** (`kBottomChromePillHeight`), content width — **desktop (`Linux`/`Windows`/`macOS`) only**; hidden everywhere on phones (`Android`/`iOS`), which use horizontal swipe gestures with a transient fading `Page N` badge instead |
+| Action pill (`AppActionPill`) | **48 high** (`kBottomChromePillHeight`), **horizontal `Row`** of `44 × 44` slots (`4 dp` horizontal padding, horizontally scrollable fallback on narrow screens) across both mobile and desktop, holding every non-menu/non-send action (Filters, Save, Sort, Create, Clear when non-empty) with **Refresh pinned at the very right**. Accepts optional explicit `Axis? axis` override. |
 | Search bar (`AppBottomSearchBar`) | **54 high** (`kBottomChromeSearchBarHeight`), max width 720, 6 dp horizontal padding |
 | Gap between stacked rows | **8 dp** (`kBottomChromeGap`) |
 | Dock outer padding | `fromLTRB(12, 12, 12, 10)` plus the safe-area inset |
@@ -113,11 +113,14 @@ Always build from these. They live in:
 The floating area at the bottom of every feed/listing screen is always:
 
 ```
-Mobile (Android / iOS — vertical AppActionPill):
-                                      [ ⚙ ]
-                                      [ ★ ]
-[ ‹ Page N › ]                        [ ＋ ]    ← AppBottomUtilityRow = AppPagerPill + vertical AppActionPill
-( ☰  Search tags…              ✕   ⟳ )          ← AppBottomSearchBar
+Phone (Android / iOS — gesture paging, no pager pill):
+                                   [ ⚙  ★  ＋  ✕  ⟳ ]  <- AppBottomUtilityRow = horizontal AppActionPill (Refresh at far right)
+  ( ☰  Search tags…                              ➤ )   <- AppBottomSearchBar (Hamburger Menu + Send)
+
+Desktop (Linux / Windows / macOS):
+  [ ‹ Page N › ]                   [ ⚙  ★  ＋  ✕  ⟳ ]  <- AppBottomUtilityRow = AppPagerPill + horizontal AppActionPill
+  ( ☰  Search tags…                              ➤ )   <- AppBottomSearchBar (Hamburger Menu + Send)
+```
 
 Desktop (Linux / Windows / macOS — horizontal AppActionPill):
 [ ‹ Page N › ]                  [ ⚙  ★  ＋ ]    ← AppBottomUtilityRow = AppPagerPill + horizontal AppActionPill

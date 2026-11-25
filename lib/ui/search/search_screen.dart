@@ -4216,7 +4216,9 @@ class _SearchScreenState extends State<SearchScreen> {
                 },
                 child: Scaffold(
                   key: _scaffoldKey,
-                  drawerEdgeDragWidth: isBigScreen ? 0 : 72,
+                  drawerEdgeDragWidth: isBigScreen
+                      ? 0
+                      : hamburgerMenuSwipeZoneWidth(screenSize.width),
                   onDrawerChanged: (open) {
                     if (!open) _scheduleInitialViewportViewedCheck();
                   },
@@ -4254,9 +4256,56 @@ class _SearchScreenState extends State<SearchScreen> {
                                         0.0,
                                         screenSize.height - viewInsetsBottom,
                                       );
-                                return Stack(
-                                  fit: StackFit.expand,
-                                  children: [
+                                return AppHorizontalSwipeDetector(
+                                  enabled:
+                                      !_isDragSelecting &&
+                                      (!settings.isInfiniteView || !isBigScreen),
+                                  excludeScreenEdges: !isBigScreen,
+                                  drawerOnRight: leftHandedMode,
+                                  onOpenDrawer: isBigScreen
+                                      ? null
+                                      : _openRootDrawer,
+                                  onStep: (delta) {
+                                    if (widget
+                                        .settingsRepository
+                                        .settings
+                                        .isInfiniteView) {
+                                      return;
+                                    }
+                                    if (delta > 0 && _controller.canGoNext) {
+                                      final targetPage =
+                                          _controller.currentPage + 1;
+                                      HapticFeedback.selectionClick();
+                                      if (!shouldShowPageSwitcher(context)) {
+                                        showTransientPageIndicator(
+                                          context,
+                                          targetPage,
+                                        );
+                                      }
+                                      unawaited(
+                                        _changePage(_controller.nextPage),
+                                      );
+                                    } else if (delta < 0 &&
+                                        _controller.canGoPrevious) {
+                                      final targetPage = math.max(
+                                        1,
+                                        _controller.currentPage - 1,
+                                      );
+                                      HapticFeedback.selectionClick();
+                                      if (!shouldShowPageSwitcher(context)) {
+                                        showTransientPageIndicator(
+                                          context,
+                                          targetPage,
+                                        );
+                                      }
+                                      unawaited(
+                                        _changePage(_controller.previousPage),
+                                      );
+                                    }
+                                  },
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
                   ListenableBuilder(
                     listenable: Listenable.merge([
                       _controller,
@@ -4264,42 +4313,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       _networkStatus,
                       ?widget.followedTagsRepository,
                     ]),
-                    builder: (context, _) {
-                      final isInfinite =
-                          widget.settingsRepository.settings.isInfiniteView;
-                      return AppHorizontalSwipeDetector(
-                        enabled: !_isDragSelecting && (!isInfinite || !isBigScreen),
-                        excludeScreenEdges: !isBigScreen,
-                        edgeExclusionWidth: 72.0,
-                        onStep: (delta) {
-                          final opensDrawerDirection = leftHandedMode
-                              ? delta > 0
-                              : delta < 0;
-                          if (widget.settingsRepository.settings.isInfiniteView) {
-                            if (!isBigScreen && opensDrawerDirection) {
-                              _openRootDrawer();
-                            }
-                            return;
-                          }
-                          if (delta > 0) {
-                            if (_controller.canGoNext) {
-                              HapticFeedback.selectionClick();
-                              unawaited(_changePage(_controller.nextPage));
-                            } else if (!isBigScreen && opensDrawerDirection) {
-                              _openRootDrawer();
-                            }
-                          } else if (delta < 0) {
-                            if (_controller.canGoPrevious) {
-                              HapticFeedback.selectionClick();
-                              unawaited(_changePage(_controller.previousPage));
-                            } else if (!isBigScreen && opensDrawerDirection) {
-                              _openRootDrawer();
-                            }
-                          }
-                        },
-                        child: _buildBody(context, theme, colors),
-                      );
-                    },
+                    builder: (context, _) => _buildBody(context, theme, colors),
                   ),
                 Positioned(
                   top: safePadding.top,
@@ -4762,7 +4776,8 @@ class _SearchScreenState extends State<SearchScreen> {
                                           )
                                         : null;
                                     final Widget? pageControlPill =
-                                        currentSettings.isInfiniteView
+                                        (currentSettings.isInfiniteView ||
+                                            !shouldShowPageSwitcher(context))
                                         ? null
                                         : AppPagerPill(
                                             key: const ValueKey(
@@ -4868,16 +4883,6 @@ class _SearchScreenState extends State<SearchScreen> {
                                           ),
                                         LayoutBuilder(
                                           builder: (context, dockConstraints) {
-                                            final dockPill =
-                                                utilityActions.isNotEmpty
-                                                ? AppActionPill(
-                                                    key: const ValueKey(
-                                                      'search_action_dock_pill',
-                                                    ),
-                                                    actions: utilityActions,
-                                                  )
-                                                : null;
-
                                             return ListenableBuilder(
                                               listenable: Listenable.merge([
                                                 _controller.suggestionsNotifier,
@@ -5058,11 +5063,39 @@ class _SearchScreenState extends State<SearchScreen> {
                                                       )
                                                     : null;
 
-                                                // Inside the bar: Menu, Clear and Refresh only. Every other
-                                                // button lives in the action pill above the bar.
-                                                final insideActions = <Widget>[
+                                                // Top-right horizontal pill: every action except
+                                                // Hamburger Menu and Send, with Refresh at the very right.
+                                                final pillActions = <Widget>[
+                                                  ...utilityActions,
                                                   ?clearButton,
                                                   ?refreshButton,
+                                                ];
+                                                final dockPill =
+                                                    pillActions.isNotEmpty
+                                                    ? AppActionPill(
+                                                        key: const ValueKey(
+                                                          'search_action_dock_pill',
+                                                        ),
+                                                        actions: pillActions,
+                                                      )
+                                                    : null;
+
+                                                // Inside the bar: Hamburger Menu + Send button only.
+                                                final submitButton =
+                                                    AppSearchBarSubmitButton(
+                                                      key: const ValueKey(
+                                                        'search_submit_button',
+                                                      ),
+                                                      onPressed: () =>
+                                                          _submitSearchInput(
+                                                            _searchTextController
+                                                                .text,
+                                                            isSemanticMode:
+                                                                isSemanticMode,
+                                                          ),
+                                                    );
+                                                final insideActions = <Widget>[
+                                                  submitButton,
                                                 ];
 
                                                 final Widget? searchLeading =
@@ -5225,6 +5258,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                 ),
                                   ],
+                                  ),
                                 );
                               },
                             );
@@ -7919,22 +7953,16 @@ class _DrawerSwipeHostState extends State<_DrawerSwipeHost> {
             widget.railBuilder != null &&
             shouldShowDesktopNavigationRail(context);
 
+        final screenWidth = MediaQuery.sizeOf(context).width;
         final contentArea = AppHorizontalSwipeScope(
           controller: _swipeController,
           child: AppHorizontalSwipeDetector(
             controller: _swipeController,
             excludeScreenEdges: !isBigScreen,
-            edgeExclusionWidth: 72.0,
+            drawerOnRight: leftHandedMode,
+            onOpenDrawer: isBigScreen ? null : _openHostDrawer,
             onStep: (delta) {
-              final stepped = _swipeController.handleSwipeStep(delta);
-              if (!stepped && !isBigScreen) {
-                final opensDrawerDirection = leftHandedMode
-                    ? delta > 0
-                    : delta < 0;
-                if (opensDrawerDirection) {
-                  _openHostDrawer();
-                }
-              }
+              _swipeController.handleSwipeStep(delta);
             },
             child: widget.child,
           ),
@@ -7996,7 +8024,9 @@ class _DrawerSwipeHostState extends State<_DrawerSwipeHost> {
               child: Scaffold(
                 key: _scaffoldKey,
                 resizeToAvoidBottomInset: false,
-                drawerEdgeDragWidth: isBigScreen ? 0 : 72,
+                drawerEdgeDragWidth: isBigScreen
+                    ? 0
+                    : hamburgerMenuSwipeZoneWidth(screenWidth),
                 drawer: (isBigScreen || leftHandedMode)
                     ? null
                     : _buildGuardedDrawer(context),
