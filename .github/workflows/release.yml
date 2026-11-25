@@ -47,13 +47,13 @@ jobs:
     name: Android FOSS (APKs)
     needs: verify
     runs-on: ubuntu-latest
-    env:
-      GRADLE_OPTS: '-Xmx3g -XX:MaxMetaspaceSize=1g'
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free runner disk space
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+      - name: Tune Gradle memory for 7GB runner & free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          sed -i 's/-Xmx8G -XX:MaxMetaspaceSize=4G/-Xmx4g -XX:MaxMetaspaceSize=1g/' android/gradle.properties
 
       - uses: actions/setup-java@v4
         with:
@@ -122,17 +122,17 @@ jobs:
           name: release-android-foss
           path: dist/release/*
 
-  android-full:
-    name: Android Full (GitHub APKs + Play AAB)
+  android-full-apk:
+    name: Android Full (GitHub APKs)
     needs: verify
     runs-on: ubuntu-latest
-    env:
-      GRADLE_OPTS: '-Xmx3g -XX:MaxMetaspaceSize=1g'
     steps:
       - uses: actions/checkout@v4
 
-      - name: Free runner disk space
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+      - name: Tune Gradle memory for 7GB runner & free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          sed -i 's/-Xmx8G -XX:MaxMetaspaceSize=4G/-Xmx4g -XX:MaxMetaspaceSize=1g/' android/gradle.properties
 
       - uses: actions/setup-java@v4
         with:
@@ -188,16 +188,89 @@ jobs:
             --split-debug-info=build/debug-info-android-github \
             --dart-define=E305_DISTRIBUTION=github
 
-      - name: Stage Full APKs before AAB build
+      - name: Stage Full APKs & debug symbols
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
-          mkdir -p dist/release
+          mkdir -p dist/release dist/debug-info
           for abi in arm64-v8a armeabi-v7a x86_64; do
             cp "build/app/outputs/flutter-apk/app-${abi}-full-release.apk" \
                "dist/release/e305-${TAG}-android-full-${abi}.apk"
           done
           (cd dist/release && sha256sum *.apk > SHA256SUMS-android-full.txt)
-          rm -rf build/app/intermediates
+          tar -czf "dist/debug-info/e305-${TAG}-android-github-debug-info.tar.gz" \
+            -C build debug-info-android-github
+
+      - name: Clean up keystore files
+        if: always()
+        run: rm -f android/release-keystore.jks android/key.properties
+
+      - name: Upload Android Full GitHub release APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android-full
+          path: dist/release/*
+
+      - name: Upload Android GitHub debug symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-github-debug-info
+          path: dist/debug-info/*
+
+  android-play-aab:
+    name: Android Play Store (AAB)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tune Gradle memory for 7GB runner & free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          sed -i 's/-Xmx8G -XX:MaxMetaspaceSize=4G/-Xmx4g -XX:MaxMetaspaceSize=1g/' android/gradle.properties
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Resolve version tag
+        id: meta
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${{ inputs.release_tag }}" ]]; then
+            TAG="${{ inputs.release_tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure Android release signing (if secrets are provided)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.E305_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.E305_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.E305_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.E305_KEY_PASSWORD }}
+        run: |
+          if [[ -n "${KEYSTORE_BASE64}" && -n "${KEYSTORE_PASSWORD}" && -n "${KEY_ALIAS}" && -n "${KEY_PASSWORD}" ]]; then
+            echo "${KEYSTORE_BASE64}" | base64 --decode > android/release-keystore.jks
+            cat <<EOF > android/key.properties
+          storeFile=release-keystore.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+            echo "Android release signing configured from repository secrets."
+          else
+            echo "::warning::E305_KEYSTORE_* secrets not configured; AAB will be built with default signing."
+          fi
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
 
       - name: Build Android Full Play Store App Bundle (.aab)
         run: |
@@ -214,18 +287,12 @@ jobs:
           mkdir -p dist/play-store dist/debug-info
           cp build/app/outputs/bundle/fullRelease/app-full-release.aab \
              "dist/play-store/e305-${TAG}-android-play-store.aab"
-          tar -czf "dist/debug-info/e305-${TAG}-android-debug-info.tar.gz" \
-            -C build debug-info-android-github debug-info-android-play
+          tar -czf "dist/debug-info/e305-${TAG}-android-play-debug-info.tar.gz" \
+            -C build debug-info-android-play
 
       - name: Clean up keystore files
         if: always()
         run: rm -f android/release-keystore.jks android/key.properties
-
-      - name: Upload Android Full GitHub release APKs
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-android-full
-          path: dist/release/*
 
       - name: Upload Play Store AAB & debug symbols
         uses: actions/upload-artifact@v4
@@ -417,7 +484,7 @@ jobs:
   publish-release:
     name: Create Draft GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android-foss, android-full, linux, windows, macos, ios-unofficial]
+    needs: [android-foss, android-full-apk, android-play-aab, linux, windows, macos, ios-unofficial]
     runs-on: ubuntu-latest
     steps:
       - name: Download all release artifacts
