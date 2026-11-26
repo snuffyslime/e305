@@ -71,6 +71,13 @@
 - **20 Free Color Palettes:** `e305 Classic`, `Catppuccin`, `Dracula`, `Nord`, `Gruvbox`, `Tokyo Night`, `Rosé Pine`, `Solarized`, `Kanagawa`, `Everforest`, `One Dark`, plus 9 Material 3 Expressive palettes — all WCAG AA contrast-verified with **Pure-Black AMOLED dark mode** and **6 free custom app icons**.
 - **Adaptive Ergonomics:** Bottom-first floating chrome, **Left-Handed Mode**, foldable hinge-aware two-pane layouts, permanent collapsible desktop **Navigation Rail**, mouse-wheel post switching, and full keyboard-only navigation (`F1` / `?` for the shortcut sheet).
 
+### Staff & Moderation Tools
+- **Role-Aware Access:** Automatically detects your account's privilege level (`Janitor`, `Moderator`, `BD Staff`, `Admin`, or approval-enabled `Former Staff`) so staff queues stay hidden for regular users by default, with an optional read-only **Staff Preview** switch in Settings.
+- **Modqueue & Pending Posts:** Dedicated justified-card moderation queue with fast **Approve**, **Disapprove** (reason & note), **Flag**, **Delete / Undelete**, and inline post moderation bars inside the Post Viewer.
+- **Staff Workbench (Two-Pane on Desktop, Tablets & Foldables):** Native master-detail hub bringing together **Post Replacements**, **Appeals Desk**, **Post Disapprovals**, **Ticket Moderation Queue**, **User Staff Lookup & Feedbacks**, **Alts & Spammer Cleanup**, **Post & Comment Vote Audits**, **Edit Histories**, **Staff Notes**, **Staff Wikis & Files**, **Takedown Processing**, and post utilities (**Unflag**, **Regenerate**, **Move Favorites**, **Bulk Reowner**, **Stuck DNP**, **Expunge**).
+- **Admin & Tag Governance:** Native management for **Tag Aliases**, **Implications**, **Bulk Update Requests (BURs)**, **IP Bans**, **Email Blacklists**, **Search Trends**, **Exception Logs**, **Admin User Editor**, and **Site News**.
+- **Public Transparency Logs (Open to Everyone):** Browse **Mod Actions**, **Bans**, **Post Events**, **Post Changes**, **Avoid Posting**, **Takedowns**, **My Tickets**, and **Upload Whitelists** natively even without staff permissions.
+
 ---
 
 ## Downloads & Build Flavors
