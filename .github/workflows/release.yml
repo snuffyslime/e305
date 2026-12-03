@@ -10,6 +10,11 @@ on:
         description: 'Release tag name (e.g. v0.7.0) when running manually'
         required: false
         default: ''
+      apple_only:
+        description: 'Only build macOS and iOS artifacts'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -46,6 +51,7 @@ jobs:
   android-foss:
     name: Android FOSS (APKs)
     needs: verify
+    if: github.event_name != 'workflow_dispatch' || !inputs.apple_only
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -125,6 +131,7 @@ jobs:
   android-full-apk:
     name: Android Full (GitHub APKs)
     needs: verify
+    if: github.event_name != 'workflow_dispatch' || !inputs.apple_only
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -219,6 +226,7 @@ jobs:
   android-play-aab:
     name: Android Play Store (AAB)
     needs: verify
+    if: github.event_name != 'workflow_dispatch' || !inputs.apple_only
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -305,6 +313,7 @@ jobs:
   linux:
     name: Linux (x64)
     needs: verify
+    if: github.event_name != 'workflow_dispatch' || !inputs.apple_only
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -354,6 +363,7 @@ jobs:
   windows:
     name: Windows (x64)
     needs: verify
+    if: github.event_name != 'workflow_dispatch' || !inputs.apple_only
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -398,7 +408,7 @@ jobs:
   macos:
     name: macOS (Unofficial)
     needs: verify
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -443,7 +453,7 @@ jobs:
   ios-unofficial:
     name: iOS (Unofficial Unsigned IPA)
     needs: verify
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
