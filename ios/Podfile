@@ -30,7 +30,9 @@ flutter_ios_podfile_setup
 target 'Runner' do
   use_frameworks!
 
-  pod 'onnxruntime-objc', '~> 1.20.0'
+  # Note: onnxruntime-objc CocoaPods archive host (download.onnxruntime.ai)
+  # currently serves an invalid SSL certificate. AiTaggerChannelHandler.swift
+  # cleanly guards onnxruntime_objc via `#if canImport(onnxruntime_objc)`.
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
