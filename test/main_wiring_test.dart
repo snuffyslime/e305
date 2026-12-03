@@ -12,7 +12,7 @@ import 'e2e/harness/e2e_app_harness.dart';
 
 void main() {
   testWidgets(
-    'E305App defaults staffPreviewOverride to false, passes blacklistRepository to BackupService, and clears caches on didHaveMemoryPressure',
+    'E305App keeps non-staff members non-staff, passes blacklistRepository to BackupService, and clears caches on didHaveMemoryPressure',
     (tester) async {
       final account = SiteAccount(
         id: 'acct_member',
@@ -34,11 +34,14 @@ void main() {
         find.byType(SearchScreen),
       );
 
-      // 1. QA-05: staffPreviewOverride defaults to false; regular member is NOT Admin/Staff.
+      // 1. QA-05: Regular member is NOT Admin/Staff and cannot moderate queues.
       expect(searchScreen.permissionsController, isNotNull);
-      expect(searchScreen.permissionsController!.staffPreviewOverride, isFalse);
       expect(searchScreen.permissionsController!.permissions.isStaff, isFalse);
       expect(searchScreen.permissionsController!.permissions.isAdmin, isFalse);
+      expect(
+        searchScreen.permissionsController!.permissions.canModerateQueue,
+        isFalse,
+      );
 
       // 2. Diff-A: BackupService restores in-memory BlacklistRepository wired by E305App.
       final backupPayload = <String, dynamic>{

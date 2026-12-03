@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -10,6 +11,22 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../api/e621_api_client.dart';
 import '../security/network_security.dart';
+
+/// Scheduling priority for [ImageCacheService] network downloads.
+///
+/// [high] is reserved for images currently visible on screen (grid tiles,
+/// active Post Viewer media, avatars, previews). [low] is used for speculative
+/// background preloading (`preloadUrls`, adjacent-page and adjacent-post
+/// prefetches).
+enum ImageFetchPriority {
+  /// Currently visible on-screen image; jumps ahead of queued [low] work and
+  /// pauses dispatching new [low] downloads until active [high] work finishes.
+  high,
+
+  /// Speculative background preload; yields concurrency slots and bandwidth to
+  /// any queued or active [high] request.
+  low,
+}
 
 /// Progress callback reporting bytes received and optional total bytes (`-1`
 /// when the server omits `Content-Length`).
@@ -27,17 +44,29 @@ typedef ImageBytesFetcher =
 /// searches, pages, the post viewer, and app restarts.
 ///
 /// Uses a local SQLite index for O(1) total-size tracking and deterministic
-/// least-recently-used eviction, plus in-flight request deduplication so
-/// concurrent requests for the same URL perform only one HTTP download.
+/// least-recently-used eviction, plus a priority-aware download scheduler and
+/// in-flight request deduplication so visible on-screen images always preempt
+/// background preloads and concurrent requests for the same URL perform only
+/// one HTTP download.
 class ImageCacheService extends ChangeNotifier {
   ImageCacheService({
     ImageBytesFetcher? fetcher,
     int maxSizeBytes = defaultMaxSizeBytes,
+    int maxHighPriorityConcurrency = defaultMaxHighPriorityConcurrency,
+    int maxLowPriorityConcurrency = defaultMaxLowPriorityConcurrency,
   }) : _fetcher = fetcher ?? _defaultHttpFetch,
-       _limitBytes = maxSizeBytes;
+       _limitBytes = maxSizeBytes,
+       _maxHighPriorityConcurrency = maxHighPriorityConcurrency < 1
+           ? 1
+           : maxHighPriorityConcurrency,
+       _maxLowPriorityConcurrency = maxLowPriorityConcurrency < 1
+           ? 1
+           : maxLowPriorityConcurrency;
 
   static const int bytesPerMb = 1024 * 1024;
   static const int defaultMaxSizeBytes = 1024 * bytesPerMb; // 1 GB
+  static const int defaultMaxHighPriorityConcurrency = 6;
+  static const int defaultMaxLowPriorityConcurrency = 4;
 
   /// Shared singleton used by default across the app.
   static final ImageCacheService instance = ImageCacheService();
@@ -47,6 +76,8 @@ class ImageCacheService extends ChangeNotifier {
     ..autoUncompress = false;
 
   final ImageBytesFetcher _fetcher;
+  final int _maxHighPriorityConcurrency;
+  final int _maxLowPriorityConcurrency;
   int _limitBytes;
   int _currentSizeBytes = 0;
   int _cachedFileCount = 0;
@@ -71,11 +102,28 @@ class ImageCacheService extends ChangeNotifier {
   Timer? _notifyThrottleTimer;
 
   final Map<String, _InFlightDownload> _inFlight = {};
+  final ListQueue<_InFlightDownload> _highQueue =
+      ListQueue<_InFlightDownload>();
+  final ListQueue<_InFlightDownload> _lowQueue = ListQueue<_InFlightDownload>();
+  int _activeHighCount = 0;
+  int _activeLowCount = 0;
 
   bool get isInitialized => _initialized;
   int get maxSizeBytes => _limitBytes;
   int get currentSizeBytes => _currentSizeBytes;
   int get cachedFileCount => _cachedFileCount;
+
+  @visibleForTesting
+  int get debugActiveHighCount => _activeHighCount;
+
+  @visibleForTesting
+  int get debugActiveLowCount => _activeLowCount;
+
+  @visibleForTesting
+  int get debugQueuedHighCount => _highQueue.length;
+
+  @visibleForTesting
+  int get debugQueuedLowCount => _lowQueue.length;
 
   Future<T> _runSerialized<T>(Future<T> Function() action) {
     final completer = Completer<T>();
@@ -228,17 +276,64 @@ class ImageCacheService extends ChangeNotifier {
     return _index.containsKey(cacheKeyForUrl(url));
   }
 
+  /// Promotes an already-queued or in-flight [url] from [ImageFetchPriority.low]
+  /// to [ImageFetchPriority.high] so visible on-screen images jump ahead of
+  /// background preloads immediately.
+  void promoteToHighPriority(String url) {
+    if (_disposed || url.isEmpty) return;
+    final existing = _inFlight[url];
+    if (existing == null || existing.priority == ImageFetchPriority.high) {
+      return;
+    }
+    _promoteEntryToHigh(existing);
+  }
+
+  void _promoteEntryToHigh(_InFlightDownload entry) {
+    entry.priority = ImageFetchPriority.high;
+    entry.hasUncancellableCaller = true;
+    if (entry.started) {
+      if (_activeLowCount > 0) _activeLowCount--;
+      _activeHighCount++;
+    } else {
+      _lowQueue.remove(entry);
+      _highQueue.addLast(entry);
+      _pumpDownloadQueue();
+    }
+  }
+
   /// Fetches image bytes for [url], serving from disk cache whenever present,
-  /// deduplicating concurrent in-flight requests, and persisting newly fetched
-  /// images to disk under the configured LRU size limit.
+  /// deduplicating concurrent in-flight requests, scheduling network downloads
+  /// by [priority] ([ImageFetchPriority.high] visible images always jump ahead
+  /// of [ImageFetchPriority.low] background preloads), and persisting newly
+  /// fetched images to disk under the configured LRU size limit.
   Future<Uint8List> getImageBytes(
     String url, {
     Map<String, String>? headers,
     ImageDownloadProgressCallback? onProgress,
+    ImageFetchPriority priority = ImageFetchPriority.high,
+  }) => _getImageBytesInternal(
+    url,
+    headers: headers,
+    onProgress: onProgress,
+    priority: priority,
+  );
+
+  Future<Uint8List> _getImageBytesInternal(
+    String url, {
+    Map<String, String>? headers,
+    ImageDownloadProgressCallback? onProgress,
+    required ImageFetchPriority priority,
+    bool Function()? isCancelled,
   }) async {
     final cached = await _readFromDisk(url);
     if (cached != null) {
       return cached;
+    }
+    if (_disposed) {
+      throw StateError('ImageCacheService disposed');
+    }
+    if (priority == ImageFetchPriority.low && (isCancelled?.call() ?? false)) {
+      throw const _PreloadCancelledException();
     }
 
     final existing = _inFlight[url];
@@ -246,40 +341,149 @@ class ImageCacheService extends ChangeNotifier {
       if (onProgress != null) {
         existing.listeners.add(onProgress);
       }
-      return existing.future;
+      if (isCancelled != null) {
+        existing.cancelPredicates.add(isCancelled);
+      } else {
+        existing.hasUncancellableCaller = true;
+      }
+      if (priority == ImageFetchPriority.high &&
+          existing.priority == ImageFetchPriority.low) {
+        _promoteEntryToHigh(existing);
+      }
+      return existing.completer.future;
     }
 
     final listeners = <ImageDownloadProgressCallback>[?onProgress];
     final completer = Completer<Uint8List>();
-    final entry = _InFlightDownload(completer.future, listeners);
-    _inFlight[url] = entry;
-
-    unawaited(
-      _downloadAndStore(url, headers: headers, listeners: listeners).then(
-        (bytes) {
-          if (identical(_inFlight[url], entry)) {
-            _inFlight.remove(url);
-          }
-          if (!completer.isCompleted) {
-            completer.complete(bytes);
-          }
-        },
-        onError: (Object error, StackTrace stackTrace) {
-          if (identical(_inFlight[url], entry)) {
-            _inFlight.remove(url);
-          }
-          if (!completer.isCompleted) {
-            completer.completeError(error, stackTrace);
-          }
-        },
-      ),
+    final entry = _InFlightDownload(
+      url: url,
+      completer: completer,
+      listeners: listeners,
+      headers: headers,
+      priority: priority,
+      hasUncancellableCaller:
+          priority == ImageFetchPriority.high || isCancelled == null,
+      cancelPredicates: <bool Function()>[?isCancelled],
     );
+    _inFlight[url] = entry;
+    if (priority == ImageFetchPriority.high) {
+      _highQueue.addLast(entry);
+    } else {
+      _lowQueue.addLast(entry);
+    }
+    _pumpDownloadQueue();
 
     return completer.future;
   }
 
+  void _pumpDownloadQueue() {
+    if (_disposed) {
+      _failQueuedOnDispose();
+      return;
+    }
+
+    // 1. Dispatch visible (high-priority) downloads first, reserving dedicated
+    //    concurrency slots ahead of any background preloads.
+    while (_highQueue.isNotEmpty &&
+        _activeHighCount < _maxHighPriorityConcurrency) {
+      final entry = _highQueue.removeFirst();
+      if (!identical(_inFlight[entry.url], entry)) continue;
+      _startDownloadEntry(entry);
+    }
+
+    // 2. While any high-priority image is actively downloading or queued,
+    //    pause dispatching new low-priority preloads so on-screen images get
+    //    full bandwidth immediately.
+    if (_activeHighCount > 0 || _highQueue.isNotEmpty) {
+      return;
+    }
+
+    // 3. No high-priority work active or queued: dispatch low-priority
+    //    background preloads up to _maxLowPriorityConcurrency.
+    while (_lowQueue.isNotEmpty &&
+        _activeLowCount < _maxLowPriorityConcurrency) {
+      final entry = _lowQueue.removeFirst();
+      if (!identical(_inFlight[entry.url], entry)) continue;
+      if (!entry.hasUncancellableCaller &&
+          entry.cancelPredicates.isNotEmpty &&
+          entry.cancelPredicates.every((pred) => pred())) {
+        _inFlight.remove(entry.url);
+        if (!entry.completer.isCompleted) {
+          entry.completer.completeError(const _PreloadCancelledException());
+        }
+        continue;
+      }
+      _startDownloadEntry(entry);
+    }
+  }
+
+  void _startDownloadEntry(_InFlightDownload entry) {
+    entry.started = true;
+    if (entry.priority == ImageFetchPriority.high) {
+      _activeHighCount++;
+    } else {
+      _activeLowCount++;
+    }
+
+    unawaited(
+      _downloadAndStore(
+        entry.url,
+        headers: entry.headers,
+        listeners: entry.listeners,
+      ).then(
+        (bytes) {
+          _finishDownloadEntry(entry);
+          if (!entry.completer.isCompleted) {
+            entry.completer.complete(bytes);
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          _finishDownloadEntry(entry);
+          if (!entry.completer.isCompleted) {
+            entry.completer.completeError(error, stackTrace);
+          }
+        },
+      ),
+    );
+  }
+
+  void _finishDownloadEntry(_InFlightDownload entry) {
+    if (identical(_inFlight[entry.url], entry)) {
+      _inFlight.remove(entry.url);
+    }
+    if (entry.priority == ImageFetchPriority.high) {
+      if (_activeHighCount > 0) _activeHighCount--;
+    } else {
+      if (_activeLowCount > 0) _activeLowCount--;
+    }
+    _pumpDownloadQueue();
+  }
+
+  void _failQueuedOnDispose() {
+    while (_highQueue.isNotEmpty) {
+      final entry = _highQueue.removeFirst();
+      if (identical(_inFlight[entry.url], entry)) {
+        _inFlight.remove(entry.url);
+      }
+      if (!entry.completer.isCompleted) {
+        entry.completer.completeError(StateError('ImageCacheService disposed'));
+      }
+    }
+    while (_lowQueue.isNotEmpty) {
+      final entry = _lowQueue.removeFirst();
+      if (identical(_inFlight[entry.url], entry)) {
+        _inFlight.remove(entry.url);
+      }
+      if (!entry.completer.isCompleted) {
+        entry.completer.completeError(StateError('ImageCacheService disposed'));
+      }
+    }
+  }
+
   /// Preloads [urls] into the persistent disk cache in order using a bounded
-  /// worker pool so scrolling and subsequent pages render without network wait.
+  /// worker pool at [priority] (defaults to [ImageFetchPriority.low]) so
+  /// scrolling and subsequent pages render without network wait while yielding
+  /// bandwidth immediately to visible on-screen images.
   ///
   /// URLs already cached on disk are counted as immediately completed without
   /// re-downloading. Stops launching new work as soon as [isCancelled] returns
@@ -288,6 +492,7 @@ class ImageCacheService extends ChangeNotifier {
   Future<void> preloadUrls(
     Iterable<String> urls, {
     int maxConcurrency = 6,
+    ImageFetchPriority priority = ImageFetchPriority.low,
     bool Function()? isCancelled,
     void Function(int completed, int total)? onProgress,
   }) async {
@@ -327,7 +532,11 @@ class ImageCacheService extends ChangeNotifier {
         if (cursor >= pending.length) return;
         final url = pending[cursor++];
         try {
-          await getImageBytes(url);
+          await _getImageBytesInternal(
+            url,
+            priority: priority,
+            isCancelled: isCancelled,
+          );
         } catch (_) {
           // Ignore individual image failures during background preloading.
         } finally {
@@ -1015,6 +1224,7 @@ class ImageCacheService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _failQueuedOnDispose();
     close();
     super.dispose();
   }
@@ -1079,11 +1289,29 @@ class ImageCacheService extends ChangeNotifier {
   }
 }
 
-class _InFlightDownload {
-  _InFlightDownload(this.future, this.listeners);
+class _PreloadCancelledException implements Exception {
+  const _PreloadCancelledException();
+}
 
-  final Future<Uint8List> future;
+class _InFlightDownload {
+  _InFlightDownload({
+    required this.url,
+    required this.completer,
+    required this.listeners,
+    required this.headers,
+    required this.priority,
+    required this.hasUncancellableCaller,
+    required this.cancelPredicates,
+  });
+
+  final String url;
+  final Completer<Uint8List> completer;
   final List<ImageDownloadProgressCallback> listeners;
+  final Map<String, String>? headers;
+  ImageFetchPriority priority;
+  bool hasUncancellableCaller;
+  final List<bool Function()> cancelPredicates;
+  bool started = false;
 }
 
 class _CacheMeta {

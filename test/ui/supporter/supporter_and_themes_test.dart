@@ -14,32 +14,25 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeBillingAdapter implements StoreBillingAdapter {
-  _FakeBillingAdapter({
-    this.storeName = 'Google Play Store',
-    this.sourceId = 'play_store',
-    this.localizedPrices = const {},
-  });
+  _FakeBillingAdapter();
 
-  final String? storeName;
-  final String? sourceId;
-  final Map<String, String> localizedPrices;
   final List<String> purchasedProductIds = [];
 
   @override
-  String? get storeDisplayName => storeName;
+  String? get storeDisplayName => 'Google Play Store';
 
   @override
-  String? get storeSourceId => sourceId;
+  String? get storeSourceId => 'play_store';
 
   @override
-  Future<Map<String, String>> loadLocalizedPrices() async => localizedPrices;
+  Future<Map<String, String>> loadLocalizedPrices() async => const {};
 
   @override
   Future<StorePurchaseResult> purchase(DonationTier tier) async {
     purchasedProductIds.add(tier.productId);
     return StorePurchaseResult(
       status: StorePurchaseStatus.purchased,
-      source: sourceId,
+      source: storeSourceId,
       message: 'Purchased ${tier.productId}',
     );
   }
@@ -48,7 +41,7 @@ class _FakeBillingAdapter implements StoreBillingAdapter {
   Future<StorePurchaseResult> restorePurchases() async {
     return StorePurchaseResult(
       status: StorePurchaseStatus.restored,
-      source: sourceId,
+      source: storeSourceId,
       message: 'Restored',
     );
   }
@@ -290,7 +283,7 @@ void main() {
   );
 
   testWidgets(
-    'SupportE305Screen shows GitHub Sponsors & Patreon (no Ko-fi), omits store-billing warning on F-Droid builds, keeps warning on monetized builds, and unlocks perks only via store billing',
+    'SupportE305Screen shows voluntary Patreon support & milestones and omits GitHub Sponsors and Play Store billing across builds',
     (tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
@@ -301,200 +294,53 @@ void main() {
       final iconService = _FakeAppIconService();
       final launchedUris = <Uri>[];
 
-      // 1. Default F-Droid / source build (monetizationEnabled: false):
-      // GitHub Sponsors + Patreon cards + voluntary note shown; Ko-fi & store billing hidden.
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SupportE305Screen(
-            settingsRepository: deps.settingsRepo,
-            billingAdapter: billing,
-            appIconService: iconService,
-            urlLauncher: (uri) async {
-              launchedUris.add(uri);
-              return true;
-            },
+      for (final isStore in [false, true]) {
+        launchedUris.clear();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SupportE305Screen(
+              settingsRepository: deps.settingsRepo,
+              billingAdapter: billing,
+              appIconService: iconService,
+              isStoreBuild: isStore,
+              monetizationEnabled: isStore,
+              urlLauncher: (uri) async {
+                launchedUris.add(uri);
+                return true;
+              },
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.textContaining('Ko-fi'), findsNothing);
-      expect(
-        find.byKey(const ValueKey('github_sponsors_donation_card')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('patreon_donation_card')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('external_donation_monetization_warning')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('external_donation_voluntary_note')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Google Play Billing'), findsNothing);
-      expect(find.textContaining('Apple App Store'), findsNothing);
-      expect(
-        find.textContaining('do not unlock custom themes or custom app icons'),
-        findsNothing,
-      );
-      expect(find.byKey(const ValueKey('store_donation_card')), findsNothing);
-      expect(find.byKey(const ValueKey('theme_palette_catppuccin')), findsNothing);
-      expect(find.byKey(const ValueKey('app_icon_option_foxfire')), findsNothing);
+        expect(find.textContaining('Ko-fi'), findsNothing);
+        expect(find.textContaining('GitHub Sponsors'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('github_sponsors_donation_card')),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('store_donation_card')), findsNothing);
+        expect(find.textContaining('Google Play'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('patreon_donation_card')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('funding_milestones_card')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('external_donation_voluntary_note')),
+          findsOneWidget,
+        );
 
-      // Opening GitHub Sponsors & Patreon launch their configured URLs without unlocking perks.
-      await tester.tap(find.byKey(const ValueKey('open_github_sponsors_button')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('open_patreon_button')));
-      await tester.pumpAndSettle();
-      expect(launchedUris.map((u) => u.toString()).toList(), [
-        kGithubSponsorsDonationUrl,
-        kPatreonDonationUrl,
-      ]);
-      expect(deps.settingsRepo.settings.isSupporter, isFalse);
-
-      // 2. Monetized GitHub build (monetizationEnabled: true, isStoreBuild: false):
-      // Shows Google Play Store billing + GitHub Sponsors + Patreon (with warning) + themes/logos.
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SupportE305Screen(
-            settingsRepository: deps.settingsRepo,
-            billingAdapter: billing,
-            appIconService: iconService,
-            isStoreBuild: false,
-            monetizationEnabled: true,
-            urlLauncher: (uri) async {
-              launchedUris.add(uri);
-              return true;
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const ValueKey('store_donation_card')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('github_sponsors_donation_card')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('patreon_donation_card')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('external_donation_monetization_warning')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Ko-fi'), findsNothing);
-      expect(
-        find.byKey(const ValueKey('donation_fee_breakdown_card')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('0% platform fee'), findsWidgets);
-      expect(find.textContaining('Patreon'), findsWidgets);
-      expect(find.textContaining('15% store fee'), findsOneWidget);
-
-      // Voluntary donation via Google Play Store billing ($1+) records supporter status cleanly.
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('store_donate_button')),
-        -200,
-      );
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('store_donate_button')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('store_donate_button')));
-      await tester.pumpAndSettle();
-      expect(billing.purchasedProductIds, ['e305_supporter_1']);
-      expect(deps.settingsRepo.settings.isSupporter, isTrue);
-    },
-  );
-
-  testWidgets(
-    'SupportE305Screen keeps GitHub Sponsors & Patreon with monetization warning on Play Store builds and unlocks via native Play Billing',
-    (tester) async {
-      tester.view.physicalSize = const Size(800, 1400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      final deps = await _buildSettings();
-      final billing = _FakeBillingAdapter(
-        storeName: 'Google Play Store',
-        sourceId: 'play_store',
-        localizedPrices: const {
-          'e305_supporter_1': '€0.99',
-          'e305_tip_1': '€0.99',
-          'e305_tip_100': '€99.99',
-          'e305_monthly_100': '€99.99',
-        },
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SupportE305Screen(
-            settingsRepository: deps.settingsRepo,
-            billingAdapter: billing,
-            isStoreBuild: true,
-            monetizationEnabled: true,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Play Store builds show Play Billing + GitHub Sponsors + Patreon (pure donation with monetization warning).
-      expect(find.byKey(const ValueKey('store_donation_card')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('github_sponsors_donation_card')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('patreon_donation_card')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('external_donation_monetization_warning')),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Ko-fi'), findsNothing);
-      expect(find.textContaining('free forever'), findsNothing);
-      expect(find.textContaining('Small Tip'), findsNothing);
-      expect(find.textContaining('Super Supporter'), findsNothing);
-
-      // Localized price overrides default USD label on slider readout & donate button.
-      expect(find.byKey(const ValueKey('store_donation_slider')), findsOneWidget);
-      final amountLabel = tester.widget<Text>(
-        find.byKey(const ValueKey('store_selected_amount_label')),
-      );
-      expect(amountLabel.data, '€0.99');
-
-      // First-time $1 one-time tap buys the permanent restorable Supporter Pass.
-      await tester.tap(find.byKey(const ValueKey('store_donate_button')));
-      await tester.pumpAndSettle();
-      expect(billing.purchasedProductIds, ['e305_supporter_1']);
-      expect(deps.settingsRepo.settings.isSupporter, isTrue);
-      expect(deps.settingsRepo.settings.supporterSource, 'play_store');
-
-      // Dragging slider to max ($100) and tapping Donate buys repeatable e305_tip_100.
-      final slider = tester.widget<Slider>(
-        find.byKey(const ValueKey('store_donation_slider')),
-      );
-      slider.onChanged!(slider.max);
-      await tester.pumpAndSettle();
-      expect(find.text('Donate €99.99'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('store_donate_button')));
-      await tester.pumpAndSettle();
-      expect(billing.purchasedProductIds.last, 'e305_tip_100');
-
-      // Switching to Monthly at max uses e305_monthly_100.
-      await tester.tap(find.text('Monthly'));
-      await tester.pumpAndSettle();
-      expect(find.text('Donate €99.99 / mo'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('store_donate_button')));
-      await tester.pumpAndSettle();
-      expect(billing.purchasedProductIds.last, 'e305_monthly_100');
+        await tester.tap(find.byKey(const ValueKey('open_patreon_button')));
+        await tester.pumpAndSettle();
+        expect(launchedUris.map((u) => u.toString()).toList(), [
+          kPatreonDonationUrl,
+        ]);
+        expect(deps.settingsRepo.settings.isSupporter, isFalse);
+      }
     },
   );
 
@@ -587,13 +433,13 @@ void main() {
   );
 
   test(
-    'Feature flags default to F-Droid/source (monetization off), enable Play Store donations for GitHub/Play Store Android, and always disable monetization on iOS',
+    'Feature flags default to F-Droid/source (monetization & store donations off) and always disable monetization on iOS',
     () {
       // Source defaults (F-Droid / IzzyOnDroid builds from source without --dart-define).
       expect(kDistributionChannel, 'fdroid');
       expect(kIsStoreBuild, isFalse);
       expect(kEnableMonetizedFeatures, isFalse);
-      expect(kEnableStoreDonations, isTrue);
+      expect(kEnableStoreDonations, isFalse);
 
       // Default source build: monetization & Play Store billing are OFF.
       expect(
@@ -605,7 +451,7 @@ void main() {
         isFalse,
       );
 
-      // Play Store / GitHub Android builds: monetization & Play Store billing are ON.
+      // Even when monetization is enabled, store donations remain OFF unless explicitly overridden.
       expect(
         isMonetizationEnabledForPlatform(
           platform: TargetPlatform.android,
@@ -618,7 +464,7 @@ void main() {
           platform: TargetPlatform.android,
           enableMonetizedFeaturesOverride: true,
         ),
-        isTrue,
+        isFalse,
       );
 
       // iOS: monetization & store billing are ALWAYS disabled even if flag is forced true.

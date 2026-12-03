@@ -19,13 +19,27 @@ class AccountRepository extends ChangeNotifier {
   static const String _activeIdKey = 'e305.active_account_id.v1';
 
   /// Secret store key for an account's API key.
-  static String apiKeySecretKey(String accountId) => 'account.$accountId.apiKey';
+  static String apiKeySecretKey(String accountId) =>
+      'account.$accountId.apiKey';
 
   final SharedPreferences _prefs;
   final SecureSecretStore _secretStore;
   final List<SiteAccount> _accounts = [];
   String? _activeId;
   int _nextIdCounter = 0;
+  bool _disposed = false;
+
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   /// All saved accounts in insertion order.
   List<SiteAccount> get accounts => List.unmodifiable(_accounts);
@@ -98,9 +112,8 @@ class AccountRepository extends ChangeNotifier {
             final legacyApiKey = (entry['apiKey'] as String?)?.trim();
             String? secretApiKey;
             try {
-              secretApiKey = (await _secretStore.read(
-                apiKeySecretKey(id),
-              ))?.trim();
+              secretApiKey = (await _secretStore.read(apiKeySecretKey(id)))
+                  ?.trim();
             } on PlatformException {
               secretApiKey = null;
             } catch (_) {
@@ -136,7 +149,7 @@ class AccountRepository extends ChangeNotifier {
     if (_activeId == null && _accounts.isNotEmpty) {
       _activeId = _accounts.first.id;
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   /// Saves a site/account (or updates an existing matching one) and makes it active.
@@ -189,7 +202,7 @@ class AccountRepository extends ChangeNotifier {
 
     _activeId = saved.id;
     await _persist();
-    notifyListeners();
+    _safeNotify();
     return saved;
   }
 
@@ -199,7 +212,7 @@ class AccountRepository extends ChangeNotifier {
     if (!exists || _activeId == id) return;
     _activeId = id;
     await _persist();
-    notifyListeners();
+    _safeNotify();
   }
 
   /// Updates the cached profile avatar image URL for the saved account [id].
@@ -215,7 +228,7 @@ class AccountRepository extends ChangeNotifier {
     if (updated.avatarUrl == current.avatarUrl) return;
     _accounts[index] = updated;
     await _persist();
-    notifyListeners();
+    _safeNotify();
   }
 
   /// Deletes the saved account matching [id].
@@ -232,15 +245,16 @@ class AccountRepository extends ChangeNotifier {
     }
     await _persist();
     await _secretStore.delete(apiKeySecretKey(id));
-    notifyListeners();
+    _safeNotify();
   }
 
   /// Restores accounts from a backup payload, preserving account IDs so
   /// per-account history and followed tags remain linked.
   ///
   /// When an exported account omits its API key (default backup setting), any
-  /// existing local API key for a matching account (`id` or `host` + `username`)
-  /// is preserved so the user isn't unexpectedly signed out on the same device.
+  /// existing local API key for a matching account (`host` + `username`) is
+  /// preserved so the user isn't unexpectedly signed out on the same device.
+  /// Accounts whose host or username changed never inherit an existing key.
   Future<({int restored, int missingApiKey})> restoreFromBackup({
     required List<Map<String, dynamic>> rawAccounts,
     String? activeAccountId,
@@ -274,10 +288,21 @@ class AccountRepository extends ChangeNotifier {
           : null;
 
       if (username != null && apiKey == null) {
-        final localMatch =
-            existingById[id] ??
-            existingByHostUser['${normalizedHost.toLowerCase()}|${username.toLowerCase()}'];
-        if (localMatch != null && !localMatch.isAnonymous) {
+        final normalizedHostLower = normalizedHost.toLowerCase();
+        final usernameLower = username.toLowerCase();
+        final idMatch = existingById[id];
+        final idMatchesHostAndUser =
+            idMatch != null &&
+            !idMatch.isAnonymous &&
+            idMatch.host.toLowerCase() == normalizedHostLower &&
+            idMatch.username?.toLowerCase() == usernameLower;
+        final localMatch = idMatchesHostAndUser
+            ? idMatch
+            : existingByHostUser['$normalizedHostLower|$usernameLower'];
+        if (localMatch != null &&
+            !localMatch.isAnonymous &&
+            localMatch.host.toLowerCase() == normalizedHostLower &&
+            localMatch.username?.toLowerCase() == usernameLower) {
           username = localMatch.username;
           apiKey = localMatch.apiKey;
         } else {
@@ -321,7 +346,7 @@ class AccountRepository extends ChangeNotifier {
         _activeId = _accounts.first.id;
       }
       await _persist();
-      notifyListeners();
+      _safeNotify();
     }
 
     return (restored: restored.length, missingApiKey: missingApiKey);

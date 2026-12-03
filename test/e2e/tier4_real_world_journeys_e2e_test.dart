@@ -56,7 +56,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('post_note_box_1')));
         await tester.pump(kDoubleTapTimeout);
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('note_reader_counter')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('note_reader_counter')),
+          findsOneWidget,
+        );
         await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
 
@@ -73,7 +76,10 @@ void main() {
         await tester.ensureVisible(commentsToggle);
         await tester.tap(commentsToggle);
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('post_comment_card_1')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('post_comment_card_1')),
+          findsOneWidget,
+        );
 
         // Return to grid and visit Feed (cold-start safe on e926.net).
         await tester.drag(
@@ -191,6 +197,7 @@ void main() {
 
     testWidgets(
       'T4-3: Followed Tags workflow -> Server rules -> Local migration -> >35 tags -> Paging & Filters',
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         for (var id = 301; id <= 306; id++) {
@@ -470,14 +477,14 @@ void main() {
     );
 
     testWidgets(
-      'T4-7: Multi-account switching, staffPreviewOverride identity preservation, Forums/Wiki/Stats exploration',
+      'T4-7: Multi-account switching, real staff permission identity preservation, Forums/Wiki/Stats exploration',
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         h.server.e926.seedUser(
           id: 42,
           username: 'alice',
           apiKey: 'secret_key',
-          level: 20,
+          level: 80,
           hasMail: true,
         );
         await h.accountRepository.load();
@@ -492,7 +499,6 @@ void main() {
         final perms = UserPermissionsController(
           accountRepository: h.accountRepository,
           fetchPermissions: (a) => h.apiClient.fetchCurrentUser(account: a),
-          staffPreviewOverride: true,
         );
         addTearDown(perms.dispose);
 
@@ -537,10 +543,12 @@ void main() {
             apiClient: h.apiClient,
           ),
         );
-        expect(find.byKey(const ValueKey('stats_card_ratings')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('stats_card_ratings')),
+          findsOneWidget,
+        );
 
-        // Switch to anonymous e621.net account -> staff preview disappears when anonymous or disabled.
-        perms.setStaffPreviewOverride(false);
+        // Switch to anonymous e621.net account -> staff destinations disappear.
         await h.accountRepository.saveAndActivate(host: 'https://e621.net');
         await h.launchSearchScreen(tester, permissionsController: perms);
         await h.openDrawer(tester);

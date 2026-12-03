@@ -71,16 +71,28 @@ Rect _configureFoldable(WidgetTester tester, {double hingeWidth = 24.0}) {
 
 void _expectDesignAuditClean(WidgetTester tester, {required String label}) {
   expect(tester.takeException(), isNull, reason: 'Exception in $label');
-  expect(find.byType(ElevatedButton), findsNothing, reason: 'ElevatedButton in $label');
+  expect(
+    find.byType(ElevatedButton),
+    findsNothing,
+    reason: 'ElevatedButton in $label',
+  );
 
   for (final tile in tester.widgetList<ListTile>(find.byType(ListTile))) {
     expect(tile.dense, isNot(isTrue), reason: 'dense ListTile in $label');
   }
-  for (final tile in tester.widgetList<SwitchListTile>(find.byType(SwitchListTile))) {
+  for (final tile in tester.widgetList<SwitchListTile>(
+    find.byType(SwitchListTile),
+  )) {
     expect(tile.dense, isNot(isTrue), reason: 'dense SwitchListTile in $label');
   }
-  for (final tile in tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile))) {
-    expect(tile.dense, isNot(isTrue), reason: 'dense CheckboxListTile in $label');
+  for (final tile in tester.widgetList<CheckboxListTile>(
+    find.byType(CheckboxListTile),
+  )) {
+    expect(
+      tile.dense,
+      isNot(isTrue),
+      reason: 'dense CheckboxListTile in $label',
+    );
   }
 
   for (final element in find.byType(FittedBox).evaluate()) {
@@ -121,13 +133,21 @@ void _expectActionPillUniform(
   final pillFinder = find.byType(AppActionPill);
   expect(pillFinder, findsOneWidget, reason: 'Missing AppActionPill in $label');
   final pillSize = tester.getSize(pillFinder);
-  expect(pillSize.height, greaterThanOrEqualTo(kBottomChromePillHeight), reason: label);
+  expect(
+    pillSize.height,
+    greaterThanOrEqualTo(kBottomChromePillHeight),
+    reason: label,
+  );
 
   final buttonFinder = find.descendant(
     of: pillFinder,
     matching: find.byType(IconButton),
   );
-  expect(buttonFinder, findsWidgets, reason: 'No IconButtons in AppActionPill in $label');
+  expect(
+    buttonFinder,
+    findsWidgets,
+    reason: 'No IconButtons in AppActionPill in $label',
+  );
 
   for (final element in buttonFinder.evaluate()) {
     final button = element.widget as IconButton;
@@ -137,20 +157,44 @@ void _expectActionPillUniform(
       reason: 'Compact IconButton in AppActionPill in $label',
     );
     final box = element.renderObject! as RenderBox;
-    expect(box.size.width, greaterThanOrEqualTo(kBottomChromeIconButtonSize), reason: label);
+    expect(
+      box.size.width,
+      greaterThanOrEqualTo(kBottomChromeIconButtonSize),
+      reason: label,
+    );
     if (textScale <= 1.01) {
-      expect(box.size.height, closeTo(kBottomChromeIconButtonSize, 0.5), reason: label);
+      expect(
+        box.size.height,
+        closeTo(kBottomChromeIconButtonSize, 0.5),
+        reason: label,
+      );
     } else {
-      expect(box.size.height, greaterThanOrEqualTo(kBottomChromeIconButtonSize), reason: label);
+      expect(
+        box.size.height,
+        greaterThanOrEqualTo(kBottomChromeIconButtonSize),
+        reason: label,
+      );
     }
   }
 }
 
-void _expectMinTapTarget(WidgetTester tester, Finder finder, {required String reason}) {
+void _expectMinTapTarget(
+  WidgetTester tester,
+  Finder finder, {
+  required String reason,
+}) {
   expect(finder, findsOneWidget, reason: reason);
   final size = tester.getSize(finder);
-  expect(size.width, greaterThanOrEqualTo(44.0), reason: '$reason width=${size.width}');
-  expect(size.height, greaterThanOrEqualTo(44.0), reason: '$reason height=${size.height}');
+  expect(
+    size.width,
+    greaterThanOrEqualTo(44.0),
+    reason: '$reason width=${size.width}',
+  );
+  expect(
+    size.height,
+    greaterThanOrEqualTo(44.0),
+    reason: '$reason height=${size.height}',
+  );
 }
 
 double _wcagContrastRatio(Color a, Color b) {
@@ -286,7 +330,10 @@ class _SocialMatrixHttpAdapter implements HttpClientAdapter {
 
     if (RegExp(r'/users/[^/]+\.json$').hasMatch(path)) {
       if (failProfile) {
-        return _json({'success': false, 'message': 'Server Error'}, status: 500);
+        return _json({
+          'success': false,
+          'message': 'Server Error',
+        }, status: 500);
       }
       return _json({
         'id': 4201,
@@ -300,7 +347,8 @@ class _SocialMatrixHttpAdapter implements HttpClientAdapter {
         'can_upload_free': true,
         'avatar_id': 9001,
         'has_cropped_avatar': true,
-        'profile_about': 'Hello! I draw [b]cozy woodland foxes[/b] and landscapes.',
+        'profile_about':
+            'Hello! I draw [b]cozy woodland foxes[/b] and landscapes.',
         'profile_artinfo': 'Commissions are [b]OPEN[/b].',
         'post_upload_count': 48,
         'post_update_count': 312,
@@ -417,7 +465,8 @@ class _SocialMatrixHttpAdapter implements HttpClientAdapter {
       ]);
     }
 
-    if (method == 'PATCH' && path.endsWith('/maintenance/user/dmail_filter.json')) {
+    if (method == 'PATCH' &&
+        path.endsWith('/maintenance/user/dmail_filter.json')) {
       return _json({'words': 'raffle noisy_bot'});
     }
 
@@ -498,9 +547,8 @@ void main() {
               key: ValueKey(label),
               theme: _themeFor(themeName),
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(vp.scale),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(vp.scale)),
                 child: child!,
               ),
               home: TicketsScreen(
@@ -514,7 +562,10 @@ void main() {
 
           _expectDesignAuditClean(tester, label: label);
           expect(find.byType(SearchBar), findsNothing, reason: label);
-          expect(find.byKey(const ValueKey('tickets_staff_fallback_banner')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('tickets_staff_fallback_banner')),
+            findsOneWidget,
+          );
           expect(find.byType(ExpressiveBannerCard), findsOneWidget);
           expect(find.byType(ListingFilterChipStrip<dynamic>), findsOneWidget);
           await tester.scrollUntilVisible(
@@ -534,22 +585,48 @@ void main() {
 
           if (vp.size.width == 320 && vp.scale == 2.0) {
             // Filter sheet as BottomSheet on 320x568@2.0x
-            await tester.tap(find.byKey(const ValueKey('tickets_status_selector')));
+            await tester.tap(
+              find.byKey(const ValueKey('tickets_status_selector')),
+            );
             await tester.pumpAndSettle();
-            expect(find.byType(BottomSheet), findsOneWidget, reason: '$label filter');
-            expect(find.byType(ExpressiveHeaderBar), findsOneWidget, reason: '$label filter');
+            expect(
+              find.byType(BottomSheet),
+              findsOneWidget,
+              reason: '$label filter',
+            );
+            expect(
+              find.byType(ExpressiveHeaderBar),
+              findsOneWidget,
+              reason: '$label filter',
+            );
             _expectDesignAuditClean(tester, label: '$label filter');
             Navigator.of(
-              tester.element(find.byKey(const ValueKey('tickets_filter_sheet'))),
+              tester.element(
+                find.byKey(const ValueKey('tickets_filter_sheet')),
+              ),
             ).pop();
             await tester.pumpAndSettle();
 
             // ReportHelperSheet as BottomSheet + keyboard inset
-            await tester.tap(find.byKey(const ValueKey('tickets_report_helper_button')));
+            await tester.tap(
+              find.byKey(const ValueKey('tickets_report_helper_button')),
+            );
             await tester.pumpAndSettle();
-            expect(find.byType(BottomSheet), findsOneWidget, reason: '$label helper');
-            expect(find.byType(ExpressiveHeaderBar), findsOneWidget, reason: '$label helper');
-            expect(find.byType(ExpressiveBannerCard), findsWidgets, reason: '$label helper');
+            expect(
+              find.byType(BottomSheet),
+              findsOneWidget,
+              reason: '$label helper',
+            );
+            expect(
+              find.byType(ExpressiveHeaderBar),
+              findsOneWidget,
+              reason: '$label helper',
+            );
+            expect(
+              find.byType(ExpressiveBannerCard),
+              findsWidgets,
+              reason: '$label helper',
+            );
             _expectDesignAuditClean(tester, label: '$label helper');
 
             tester.view.viewInsets = const FakeViewPadding(bottom: 180);
@@ -576,10 +653,8 @@ void main() {
             body: Builder(
               builder: (context) => Center(
                 child: FilledButton(
-                  onPressed: () => showReportHelperSheet(
-                    context,
-                    account: deps.account,
-                  ),
+                  onPressed: () =>
+                      showReportHelperSheet(context, account: deps.account),
                   child: const Text('Open Helper'),
                 ),
               ),
@@ -614,9 +689,8 @@ void main() {
             key: ValueKey('SiteNewsBanner[$themeName]'),
             theme: _themeFor(themeName),
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: const TextScaler.linear(2.0),
-              ),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: Scaffold(
@@ -663,9 +737,8 @@ void main() {
               key: ValueKey(label),
               theme: _themeFor(themeName),
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(vp.scale),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(vp.scale)),
                 child: child!,
               ),
               home: NewsUpdatesScreen(
@@ -677,18 +750,31 @@ void main() {
           await tester.pumpAndSettle();
           _expectDesignAuditClean(tester, label: label);
 
-          final searchBarFinder = find.byKey(const ValueKey('news_updates_search_input'));
+          final searchBarFinder = find.byKey(
+            const ValueKey('news_updates_search_input'),
+          );
           expect(searchBarFinder, findsOneWidget, reason: label);
-          expect(tester.getSize(searchBarFinder).height, greaterThanOrEqualTo(kBottomChromeSearchBarHeight));
-          final refreshBtnFinder = find.byKey(const ValueKey('news_updates_refresh_button'));
           expect(
-            find.descendant(of: searchBarFinder, matching: refreshBtnFinder),
+            tester.getSize(searchBarFinder).height,
+            greaterThanOrEqualTo(kBottomChromeSearchBarHeight),
+          );
+          final refreshBtnFinder = find.byKey(
+            const ValueKey('news_updates_refresh_button'),
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('listing_search_actions_pill')),
+              matching: refreshBtnFinder,
+            ),
             findsOneWidget,
             reason: label,
           );
           final refreshBtn = tester.widget<IconButton>(refreshBtnFinder);
           expect(refreshBtn.visualDensity, isNot(VisualDensity.compact));
-          expect(tester.getSize(refreshBtnFinder).height, greaterThanOrEqualTo(kBottomChromeSearchBarIconSize));
+          expect(
+            tester.getSize(refreshBtnFinder).height,
+            greaterThanOrEqualTo(kBottomChromeSearchBarIconSize),
+          );
           expect(find.byType(AppStatusPill), findsOneWidget, reason: label);
         }
 
@@ -705,9 +791,8 @@ void main() {
               key: ValueKey(label),
               theme: _themeFor(themeName),
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(vp.scale),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(vp.scale)),
                 child: child!,
               ),
               home: MascotsScreen(
@@ -720,11 +805,21 @@ void main() {
           await tester.pumpAndSettle();
           _expectDesignAuditClean(tester, label: label);
           _expectActionPillUniform(tester, label: label, textScale: vp.scale);
-          expect(find.byType(ListingFilterChipStrip<dynamic>), findsOneWidget, reason: label);
+          expect(
+            find.byType(ListingFilterChipStrip<dynamic>),
+            findsOneWidget,
+            reason: label,
+          );
 
-          final artistChipFinder = find.byKey(const ValueKey('mascot_artist_1'));
+          final artistChipFinder = find.byKey(
+            const ValueKey('mascot_artist_1'),
+          );
           expect(artistChipFinder, findsOneWidget, reason: label);
-          expect(tester.getSize(artistChipFinder).height, greaterThanOrEqualTo(44.0), reason: label);
+          expect(
+            tester.getSize(artistChipFinder).height,
+            greaterThanOrEqualTo(44.0),
+            reason: label,
+          );
           final artistChip = tester.widget<ActionChip>(artistChipFinder);
           expect(artistChip.visualDensity, isNot(VisualDensity.compact));
 
@@ -736,7 +831,10 @@ void main() {
           if (vp.size.width == 320 && vp.scale == 2.0) {
             await tester.tap(find.byKey(const ValueKey('mascot_backdrop_1')));
             await tester.pumpAndSettle();
-            expect(find.byKey(const ValueKey('mascot_preview_dialog_1')), findsOneWidget);
+            expect(
+              find.byKey(const ValueKey('mascot_preview_dialog_1')),
+              findsOneWidget,
+            );
             _expectDesignAuditClean(tester, label: '$label preview');
             await tester.tap(find.byTooltip('Close preview'));
             await tester.pumpAndSettle();
@@ -764,9 +862,8 @@ void main() {
               key: ValueKey(label),
               theme: _themeFor(themeName),
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(vp.scale),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(vp.scale)),
                 child: child!,
               ),
               home: UserProfileScreen(
@@ -830,16 +927,23 @@ void main() {
               scrollable: find.byType(Scrollable).first,
             );
             await tester.pumpAndSettle();
-            await tester.tap(find.byKey(const ValueKey('user_profile_crop_avatar_button')));
+            await tester.tap(
+              find.byKey(const ValueKey('user_profile_crop_avatar_button')),
+            );
             await tester.pumpAndSettle();
             expect(find.byType(BottomSheet), findsOneWidget);
-            expect(find.byKey(const ValueKey('avatar_cropper_sheet')), findsOneWidget);
+            expect(
+              find.byKey(const ValueKey('avatar_cropper_sheet')),
+              findsOneWidget,
+            );
             expect(find.byType(ExpressiveHeaderBar), findsOneWidget);
             expect(find.text('X 300'), findsOneWidget);
             expect(find.text('1000 × 1000 px'), findsOneWidget);
             _expectDesignAuditClean(tester, label: '$label[AvatarCropper]');
             Navigator.of(
-              tester.element(find.byKey(const ValueKey('avatar_cropper_sheet'))),
+              tester.element(
+                find.byKey(const ValueKey('avatar_cropper_sheet')),
+              ),
             ).pop();
             await tester.pumpAndSettle();
           }
@@ -854,9 +958,8 @@ void main() {
         MaterialApp(
           theme: _themeFor('amoled'),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: const TextScaler.linear(2.0),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
             child: child!,
           ),
           home: UserProfileScreen(
@@ -932,9 +1035,8 @@ void main() {
             key: ValueKey('BlipThread[$themeName]'),
             theme: _themeFor(themeName),
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: const TextScaler.linear(2.0),
-              ),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: Scaffold(
@@ -965,7 +1067,9 @@ void main() {
         _expectDesignAuditClean(tester, label: 'BlipThread[$themeName]@0');
 
         // Enter reply text + verify state & focus survive viewInsets 0 -> 180 -> 0 -> 180
-        final replyInputFinder = find.byKey(const ValueKey('blip_thread_reply_input'));
+        final replyInputFinder = find.byKey(
+          const ValueKey('blip_thread_reply_input'),
+        );
         await tester.ensureVisible(replyInputFinder);
         await tester.tap(replyInputFinder);
         await tester.enterText(replyInputFinder, 'Draft reply text');
@@ -981,7 +1085,10 @@ void main() {
 
         tester.view.viewInsets = FakeViewPadding.zero;
         await tester.pumpAndSettle();
-        _expectDesignAuditClean(tester, label: 'BlipThread[$themeName]@0_again');
+        _expectDesignAuditClean(
+          tester,
+          label: 'BlipThread[$themeName]@0_again',
+        );
         expect(
           tester.widget<TextField>(replyInputFinder).controller?.text,
           'Draft reply text',
@@ -989,7 +1096,10 @@ void main() {
 
         tester.view.viewInsets = const FakeViewPadding(bottom: 180);
         await tester.pumpAndSettle();
-        _expectDesignAuditClean(tester, label: 'BlipThread[$themeName]@180_again');
+        _expectDesignAuditClean(
+          tester,
+          label: 'BlipThread[$themeName]@180_again',
+        );
 
         tester.view.viewInsets = FakeViewPadding.zero;
         await tester.pumpAndSettle();
@@ -1000,7 +1110,10 @@ void main() {
         await tester.tap(deleteBtn);
         await tester.pumpAndSettle();
         expect(find.byType(ExpressiveDialog), findsOneWidget);
-        expect(find.byKey(const ValueKey('blip_delete_confirm_button')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('blip_delete_confirm_button')),
+          findsOneWidget,
+        );
         _expectDesignAuditClean(tester, label: 'BlipDeleteDialog[$themeName]');
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
@@ -1016,9 +1129,8 @@ void main() {
             key: ValueKey('DmailFilter[$themeName]'),
             theme: _themeFor(themeName),
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: const TextScaler.linear(2.0),
-              ),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: Scaffold(
@@ -1046,12 +1158,16 @@ void main() {
 
         expect(find.byType(BottomSheet), findsOneWidget);
         expect(find.byType(ExpressiveHeaderBar), findsOneWidget);
-        for (final chip in tester.widgetList<InputChip>(find.byType(InputChip))) {
+        for (final chip in tester.widgetList<InputChip>(
+          find.byType(InputChip),
+        )) {
           expect(chip.visualDensity, isNot(VisualDensity.compact));
         }
         _expectDesignAuditClean(tester, label: 'DmailFilter[$themeName]@0');
 
-        final wordsFinder = find.byKey(const ValueKey('dmail_filter_words_input'));
+        final wordsFinder = find.byKey(
+          const ValueKey('dmail_filter_words_input'),
+        );
         await tester.ensureVisible(wordsFinder);
         await tester.pumpAndSettle();
         await tester.tap(wordsFinder);
@@ -1069,7 +1185,10 @@ void main() {
         for (final inset in const [180.0, 0.0, 180.0]) {
           tester.view.viewInsets = FakeViewPadding(bottom: inset);
           await tester.pumpAndSettle();
-          _expectDesignAuditClean(tester, label: 'DmailFilter[$themeName]@$inset');
+          _expectDesignAuditClean(
+            tester,
+            label: 'DmailFilter[$themeName]@$inset',
+          );
           expect(
             tester.widget<TextField>(wordsFinder).controller?.text,
             'raffle promo custom_word',
@@ -1194,9 +1313,8 @@ void main() {
               key: ValueKey(label),
               theme: _themeFor(themeName),
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(c.scale),
-                ),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(c.scale)),
                 child: child!,
               ),
               home: MascotsScreen(
@@ -1282,12 +1400,19 @@ void main() {
 
           // 1. Verify _MascotCard fallback icon composited contrast
           final backdropFinder = find.byKey(ValueKey('mascot_backdrop_$id'));
-          expect(backdropFinder, findsOneWidget, reason: '$themeName $hex card');
+          expect(
+            backdropFinder,
+            findsOneWidget,
+            reason: '$themeName $hex card',
+          );
           final card = tester.widget<Card>(
             find.byKey(ValueKey('mascot_card_$id')),
           );
-          final cardSurface = card.color ?? theme.colorScheme.surfaceContainerLow;
-          final cardBackdropRaw = tester.widget<Container>(backdropFinder).color!;
+          final cardSurface =
+              card.color ?? theme.colorScheme.surfaceContainerLow;
+          final cardBackdropRaw = tester
+              .widget<Container>(backdropFinder)
+              .color!;
           final cardEffectiveBg = cardBackdropRaw.a >= 1.0
               ? cardBackdropRaw
               : Color.alphaBlend(cardBackdropRaw, cardSurface);
@@ -1301,7 +1426,10 @@ void main() {
           final cardIconComposited = cardIconRaw.a >= 1.0
               ? cardIconRaw
               : Color.alphaBlend(cardIconRaw, cardEffectiveBg);
-          final cardRatio = _wcagContrastRatio(cardIconComposited, cardEffectiveBg);
+          final cardRatio = _wcagContrastRatio(
+            cardIconComposited,
+            cardEffectiveBg,
+          );
           expect(
             cardRatio,
             greaterThanOrEqualTo(4.5),

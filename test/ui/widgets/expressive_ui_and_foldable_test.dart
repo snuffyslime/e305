@@ -163,7 +163,10 @@ class _StubFoldableViewerApi extends E621ApiClient {
       'score': {'up': 12, 'down': 0, 'total': 12},
       'fav_count': 8,
       'is_favorited': false,
-      'tags': {'species': ['fox'], 'artist': ['tester']},
+      'tags': {
+        'species': ['fox'],
+        'artist': ['tester'],
+      },
       'sources': const <String>[],
       'relationships': {'parent_id': null, 'children': <int>[]},
     });
@@ -258,7 +261,9 @@ void main() {
         expect(detectedHinge, const Rect.fromLTWH(425.85, 0, 0, 882.87));
         expect(useTwoPane, isTrue);
 
-        final leftRect = tester.getRect(find.byKey(const ValueKey('left_pane')));
+        final leftRect = tester.getRect(
+          find.byKey(const ValueKey('left_pane')),
+        );
         final rightRect = tester.getRect(
           find.byKey(const ValueKey('right_pane')),
         );
@@ -505,7 +510,10 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+            theme: buildAppTheme(
+              brightness: Brightness.dark,
+              useAmoledDark: true,
+            ),
             home: Builder(
               builder: (context) => Scaffold(
                 body: Column(
@@ -642,7 +650,10 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+            theme: buildAppTheme(
+              brightness: Brightness.dark,
+              useAmoledDark: true,
+            ),
             home: SearchScreen(
               accountRepository: deps.accountRepo,
               settingsRepository: deps.settingsRepo,
@@ -663,7 +674,11 @@ void main() {
         // All 4 tiles sit on the first row and none cross the center 425.85 hinge.
         for (final rect in tileRects) {
           final crossesHinge = rect.left < 425.85 && rect.right > 425.85;
-          expect(crossesHinge, isFalse, reason: 'Tile rect $rect crossed hinge');
+          expect(
+            crossesHinge,
+            isFalse,
+            reason: 'Tile rect $rect crossed hinge',
+          );
         }
 
         // Right-handed mode: SearchBar docks in right half (>= 425.85).
@@ -742,11 +757,17 @@ void main() {
           find.byKey(const ValueKey('settings_category_appearance')),
         );
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('settings_live_appearance_preview')),
-          findsOneWidget,
+        final previewFinder = find.byKey(
+          const ValueKey('settings_live_appearance_preview'),
         );
-        expect(find.textContaining('AMOLED'), findsNothing);
+        expect(previewFinder, findsOneWidget);
+        expect(
+          find.descendant(
+            of: previewFinder,
+            matching: find.textContaining('AMOLED'),
+          ),
+          findsNothing,
+        );
 
         await tester.tap(find.byKey(const ValueKey('settings_close_button')));
         await tester.pumpAndSettle();
@@ -1428,25 +1449,19 @@ void main() {
         );
         expect(scrimFinder, findsOneWidget);
         expect(
-          find.ancestor(
-            of: scrimFinder,
-            matching: find.byType(IgnorePointer),
-          ),
+          find.ancestor(of: scrimFinder, matching: find.byType(IgnorePointer)),
           findsWidgets,
         );
         final scrimBox = tester.widget<DecoratedBox>(scrimFinder);
-        final grad = (scrimBox.decoration as BoxDecoration).gradient! as LinearGradient;
+        final grad =
+            (scrimBox.decoration as BoxDecoration).gradient! as LinearGradient;
         expect(grad.colors.first, Colors.black.withValues(alpha: 0.0));
         expect(grad.colors.last, Colors.black.withValues(alpha: 0.92));
 
         // Scroll to the bottom of the ListView and verify the final help card clears the floating dock.
         final scrollable = find.byType(Scrollable).first;
         final lastCard = find.byKey(const ValueKey('help_page_card_topic_12'));
-        await tester.scrollUntilVisible(
-          lastCard,
-          250,
-          scrollable: scrollable,
-        );
+        await tester.scrollUntilVisible(lastCard, 250, scrollable: scrollable);
         await tester.pumpAndSettle();
 
         final dockRect = tester.getRect(find.byType(ListingBottomSearchDock));
@@ -1481,7 +1496,10 @@ void main() {
         for (final entry in [
           ('light', buildAppTheme(brightness: Brightness.light)),
           ('dark', buildAppTheme(brightness: Brightness.dark)),
-          ('amoled', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+          (
+            'amoled',
+            buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          ),
         ]) {
           final theme = entry.$2;
           await tester.pumpWidget(
@@ -1572,7 +1590,10 @@ void main() {
         for (final entry in [
           ('light', buildAppTheme(brightness: Brightness.light)),
           ('dark', buildAppTheme(brightness: Brightness.dark)),
-          ('amoled', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+          (
+            'amoled',
+            buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          ),
         ]) {
           final theme = entry.$2;
           await tester.pumpWidget(
@@ -1643,7 +1664,10 @@ void main() {
                           options: const [
                             ListingFilterOption(value: 'all', label: 'All'),
                             ListingFilterOption(value: 'open', label: 'Open'),
-                            ListingFilterOption(value: 'closed', label: 'Closed'),
+                            ListingFilterOption(
+                              value: 'closed',
+                              label: 'Closed',
+                            ),
                           ],
                           selectedValue: selectedFilter,
                           onSelected: (v) => selectedFilter = v,
@@ -1657,8 +1681,14 @@ void main() {
                             ListingSortMenuButton<String>(
                               value: selectedSort,
                               options: const [
-                                ListingSortOption(value: 'score', label: 'Score'),
-                                ListingSortOption(value: 'newest', label: 'Newest'),
+                                ListingSortOption(
+                                  value: 'score',
+                                  label: 'Score',
+                                ),
+                                ListingSortOption(
+                                  value: 'newest',
+                                  label: 'Newest',
+                                ),
                               ],
                               onSelected: (v) => selectedSort = v,
                             ),
@@ -1725,7 +1755,10 @@ void main() {
         for (final entry in [
           ('light', buildAppTheme(brightness: Brightness.light)),
           ('dark', buildAppTheme(brightness: Brightness.dark)),
-          ('amoled', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+          (
+            'amoled',
+            buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          ),
         ]) {
           bool? confirmed;
           await tester.pumpWidget(
@@ -1779,8 +1812,7 @@ void main() {
                               confirmed = await confirmExpressiveActionDialog(
                                 context: context,
                                 title: 'Delete all saved searches permanently?',
-                                message:
-                                    'This action cannot be undone once confirmed.',
+                                message: 'This action cannot be undone once confirmed.',
                                 confirmLabel: 'Delete everything',
                                 isDestructive: true,
                                 icon: Icons.delete_forever_rounded,
@@ -1841,7 +1873,10 @@ void main() {
         for (final entry in [
           ('light', buildAppTheme(brightness: Brightness.light)),
           ('dark', buildAppTheme(brightness: Brightness.dark)),
-          ('amoled', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+          (
+            'amoled',
+            buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          ),
         ]) {
           await tester.pumpWidget(
             MaterialApp(
@@ -1950,7 +1985,8 @@ void main() {
           expect(
             tester.getSize(browseDivider).width,
             greaterThan(24),
-            reason: '${direction.name} short label divider should fill remaining space',
+            reason:
+                '${direction.name} short label divider should fill remaining space',
           );
         }
       },
@@ -1968,10 +2004,7 @@ void main() {
             icon: Icons.tune_rounded,
             title: '$prefix Trailing Button',
             subtitle: 'Unbounded subtitle',
-            trailing: TextButton(
-              onPressed: () {},
-              child: const Text('Action'),
-            ),
+            trailing: TextButton(onPressed: () {}, child: const Text('Action')),
           ),
           AppSectionHeader(
             icon: Icons.label_outline_rounded,
@@ -1983,9 +2016,7 @@ void main() {
             title: '$prefix Plain Header',
             subtitle: 'Plain subtitle',
           ),
-          AppSectionHeader(
-            title: '$prefix No Icon Plain',
-          ),
+          AppSectionHeader(title: '$prefix No Icon Plain'),
         ];
 
         for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
@@ -2013,9 +2044,7 @@ void main() {
                         ),
                         const SizedBox(height: 12),
                         for (final header in buildHeaders('Intrinsic'))
-                          IntrinsicWidth(
-                            child: IntrinsicHeight(child: header),
-                          ),
+                          IntrinsicWidth(child: IntrinsicHeight(child: header)),
                       ],
                     ),
                   ),

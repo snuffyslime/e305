@@ -165,6 +165,41 @@ class SearchFilters {
   final Set<String> fileSizes;
   final Set<String> flags;
 
+  factory SearchFilters.fromJson(Map<String, dynamic> json) {
+    Set<String> values(String key) =>
+        Set.unmodifiable((json[key] as List? ?? const []).cast<String>());
+
+    return SearchFilters(
+      order: json['order'] as String?,
+      ratings: values('ratings'),
+      fileTypes: values('fileTypes'),
+      statuses: values('statuses'),
+      dateRange: json['dateRange'] as String?,
+      minScore: json['minScore'] as String?,
+      minFavs: json['minFavs'] as String?,
+      minComments: json['minComments'] as String?,
+      ratios: values('ratios'),
+      durations: values('durations'),
+      fileSizes: values('fileSizes'),
+      flags: values('flags'),
+    );
+  }
+
+  Map<String, Object> toJson() => {
+    'order': ?order,
+    if (ratings.isNotEmpty) 'ratings': ratings.toList(),
+    if (fileTypes.isNotEmpty) 'fileTypes': fileTypes.toList(),
+    if (statuses.isNotEmpty) 'statuses': statuses.toList(),
+    'dateRange': ?dateRange,
+    'minScore': ?minScore,
+    'minFavs': ?minFavs,
+    'minComments': ?minComments,
+    if (ratios.isNotEmpty) 'ratios': ratios.toList(),
+    if (durations.isNotEmpty) 'durations': durations.toList(),
+    if (fileSizes.isNotEmpty) 'fileSizes': fileSizes.toList(),
+    if (flags.isNotEmpty) 'flags': flags.toList(),
+  };
+
   /// Number of active invisible filter rules currently selected.
   int get activeCount => toMetatags().length;
 

@@ -42,14 +42,13 @@ const bool kEnableMonetizedFeatures = bool.fromEnvironment(
   defaultValue: kIsStoreBuild || kDistributionChannel == 'github',
 );
 
-/// Build-time flag controlling whether Google Play Billing donation UI is
-/// enabled on builds with monetization active (both Play Store and GitHub
-/// Android builds). Enabled by default (`true`) in preparation for Play Store
-/// releases; can still be disabled explicitly via
-/// `--dart-define=E305_ENABLE_STORE_DONATIONS=false`.
+/// Build-time flag controlling whether store billing donation UI is enabled.
+///
+/// Disabled by default (`false`) while official Play Store release is pending;
+/// donations are currently voluntary via Patreon only.
 const bool kEnableStoreDonations = bool.fromEnvironment(
   'E305_ENABLE_STORE_DONATIONS',
-  defaultValue: true,
+  defaultValue: false,
 );
 
 /// Whether monetized features (Support e305, custom themes, AMOLED dark,
@@ -897,30 +896,15 @@ class FundingMilestones {
   ];
 }
 
-/// Honest breakdown of extra fees charged by each donation option.
+/// Honest breakdown of extra fees charged by each active donation option.
 class DonationFeeBreakdowns {
   static const List<DonationFeeBreakdownEntry> all = [
-    DonationFeeBreakdownEntry(
-      platformName: 'GitHub Sponsors (Recommended)',
-      platformFeeSummary: '0% platform fee on personal sponsorships',
-      monthlySupportSummary: 'One-time and monthly sponsorships supported',
-      notes:
-          '100% of personal account sponsorships go to the developer (up to 6% applies only to organization accounts).',
-    ),
     DonationFeeBreakdownEntry(
       platformName: 'Patreon',
       platformFeeSummary: '~8–10% platform fee + payment processing',
       monthlySupportSummary: 'Monthly memberships & one-time support',
       notes:
           'Supports card and PayPal checkout directly on patreon.com/snuffyslime.',
-    ),
-    DonationFeeBreakdownEntry(
-      platformName: 'Google Play Store (Android)',
-      platformFeeSummary: '15% store fee (Small Business Program)',
-      monthlySupportSummary:
-          'Automatic monthly subscriptions supported via Google Play',
-      notes:
-          'Convenient one-tap billing using your Google Play balance or card.',
     ),
   ];
 }

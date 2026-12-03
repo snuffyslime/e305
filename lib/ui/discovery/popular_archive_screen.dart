@@ -46,10 +46,14 @@ class PopularArchiveScreen extends StatefulWidget {
   State<PopularArchiveScreen> createState() => _PopularArchiveScreenState();
 }
 
-class _PopularArchiveScreenState extends State<PopularArchiveScreen> {
+class _PopularArchiveScreenState extends State<PopularArchiveScreen>
+    with AppScrollToTopStateMixin {
   static final DateTime _kFirstArchiveDate = DateTime(2007, 2, 1);
 
   final _scrollController = ScrollController();
+
+  @override
+  bool scrollToTop() => jumpScrollControllerToTop(_scrollController);
   CancelToken? _cancelToken;
 
   late DateTime _selectedDate;
@@ -454,7 +458,9 @@ class _PopularArchiveScreenState extends State<PopularArchiveScreen> {
     switch (_scale) {
       case PopularScale.day:
         final formatted = _formatShortDate(_selectedDate);
-        return _isSameDay(_selectedDate, _today) ? 'Today · $formatted' : formatted;
+        return _isSameDay(_selectedDate, _today)
+            ? 'Today · $formatted'
+            : formatted;
       case PopularScale.week:
         final start = _weekStart(_selectedDate);
         final end = DateTime(start.year, start.month, start.day + 6);
@@ -505,6 +511,7 @@ class _PopularArchiveScreenState extends State<PopularArchiveScreen> {
                       padding: const EdgeInsets.only(bottom: 8),
                       selectedValue: _scale,
                       onSelected: _selectScale,
+                      onReselected: (_) => scrollToTop(),
                       options: const [
                         AppSegmentedPillOption(
                           value: PopularScale.day,
@@ -530,9 +537,8 @@ class _PopularArchiveScreenState extends State<PopularArchiveScreen> {
                           key: const ValueKey('popular_date_pill'),
                           behavior: HitTestBehavior.opaque,
                           onHorizontalDragStart: (_) {
-                            AppHorizontalSwipeScope.maybeOf(
-                              context,
-                            )?.suppressCurrentGesture();
+                            AppHorizontalSwipeScope.maybeOf(context)
+                                ?.suppressCurrentGesture();
                           },
                           onHorizontalDragUpdate: _onDateDragUpdate,
                           onHorizontalDragEnd: _onDateDragEnd,
@@ -651,6 +657,9 @@ class _PopularArchiveScreenState extends State<PopularArchiveScreen> {
                   emptyLabel:
                       'No popular posts found for ${_formattedDateLabel()}.',
                   onRetry: _loadPosts,
+                  skeletonVariant: ListingSkeletonVariant.postGrid,
+                  page: -_pageKeyForDate(_selectedDate),
+                  pageScopeKey: _scale,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final columns = _resolveColumns(
@@ -737,9 +746,10 @@ class _PopularArchiveScreenState extends State<PopularArchiveScreen> {
             ],
           ),
           Positioned(
-            left: 0,
+            left: shouldDockFloatingActionsTopRight(context) ? null : 0,
             right: 0,
-            bottom: 0,
+            top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+            bottom: shouldDockFloatingActionsTopRight(context) ? null : 0,
             child: ListingFloatingBottomActions(
               actions: [
                 if (!_isInCurrentPeriod)

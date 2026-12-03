@@ -34,14 +34,13 @@ class _CommunityAdapter implements HttpClientAdapter {
     Object body = const <Object>[];
 
     if (path.endsWith('/pools.json')) {
-      lastPoolCategoryQuery =
-          options.queryParameters['search[category]']?.toString();
+      lastPoolCategoryQuery = options.queryParameters['search[category]']
+          ?.toString();
       body = [
         {
           'id': 500,
           'name': 'Fox_Adventure_Chapter_1',
-          'description':
-              'h5. Chapter 1\n[b]Welcome![/b] See "Next":/pools/501 or {{fox solo}}.',
+          'description': 'h5. Chapter 1\n[b]Welcome![/b] See "Next":/pools/501 or {{fox solo}}.',
           'category': 'series',
           'is_active': true,
           'creator_name': 'comic_author',
@@ -81,8 +80,15 @@ class _CommunityAdapter implements HttpClientAdapter {
             'fav_count': 3,
             'is_favorited': false,
             'rating': 's',
-            'tags': {'general': ['fox'], 'artist': ['a']},
-            'relationships': {'parent_id': null, 'has_children': false, 'children': <int>[]},
+            'tags': {
+              'general': ['fox'],
+              'artist': ['a'],
+            },
+            'relationships': {
+              'parent_id': null,
+              'has_children': false,
+              'children': <int>[],
+            },
             'sources': <String>[],
             'description': '',
           },
@@ -105,8 +111,15 @@ class _CommunityAdapter implements HttpClientAdapter {
             'fav_count': 8,
             'is_favorited': false,
             'rating': 's',
-            'tags': {'general': ['fox'], 'artist': ['a']},
-            'relationships': {'parent_id': null, 'has_children': false, 'children': <int>[]},
+            'tags': {
+              'general': ['fox'],
+              'artist': ['a'],
+            },
+            'relationships': {
+              'parent_id': null,
+              'has_children': false,
+              'children': <int>[],
+            },
             'sources': <String>[],
             'description': '',
           },
@@ -245,6 +258,7 @@ Val 1 | Val 2
       String? searchTriggered;
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData(useMaterial3: true, platform: TargetPlatform.linux),
           home: PoolsScreen(
             accountRepository: accountRepo,
             settingsRepository: settingsRepo,
@@ -350,10 +364,8 @@ Val 1 | Val 2
 
       await tester.pumpWidget(
         MaterialApp(
-          home: ForumsScreen(
-            accountRepository: accountRepo,
-            apiClient: api,
-          ),
+          theme: ThemeData(useMaterial3: true, platform: TargetPlatform.linux),
+          home: ForumsScreen(accountRepository: accountRepo, apiClient: api),
         ),
       );
       await tester.pumpAndSettle();
@@ -393,7 +405,9 @@ Val 1 | Val 2
         findsOneWidget,
       );
       expect(
-        tester.getRect(find.byKey(const ValueKey('forums_mode_selector'))).bottom,
+        tester
+            .getRect(find.byKey(const ValueKey('forums_mode_selector')))
+            .bottom,
         lessThanOrEqualTo(
           tester.getRect(find.byKey(const ValueKey('forums_search_input'))).top,
         ),
@@ -402,7 +416,10 @@ Val 1 | Val 2
       await tester.tap(find.byKey(const ValueKey('forum_topic_900')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('forum_topic_detail_900')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('forum_topic_detail_900')),
+        findsOneWidget,
+      );
       expect(find.textContaining('Hello everyone!'), findsOneWidget);
       expect(find.text('Quoted wisdom'), findsOneWidget);
 
@@ -455,7 +472,10 @@ Val 1 | Val 2
         ),
         (
           name: 'amoled_narrow_2x_locked',
-          theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          theme: buildAppTheme(
+            brightness: Brightness.dark,
+            useAmoledDark: true,
+          ),
           size: const Size(320, 640),
           scale: 2.0,
           locked: true,
@@ -477,9 +497,8 @@ Val 1 | Val 2
             key: ValueKey('forum_pager_${config.name}'),
             theme: config.theme,
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(config.scale)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(config.scale)),
               child: child!,
             ),
             home: ForumTopicDetailScreen(
@@ -526,7 +545,8 @@ Val 1 | Val 2
         expect(
           pagerRect.top,
           lessThan(listRect.bottom),
-          reason: 'Floating pager should overlap ListView bottom (${config.name})',
+          reason:
+              'Floating pager should overlap ListView bottom (${config.name})',
         );
         expect(
           pagerRect.bottom,
@@ -541,7 +561,8 @@ Val 1 | Val 2
         expect(
           padding.bottom,
           greaterThanOrEqualTo(76.0),
-          reason: 'ListView bottom padding clears floating pager (${config.name})',
+          reason:
+              'ListView bottom padding clears floating pager (${config.name})',
         );
 
         expect(tester.takeException(), isNull, reason: config.name);

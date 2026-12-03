@@ -97,6 +97,7 @@ class _RecordingImageCacheService extends ImageCacheService {
   Future<void> preloadUrls(
     Iterable<String> urls, {
     int maxConcurrency = 6,
+    ImageFetchPriority priority = ImageFetchPriority.low,
     bool Function()? isCancelled,
     void Function(int completed, int total)? onProgress,
   }) async {
@@ -110,100 +111,80 @@ class _RecordingImageCacheService extends ImageCacheService {
 
 void main() {
   group('PostGridViewMode settings, persistence & backward compatibility', () {
-    test(
-      'defaults to infiniteView, upgrades legacy squareGridTiles cleanly, and round-trips JSON backups',
-      () async {
-        // 1. Fresh install defaults to Infinite View.
-        SharedPreferences.setMockInitialValues({});
-        final freshPrefs = await SharedPreferences.getInstance();
-        final freshRepo = SettingsRepository(freshPrefs);
-        await freshRepo.load();
-        expect(
-          freshRepo.settings.postGridViewMode,
-          PostGridViewMode.infiniteView,
-        );
-        expect(freshRepo.settings.isInfiniteView, isTrue);
-        expect(freshRepo.settings.squareGridTiles, isFalse);
+    test('defaults to infiniteView, upgrades legacy squareGridTiles cleanly, and round-trips JSON backups', () async {
+      // 1. Fresh install defaults to Infinite View.
+      SharedPreferences.setMockInitialValues({});
+      final freshPrefs = await SharedPreferences.getInstance();
+      final freshRepo = SettingsRepository(freshPrefs);
+      await freshRepo.load();
+      expect(
+        freshRepo.settings.postGridViewMode,
+        PostGridViewMode.infiniteView,
+      );
+      expect(freshRepo.settings.isInfiniteView, isTrue);
+      expect(freshRepo.settings.squareGridTiles, isFalse);
 
-        // 2. Legacy upgrade with square_grid_tiles == true -> squarePaged.
-        SharedPreferences.setMockInitialValues({
-          'e305.settings.square_grid_tiles.v1': true,
-        });
-        final legacySquarePrefs = await SharedPreferences.getInstance();
-        final legacySquareRepo = SettingsRepository(legacySquarePrefs);
-        await legacySquareRepo.load();
-        expect(
-          legacySquareRepo.settings.postGridViewMode,
-          PostGridViewMode.squarePaged,
-        );
-        expect(legacySquareRepo.settings.squareGridTiles, isTrue);
-        expect(legacySquareRepo.settings.isInfiniteView, isFalse);
+      // 2. Legacy upgrade with square_grid_tiles == true -> squarePaged.
+      SharedPreferences.setMockInitialValues({
+        'e305.settings.square_grid_tiles.v1': true,
+      });
+      final legacySquarePrefs = await SharedPreferences.getInstance();
+      final legacySquareRepo = SettingsRepository(legacySquarePrefs);
+      await legacySquareRepo.load();
+      expect(
+        legacySquareRepo.settings.postGridViewMode,
+        PostGridViewMode.squarePaged,
+      );
+      expect(legacySquareRepo.settings.squareGridTiles, isTrue);
+      expect(legacySquareRepo.settings.isInfiniteView, isFalse);
 
-        // 3. Legacy upgrade with square_grid_tiles == false -> infiniteView.
-        SharedPreferences.setMockInitialValues({
-          'e305.settings.square_grid_tiles.v1': false,
-        });
-        final legacyNaturalPrefs = await SharedPreferences.getInstance();
-        final legacyNaturalRepo = SettingsRepository(legacyNaturalPrefs);
-        await legacyNaturalRepo.load();
-        expect(
-          legacyNaturalRepo.settings.postGridViewMode,
-          PostGridViewMode.infiniteView,
-        );
+      // 3. Legacy upgrade with square_grid_tiles == false -> infiniteView.
+      SharedPreferences.setMockInitialValues({
+        'e305.settings.square_grid_tiles.v1': false,
+      });
+      final legacyNaturalPrefs = await SharedPreferences.getInstance();
+      final legacyNaturalRepo = SettingsRepository(legacyNaturalPrefs);
+      await legacyNaturalRepo.load();
+      expect(
+        legacyNaturalRepo.settings.postGridViewMode,
+        PostGridViewMode.infiniteView,
+      );
 
-        // 4. Persisting via setPostGridViewMode & setSquareGridTiles stays synced.
-        await legacyNaturalRepo.setPostGridViewMode(
-          PostGridViewMode.squarePaged,
-        );
-        expect(
-          legacyNaturalPrefs.getString(SettingsRepository.postGridViewModeKey),
-          'squarePaged',
-        );
-        expect(legacyNaturalRepo.settings.squareGridTiles, isTrue);
+      // 4. Persisting via setPostGridViewMode & setSquareGridTiles stays synced.
+      await legacyNaturalRepo.setPostGridViewMode(PostGridViewMode.squarePaged);
+      expect(
+        legacyNaturalPrefs.getString(SettingsRepository.postGridViewModeKey),
+        'squarePaged',
+      );
+      expect(legacyNaturalRepo.settings.squareGridTiles, isTrue);
 
-        final reloaded = SettingsRepository(legacyNaturalPrefs);
-        await reloaded.load();
-        expect(
-          reloaded.settings.postGridViewMode,
-          PostGridViewMode.squarePaged,
-        );
+      final reloaded = SettingsRepository(legacyNaturalPrefs);
+      await reloaded.load();
+      expect(reloaded.settings.postGridViewMode, PostGridViewMode.squarePaged);
 
-        final backupJson = reloaded.settings.toJson();
-        expect(backupJson['postGridViewMode'], 'squarePaged');
-        expect(backupJson['squareGridTiles'], isTrue);
+      final backupJson = reloaded.settings.toJson();
+      expect(backupJson['postGridViewMode'], 'squarePaged');
+      expect(backupJson['squareGridTiles'], isTrue);
 
-        await reloaded.setSquareGridTiles(false);
-        expect(
-          reloaded.settings.postGridViewMode,
-          PostGridViewMode.infiniteView,
-        );
-        expect(reloaded.settings.isInfiniteView, isTrue);
+      await reloaded.setSquareGridTiles(false);
+      expect(reloaded.settings.postGridViewMode, PostGridViewMode.infiniteView);
+      expect(reloaded.settings.isInfiniteView, isTrue);
 
-        // Restoring modern JSON restores squarePaged.
-        await reloaded.restoreFromJson(backupJson);
-        expect(
-          reloaded.settings.postGridViewMode,
-          PostGridViewMode.squarePaged,
-        );
+      // Restoring modern JSON restores squarePaged.
+      await reloaded.restoreFromJson(backupJson);
+      expect(reloaded.settings.postGridViewMode, PostGridViewMode.squarePaged);
 
-        // Restoring legacy backup JSON without postGridViewMode falls back to squareGridTiles.
-        await reloaded.restoreFromJson({'squareGridTiles': false});
-        expect(
-          reloaded.settings.postGridViewMode,
-          PostGridViewMode.infiniteView,
-        );
-        await reloaded.restoreFromJson({'squareGridTiles': true});
-        expect(
-          reloaded.settings.postGridViewMode,
-          PostGridViewMode.squarePaged,
-        );
+      // Restoring legacy backup JSON without postGridViewMode falls back to squareGridTiles.
+      await reloaded.restoreFromJson({'squareGridTiles': false});
+      expect(reloaded.settings.postGridViewMode, PostGridViewMode.infiniteView);
+      await reloaded.restoreFromJson({'squareGridTiles': true});
+      expect(reloaded.settings.postGridViewMode, PostGridViewMode.squarePaged);
 
-        freshRepo.dispose();
-        legacySquareRepo.dispose();
-        legacyNaturalRepo.dispose();
-        reloaded.dispose();
-      },
-    );
+      freshRepo.dispose();
+      legacySquareRepo.dispose();
+      legacyNaturalRepo.dispose();
+      reloaded.dispose();
+    });
 
     testWidgets(
       'SettingsSheet renders 2-option Post view mode selector, updates description dynamically, matches search keywords, and has zero overflow across Light/Dark/AMOLED at 320x568 @ 2.0x',
@@ -351,10 +332,10 @@ void main() {
     );
   });
 
-  group('PostSearchController — Infinite View sliding N-post preload window', () {
-    test(
-      'auto-preloads Page 2 right after Page 1, triggers next N posts on scroll threshold, deduplicates IDs, preloads thumbnails, and stops cleanly when hasMore == false',
-      () async {
+  group(
+    'PostSearchController — Infinite View sliding N-post preload window',
+    () {
+      test('auto-preloads Page 2 right after Page 1, triggers next N posts on scroll threshold, deduplicates IDs, preloads thumbnails, and stops cleanly when hasMore == false', () async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
         final accounts = AccountRepository(prefs);
@@ -466,12 +447,9 @@ void main() {
         expect(requestedPages, ['1', 'b981']);
         expect(controller.posts.length, 40);
         expect(controller.hasMore, isTrue);
-      },
-    );
+      });
 
-    test(
-      'guards against runaway loops when server returns 100% duplicate posts and supports scrolling past index 1 on single-page buffer',
-      () async {
+      test('guards against runaway loops when server returns 100% duplicate posts and supports scrolling past index 1 on single-page buffer', () async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
         final accounts = AccountRepository(prefs);
@@ -528,12 +506,9 @@ void main() {
         // Scrolling past index 1 does not loop.
         await controller.loadMoreInfinite(currentVisibleIndex: 2);
         expect(fetchCount, 2);
-      },
-    );
+      });
 
-    test(
-      'respects dynamic postsPerPage changes and works across Hot, Favorites, Feed, Followed Tags, and History sections',
-      () async {
+      test('respects dynamic postsPerPage changes and works across Hot, Favorites, Feed, Followed Tags, and History sections', () async {
         SharedPreferences.setMockInitialValues({});
         final prefs = await SharedPreferences.getInstance();
         final accounts = AccountRepository(prefs);
@@ -663,260 +638,279 @@ void main() {
         await controller.setSection(SearchSection.feed);
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(controller.posts, isNotEmpty);
-      },
-    );
-  });
+      });
+    },
+  );
 
-  group('SearchScreen — Infinite View vs 1:1 Square UI & feedEngine wiring', () {
-    testWidgets(
-      'Infinite View hides bottom pager pill, keeps AppActionPill aligned, appends on scroll without resetting offset, shows bottom spinner while fetching, and resets scroll on refresh; 1:1 Square restores square tiles + pager pill',
-      (tester) async {
-        tester.view.physicalSize = const Size(400, 720);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
+  group(
+    'SearchScreen — Infinite View vs 1:1 Square UI & feedEngine wiring',
+    () {
+      testWidgets(
+        'Infinite View hides bottom pager pill, keeps AppActionPill aligned, appends on scroll without resetting offset, shows bottom spinner while fetching, and resets scroll on refresh; 1:1 Square restores square tiles + pager pill',
+        (tester) async {
+          tester.view.physicalSize = const Size(400, 720);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
 
-        SharedPreferences.setMockInitialValues({});
-        final prefs = await SharedPreferences.getInstance();
-        final accounts = AccountRepository(prefs);
-        await accounts.saveAndActivate(host: 'https://e621.net');
-        final settings = SettingsRepository(prefs);
-        await settings.load();
-        await settings.setPostsPerPage(10);
-        addTearDown(() {
-          accounts.dispose();
-          settings.dispose();
-        });
+          SharedPreferences.setMockInitialValues({});
+          final prefs = await SharedPreferences.getInstance();
+          final accounts = AccountRepository(prefs);
+          await accounts.saveAndActivate(host: 'https://e621.net');
+          final settings = SettingsRepository(prefs);
+          await settings.load();
+          await settings.setPostsPerPage(10);
+          addTearDown(() {
+            accounts.dispose();
+            settings.dispose();
+          });
 
-        Completer<void>? page3Gate;
-        final requestedPages = <String>[];
-        final stub = _StubAdapter((options) async {
-          if (options.uri.path == '/posts.json') {
-            final page = options.uri.queryParameters['page'] ?? '1';
-            requestedPages.add(page);
-            if (page == '1') {
-              return _jsonResponse([
-                for (var id = 200; id > 190; id--)
-                  _postJson(id, width: 1200, height: 900),
-              ]);
-            }
-            if (page == 'b191') {
-              return _jsonResponse([
-                for (var id = 190; id > 180; id--)
-                  _postJson(id, width: 1200, height: 900),
-              ]);
-            }
-            if (page == 'b181') {
-              final gate = page3Gate;
-              if (gate != null && !gate.isCompleted) {
-                await gate.future;
+          Completer<void>? page3Gate;
+          final requestedPages = <String>[];
+          final stub = _StubAdapter((options) async {
+            if (options.uri.path == '/posts.json') {
+              final page = options.uri.queryParameters['page'] ?? '1';
+              requestedPages.add(page);
+              if (page == '1') {
+                return _jsonResponse([
+                  for (var id = 200; id > 190; id--)
+                    _postJson(id, width: 1200, height: 900),
+                ]);
               }
-              return _jsonResponse([
-                for (var id = 180; id > 170; id--)
-                  _postJson(id, width: 1200, height: 900),
-              ]);
+              if (page == 'b191') {
+                return _jsonResponse([
+                  for (var id = 190; id > 180; id--)
+                    _postJson(id, width: 1200, height: 900),
+                ]);
+              }
+              if (page == 'b181') {
+                final gate = page3Gate;
+                if (gate != null && !gate.isCompleted) {
+                  await gate.future;
+                }
+                return _jsonResponse([
+                  for (var id = 180; id > 170; id--)
+                    _postJson(id, width: 1200, height: 900),
+                ]);
+              }
+              return _jsonResponse(const <Object>[]);
             }
             return _jsonResponse(const <Object>[]);
-          }
-          return _jsonResponse(const <Object>[]);
-        });
-        final api = E621ApiClient(
-          dio: Dio()..httpClientAdapter = stub,
-          rateLimiter: ApiRateLimiter(minInterval: Duration.zero),
-        );
-        final signalStore = UserSignalStore.inMemory();
-        await signalStore.open();
-        addTearDown(signalStore.dispose);
-        final feedEngine = FeedEngine(
-          apiClient: api,
-          signalStore: signalStore,
-          profileBuilder: FeedProfileBuilder(
+          });
+          final api = E621ApiClient(
+            dio: Dio()..httpClientAdapter = stub,
+            rateLimiter: ApiRateLimiter(minInterval: Duration.zero),
+          );
+          final signalStore = UserSignalStore.inMemory();
+          await signalStore.open();
+          addTearDown(signalStore.dispose);
+          final feedEngine = FeedEngine(
             apiClient: api,
             signalStore: signalStore,
-          ),
-        );
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark),
-            home: SearchScreen(
-              accountRepository: accounts,
-              settingsRepository: settings,
+            profileBuilder: FeedProfileBuilder(
               apiClient: api,
-              feedEngine: feedEngine,
-              userSignalStore: signalStore,
-              enableFeedPreloading: false,
-              enableOnboardingGuides: false,
-              autocompleteDebounce: Duration.zero,
+              signalStore: signalStore,
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
 
-        // 1. Infinite View: natural aspect ratio, NO bottom pager pill, action pill aligned.
-        final infiniteGrid = tester.widget<SliverJustifiedPostGrid>(
-          find.byType(SliverJustifiedPostGrid),
-        );
-        expect(infiniteGrid.forceSquare, isFalse);
-        expect(infiniteGrid.posts.length, 20);
-        expect(find.byKey(const ValueKey('page_control_pill')), findsNothing);
-        expect(find.byType(AppActionPill), findsOneWidget);
-        expect(find.byType(AppBottomSearchBar), findsOneWidget);
-        expect(tester.takeException(), isNull);
-
-        // 2. Gate Page 3 so we can verify the subtle bottom loading spinner while in flight,
-        //    then complete it and confirm scroll position is preserved (not reset to 0).
-        page3Gate = Completer<void>();
-        final scrollableFinder = find.byType(CustomScrollView).first;
-        final scrollView = tester.widget<CustomScrollView>(scrollableFinder);
-        final scrollController = scrollView.controller!;
-
-        // Scroll deep enough to cross the 10-post sliding window threshold.
-        scrollController.jumpTo(scrollController.position.maxScrollExtent);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-
-        expect(requestedPages, contains('b181'));
-        expect(
-          find.byKey(const ValueKey('infinite_view_loading_footer')),
-          findsOneWidget,
-        );
-        final offsetBeforeAppend = scrollController.offset;
-        expect(offsetBeforeAppend, greaterThan(0));
-
-        // Complete Page 3 -> posts grow to 30, spinner disappears, scroll offset preserved!
-        page3Gate.complete();
-        await tester.pumpAndSettle();
-        final gridAfterAppend = tester.widget<SliverJustifiedPostGrid>(
-          find.byType(SliverJustifiedPostGrid),
-        );
-        expect(gridAfterAppend.posts.length, 30);
-        expect(
-          find.byKey(const ValueKey('infinite_view_loading_footer')),
-          findsNothing,
-        );
-        expect(scrollController.offset, greaterThanOrEqualTo(offsetBeforeAppend - 1));
-
-        // 3. Tapping Refresh resets Infinite View back to page 1 and scroll offset 0!
-        await tester.tap(find.byKey(const ValueKey('refresh_posts_button')));
-        await tester.pumpAndSettle();
-        expect(scrollController.offset, 0.0);
-        expect(
-          tester.widget<SliverJustifiedPostGrid>(
-            find.byType(SliverJustifiedPostGrid),
-          ).posts.length,
-          20,
-        );
-
-        // 4. Tapping a post opens PostViewerScreen with feedEngine wired through!
-        await tester.tap(find.byType(PostGridTile).first);
-        await tester.pump(const Duration(milliseconds: 350));
-        await tester.pumpAndSettle();
-        expect(find.byType(PostViewerScreen), findsOneWidget);
-        final viewer = tester.widget<PostViewerScreen>(
-          find.byType(PostViewerScreen),
-        );
-        expect(viewer.feedEngine, same(feedEngine));
-
-        // Pop viewer back to SearchScreen.
-        Navigator.of(tester.element(find.byType(PostViewerScreen))).pop();
-        await tester.pumpAndSettle();
-
-        // 5. Switch to Justified (Paged) -> forceSquare == false + < Page 1 > pager pill visible!
-        await settings.setPostGridViewMode(PostGridViewMode.justifiedPaged);
-        await tester.pumpAndSettle();
-
-        final justifiedPagedGrid = tester.widget<SliverJustifiedPostGrid>(
-          find.byType(SliverJustifiedPostGrid),
-        );
-        expect(justifiedPagedGrid.forceSquare, isFalse);
-        expect(find.byKey(const ValueKey('page_control_pill')), findsOneWidget);
-        expect(find.text('Page 1'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-
-        // 6. Switch to 1:1 Square -> forceSquare == true + < Page 1 > pager pill visible!
-        await settings.setPostGridViewMode(PostGridViewMode.squarePaged);
-        await tester.pumpAndSettle();
-
-        final squareGrid = tester.widget<SliverJustifiedPostGrid>(
-          find.byType(SliverJustifiedPostGrid),
-        );
-        expect(squareGrid.forceSquare, isTrue);
-        expect(find.byKey(const ValueKey('page_control_pill')), findsOneWidget);
-        expect(find.text('Page 1'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets(
-      'Infinite View bottom chrome aligns cleanly in right-handed and left-handed modes at 320x568 @ 2.0x',
-      (tester) async {
-        tester.view.physicalSize = const Size(320, 568);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
-
-        SharedPreferences.setMockInitialValues({});
-        final prefs = await SharedPreferences.getInstance();
-        final accounts = AccountRepository(prefs);
-        await accounts.saveAndActivate(host: 'https://e621.net');
-        final settings = SettingsRepository(prefs);
-        await settings.load();
-        addTearDown(() {
-          accounts.dispose();
-          settings.dispose();
-        });
-
-        final stub = _StubAdapter((options) async {
-          if (options.uri.path == '/posts.json' &&
-              (options.uri.queryParameters['page'] ?? '1') == '1') {
-            return _jsonResponse([_postJson(101), _postJson(100)]);
-          }
-          return _jsonResponse(const <Object>[]);
-        });
-        final api = E621ApiClient(
-          dio: Dio()..httpClientAdapter = stub,
-          rateLimiter: ApiRateLimiter(minInterval: Duration.zero),
-        );
-
-        for (final leftHanded in [false, true]) {
-          await settings.setLeftHandedMode(leftHanded);
           await tester.pumpWidget(
             MaterialApp(
-              key: UniqueKey(),
-              theme: buildAppTheme(
-                brightness: Brightness.dark,
-                useAmoledDark: true,
-              ),
-              home: AppLeftHandedModeScope(
-                leftHandedMode: leftHanded,
-                child: MediaQuery(
-                  data: const MediaQueryData(
-                    size: Size(320, 568),
-                    textScaler: TextScaler.linear(2.0),
-                  ),
-                  child: SearchScreen(
-                    accountRepository: accounts,
-                    settingsRepository: settings,
-                    apiClient: api,
-                    enableFeedPreloading: false,
-                    enableOnboardingGuides: false,
-                    autocompleteDebounce: Duration.zero,
-                  ),
-                ),
+              theme: buildAppTheme(brightness: Brightness.dark)
+                  .copyWith(platform: TargetPlatform.linux),
+              home: SearchScreen(
+                accountRepository: accounts,
+                settingsRepository: settings,
+                apiClient: api,
+                feedEngine: feedEngine,
+                userSignalStore: signalStore,
+                enableFeedPreloading: false,
+                enableOnboardingGuides: false,
+                autocompleteDebounce: Duration.zero,
               ),
             ),
           );
           await tester.pumpAndSettle();
 
+          // 1. Infinite View: natural aspect ratio, NO bottom pager pill, action pill aligned.
+          final infiniteGrid = tester.widget<SliverJustifiedPostGrid>(
+            find.byType(SliverJustifiedPostGrid),
+          );
+          expect(infiniteGrid.forceSquare, isFalse);
+          expect(infiniteGrid.posts.length, 20);
           expect(find.byKey(const ValueKey('page_control_pill')), findsNothing);
           expect(find.byType(AppActionPill), findsOneWidget);
           expect(find.byType(AppBottomSearchBar), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // 2. Gate Page 3 so we can verify the subtle bottom loading spinner while in flight,
+          //    then complete it and confirm scroll position is preserved (not reset to 0).
+          page3Gate = Completer<void>();
+          final scrollableFinder = find.byType(CustomScrollView).first;
+          final scrollView = tester.widget<CustomScrollView>(scrollableFinder);
+          final scrollController = scrollView.controller!;
+
+          // Scroll deep enough to cross the 10-post sliding window threshold.
+          scrollController.jumpTo(scrollController.position.maxScrollExtent);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+
+          expect(requestedPages, contains('b181'));
           expect(
-            tester.takeException(),
-            isNull,
-            reason: 'Overflow in Infinite View leftHanded=$leftHanded',
+            find.byKey(const ValueKey('infinite_view_loading_footer')),
+            findsOneWidget,
           );
-        }
-      },
-    );
-  });
+          final offsetBeforeAppend = scrollController.offset;
+          expect(offsetBeforeAppend, greaterThan(0));
+
+          // Complete Page 3 -> posts grow to 30, spinner disappears, scroll offset preserved!
+          page3Gate.complete();
+          await tester.pumpAndSettle();
+          final gridAfterAppend = tester.widget<SliverJustifiedPostGrid>(
+            find.byType(SliverJustifiedPostGrid),
+          );
+          expect(gridAfterAppend.posts.length, 30);
+          expect(
+            find.byKey(const ValueKey('infinite_view_loading_footer')),
+            findsNothing,
+          );
+          expect(
+            scrollController.offset,
+            greaterThanOrEqualTo(offsetBeforeAppend - 1),
+          );
+
+          // 3. Tapping Refresh resets Infinite View back to page 1 and scroll offset 0!
+          await tester.tap(find.byKey(const ValueKey('refresh_posts_button')));
+          await tester.pumpAndSettle();
+          expect(scrollController.offset, 0.0);
+          expect(
+            tester
+                .widget<SliverJustifiedPostGrid>(
+                  find.byType(SliverJustifiedPostGrid),
+                )
+                .posts
+                .length,
+            20,
+          );
+
+          // 4. Tapping a post opens PostViewerScreen with feedEngine wired through!
+          await tester.tap(find.byType(PostGridTile).first);
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.pumpAndSettle();
+          expect(find.byType(PostViewerScreen), findsOneWidget);
+          final viewer = tester.widget<PostViewerScreen>(
+            find.byType(PostViewerScreen),
+          );
+          expect(viewer.feedEngine, same(feedEngine));
+
+          // Pop viewer back to SearchScreen.
+          Navigator.of(tester.element(find.byType(PostViewerScreen))).pop();
+          await tester.pumpAndSettle();
+
+          // 5. Switch to Justified (Paged) -> forceSquare == false + < Page 1 > pager pill visible!
+          await settings.setPostGridViewMode(PostGridViewMode.justifiedPaged);
+          await tester.pumpAndSettle();
+
+          final justifiedPagedGrid = tester.widget<SliverJustifiedPostGrid>(
+            find.byType(SliverJustifiedPostGrid),
+          );
+          expect(justifiedPagedGrid.forceSquare, isFalse);
+          expect(
+            find.byKey(const ValueKey('page_control_pill')),
+            findsOneWidget,
+          );
+          expect(find.text('Page 1'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          // 6. Switch to 1:1 Square -> forceSquare == true + < Page 1 > pager pill visible!
+          await settings.setPostGridViewMode(PostGridViewMode.squarePaged);
+          await tester.pumpAndSettle();
+
+          final squareGrid = tester.widget<SliverJustifiedPostGrid>(
+            find.byType(SliverJustifiedPostGrid),
+          );
+          expect(squareGrid.forceSquare, isTrue);
+          expect(
+            find.byKey(const ValueKey('page_control_pill')),
+            findsOneWidget,
+          );
+          expect(find.text('Page 1'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'Infinite View bottom chrome aligns cleanly in right-handed and left-handed modes at 320x568 @ 2.0x',
+        (tester) async {
+          tester.view.physicalSize = const Size(320, 568);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+
+          SharedPreferences.setMockInitialValues({});
+          final prefs = await SharedPreferences.getInstance();
+          final accounts = AccountRepository(prefs);
+          await accounts.saveAndActivate(host: 'https://e621.net');
+          final settings = SettingsRepository(prefs);
+          await settings.load();
+          addTearDown(() {
+            accounts.dispose();
+            settings.dispose();
+          });
+
+          final stub = _StubAdapter((options) async {
+            if (options.uri.path == '/posts.json' &&
+                (options.uri.queryParameters['page'] ?? '1') == '1') {
+              return _jsonResponse([_postJson(101), _postJson(100)]);
+            }
+            return _jsonResponse(const <Object>[]);
+          });
+          final api = E621ApiClient(
+            dio: Dio()..httpClientAdapter = stub,
+            rateLimiter: ApiRateLimiter(minInterval: Duration.zero),
+          );
+
+          for (final leftHanded in [false, true]) {
+            await settings.setLeftHandedMode(leftHanded);
+            await tester.pumpWidget(
+              MaterialApp(
+                key: UniqueKey(),
+                theme: buildAppTheme(
+                  brightness: Brightness.dark,
+                  useAmoledDark: true,
+                ),
+                home: AppLeftHandedModeScope(
+                  leftHandedMode: leftHanded,
+                  child: MediaQuery(
+                    data: const MediaQueryData(
+                      size: Size(320, 568),
+                      textScaler: TextScaler.linear(2.0),
+                    ),
+                    child: SearchScreen(
+                      accountRepository: accounts,
+                      settingsRepository: settings,
+                      apiClient: api,
+                      enableFeedPreloading: false,
+                      enableOnboardingGuides: false,
+                      autocompleteDebounce: Duration.zero,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            expect(
+              find.byKey(const ValueKey('page_control_pill')),
+              findsNothing,
+            );
+            expect(find.byType(AppActionPill), findsOneWidget);
+            expect(find.byType(AppBottomSearchBar), findsOneWidget);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Overflow in Infinite View leftHanded=$leftHanded',
+            );
+          }
+        },
+      );
+    },
+  );
 }

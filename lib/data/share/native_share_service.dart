@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Result of attempting to share text or a file through [NativeShareService].
@@ -33,18 +34,20 @@ class NativeShareService {
   /// Opens the native share sheet for [text] (with optional [subject]).
   ///
   /// Falls back to copying [text] to the clipboard when the platform channel
-  /// is unavailable ([MissingPluginException]) or reports unsupported (`false`).
+  /// is unavailable ([MissingPluginException]) or reports unsupported
+  /// (`false`). Desktop hosts without a share sheet (Windows, Linux, macOS
+  /// without sharing services) copy natively and return `"copied"`, which is
+  /// reported as [ShareOutcome.copiedToClipboard].
   Future<ShareOutcome> shareText(String text, {String? subject}) async {
     final trimmedSubject = subject?.trim();
     try {
-      final handled = await _channel.invokeMethod<bool>('shareText', {
+      final raw = await _channel.invokeMethod<Object?>('shareText', {
         'text': text,
         if (trimmedSubject != null && trimmedSubject.isNotEmpty)
           'subject': trimmedSubject,
       });
-      if (handled != false) {
-        return ShareOutcome.sharedNatively;
-      }
+      final outcome = parseNativeShareResult(raw);
+      if (outcome != null) return outcome;
     } on MissingPluginException {
       // Expected on desktop targets without a share handler and in widget tests.
     } on UnimplementedError {
@@ -70,7 +73,7 @@ class NativeShareService {
     final trimmedSubject = subject?.trim();
     final trimmedText = text?.trim();
     try {
-      final handled = await _channel.invokeMethod<bool>('shareFile', {
+      final raw = await _channel.invokeMethod<Object?>('shareFile', {
         'filePath': filePath,
         if (trimmedMime != null && trimmedMime.isNotEmpty)
           'mimeType': trimmedMime,
@@ -78,9 +81,8 @@ class NativeShareService {
           'subject': trimmedSubject,
         if (trimmedText != null && trimmedText.isNotEmpty) 'text': trimmedText,
       });
-      if (handled != false) {
-        return ShareOutcome.sharedNatively;
-      }
+      final outcome = parseNativeShareResult(raw);
+      if (outcome != null) return outcome;
     } on MissingPluginException {
       // Expected on desktop targets without a share handler and in widget tests.
     } on UnimplementedError {
@@ -94,6 +96,40 @@ class NativeShareService {
         : filePath;
     await _clipboardWriter(copyValue);
     return ShareOutcome.copiedToClipboard;
+  }
+
+  /// Native result signalling that the platform copied the content to the OS
+  /// clipboard itself (Windows `CF_UNICODETEXT`/`CF_HDROP`, Linux GTK
+  /// clipboard `text/uri-list`, macOS `NSPasteboard`) instead of opening a
+  /// share sheet.
+  static const String nativeCopiedSignal = 'copied';
+
+  /// Maps a raw `org.snuffyslime.e305/share` result to a [ShareOutcome].
+  ///
+  /// - `true` / `null` (legacy hosts that return nothing): a native share UI
+  ///   was presented -> [ShareOutcome.sharedNatively].
+  /// - `"copied"` (or `{"copied": true}` / `{"outcome": "copied"}`): the host
+  ///   already wrote richer clipboard data itself ->
+  ///   [ShareOutcome.copiedToClipboard] without overwriting it from Dart.
+  /// - `false` or anything unrecognized: returns `null` so the caller falls
+  ///   back to a Dart-side clipboard copy.
+  @visibleForTesting
+  static ShareOutcome? parseNativeShareResult(Object? raw) {
+    if (raw == null || raw == true) return ShareOutcome.sharedNatively;
+    if (raw is String) {
+      return switch (raw.trim().toLowerCase()) {
+        nativeCopiedSignal || 'clipboard' => ShareOutcome.copiedToClipboard,
+        'shared' || 'sharednatively' => ShareOutcome.sharedNatively,
+        _ => null,
+      };
+    }
+    if (raw is Map) {
+      if (raw['copied'] == true) return ShareOutcome.copiedToClipboard;
+      final outcome = raw['outcome'];
+      if (outcome is String) return parseNativeShareResult(outcome);
+      if (raw['shared'] == true) return ShareOutcome.sharedNatively;
+    }
+    return null;
   }
 
   /// Builds a concise user-facing confirmation message for a [ShareOutcome].

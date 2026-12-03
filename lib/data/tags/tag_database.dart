@@ -92,6 +92,9 @@ class TagDatabase {
     final file = File(dbPath);
     if (!file.existsSync()) return;
     _db = sqlite3.open(dbPath, mode: OpenMode.readOnly);
+    _db!.execute('PRAGMA query_only = ON;');
+    _db!.execute('PRAGMA temp_store = MEMORY;');
+    _db!.execute('PRAGMA cache_size = -4096;');
     _dbPath = dbPath;
     final check = _db!.select(
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'avoid_postings' LIMIT 1",
@@ -261,6 +264,9 @@ class TagDatabase {
         try {
           db = sqlite3.open(dbPath, mode: OpenMode.readOnly);
           db.execute('PRAGMA busy_timeout = 5000;');
+          db.execute('PRAGMA query_only = ON;');
+          db.execute('PRAGMA temp_store = MEMORY;');
+          db.execute('PRAGMA cache_size = -4096;');
           final out = <String, List<TagSuggestion>>{};
           for (final clean in uniqueClean) {
             out[clean] = _queryWordMatches(

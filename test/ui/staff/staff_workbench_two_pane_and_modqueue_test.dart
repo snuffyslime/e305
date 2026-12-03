@@ -533,10 +533,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(TabBar), findsNothing);
-        expect(
-          find.byKey(const ValueKey('admin_tab_ip_bans')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('admin_tab_ip_bans')), findsOneWidget);
         expect(find.text('198.51.100.42/32'), findsOneWidget);
 
         // Staff Workbench was NEVER popped throughout all tool switches.
@@ -699,7 +696,7 @@ void main() {
     );
 
     testWidgets(
-      'StaffModqueueScreen guards Approve/Disapprove/Flag in Preview Mode',
+      'StaffModqueueScreen guards Approve/Disapprove/Flag for non-staff accounts without firing POST requests',
       (tester) async {
         tester.view.physicalSize = const Size(412, 915);
         tester.view.devicePixelRatio = 1.0;
@@ -713,7 +710,12 @@ void main() {
             home: StaffModqueueScreen(
               accountRepository: deps.accountRepo,
               apiClient: deps.apiClient,
-              permissions: const UserPermissions.staffPreview(),
+              permissions: const UserPermissions(
+                userId: 10,
+                username: 'regular_member',
+                level: 20,
+                levelString: 'Member',
+              ),
             ),
           ),
         );
@@ -721,21 +723,20 @@ void main() {
 
         expect(
           find.byKey(const ValueKey('staff_modqueue_preview_banner')),
-          findsOneWidget,
+          findsNothing,
         );
-
-        await tester.ensureVisible(
-          find.byKey(const ValueKey('modqueue_approve_91001')),
-        );
-        await tester.tap(find.byKey(const ValueKey('modqueue_approve_91001')));
-        await tester.pumpAndSettle();
-
-        // Zero write POST requests fired in Preview Mode.
         expect(
-          deps.adapter.requests.where((r) => r.method == 'POST'),
-          isEmpty,
+          find.byKey(const ValueKey('modqueue_approve_91001')),
+          findsNothing,
         );
-        expect(find.textContaining('Preview Mode:'), findsWidgets);
+        expect(
+          find.byKey(const ValueKey('modqueue_disapprove_91001')),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('modqueue_flag_91001')), findsNothing);
+
+        // Zero write POST requests fired for non-staff accounts.
+        expect(deps.adapter.requests.where((r) => r.method == 'POST'), isEmpty);
         expect(tester.takeException(), isNull);
       },
     );
@@ -1056,12 +1057,13 @@ void main() {
               for (final barElement
                   in find.byType(AppBottomSearchBar).evaluate()) {
                 final barFinder = find.byWidget(barElement.widget);
-                for (final btnElement in find
-                    .descendant(
-                      of: barFinder,
-                      matching: find.byType(IconButton),
-                    )
-                    .evaluate()) {
+                for (final btnElement
+                    in find
+                        .descendant(
+                          of: barFinder,
+                          matching: find.byType(IconButton),
+                        )
+                        .evaluate()) {
                   expect(
                     tester.getSize(find.byWidget(btnElement.widget)),
                     const Size.square(kBottomChromeSearchBarIconSize),

@@ -60,7 +60,9 @@ void main() {
         final feedY = tester.getTopLeft(h.findDrawerItem('feed')).dy;
         final hotY = tester.getTopLeft(h.findDrawerItem('hot')).dy;
         final favY = tester.getTopLeft(h.findDrawerItem('favorites')).dy;
-        final followedY = tester.getTopLeft(h.findDrawerItem('followed_tags')).dy;
+        final followedY = tester
+            .getTopLeft(h.findDrawerItem('followed_tags'))
+            .dy;
         expect(searchY, lessThan(feedY));
         expect(feedY, lessThan(hotY));
         expect(hotY, lessThan(favY));
@@ -129,10 +131,7 @@ void main() {
             .where((r) => r.path == '/posts.json' || r.path == '/popular.json')
             .length;
         expect(feedRequests, lessThanOrEqualTo(4));
-        expect(
-          find.byKey(const ValueKey('feed_active_banner')),
-          findsNothing,
-        );
+        expect(find.byKey(const ValueKey('feed_active_banner')), findsNothing);
         expect(find.textContaining('For you'), findsNothing);
         expect(find.textContaining('Because you like'), findsNothing);
         expect(
@@ -200,7 +199,11 @@ void main() {
           expect(topToast, findsOneWidget);
           expect(
             tester.getRect(topToast).top,
-            lessThan(tester.view.physicalSize.height / tester.view.devicePixelRatio / 3),
+            lessThan(
+              tester.view.physicalSize.height /
+                  tester.view.devicePixelRatio /
+                  3,
+            ),
           );
           await tester.pumpAndSettle();
           expect(
@@ -233,6 +236,7 @@ void main() {
 
     testWidgets(
       'T2-F3: e926.net safe-host exclusion, all-filtered Feed recovery UI, numeric page=2 paging, and multi-account signal isolation',
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         // Seed explicit post on e926 (safe-host must strip/exclude it) + extra safe posts for paging.

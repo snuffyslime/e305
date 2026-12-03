@@ -507,15 +507,22 @@ jobs:
           generate_release_notes: true
           files: all-release-assets/*
           body: |
+            ## Beta Notice
+
+            > **Beta Release:** `e305` is currently in beta and still needs further polish. **Android** and **Linux** builds are tested; **Windows, iOS, and macOS** releases are currently **untested**.
+            >
+            > **Store Status:** Official **Google Play Store**, **F-Droid**, and **IzzyOnDroid** releases are pending.
+
             ## Downloads
 
             - **Android (`foss`)**: Pure open-source APK with zero Google SDKs (F-Droid / IzzyOnDroid compatible). Use `arm64-v8a` for modern phones.
-            - **Android (`full`)**: Includes Google Play Billing (voluntary donations) and Google ML Kit Gemini Nano on-device AI tagging.
-            - **Linux / Windows**: Portable desktop bundles with bundled MIT ONNX Runtime for offline AI auto-tagging.
-            - **macOS (Unofficial)**: Unsigned macOS `.app` bundle with bundled MIT ONNX Runtime.
-            - **iOS (Unofficial Unsigned `.ipa`)**: Sideloadable via AltStore, SideStore, TrollStore, or Sideloadly (no iOS billing).
+            - **Android (`full`)**: Includes Google ML Kit Gemini Nano on-device AI tagging.
+            - **Linux (x64)**: Tested portable desktop bundle with bundled MIT ONNX Runtime for offline AI auto-tagging.
+            - **Windows (x64 — Untested)**: Portable desktop bundle with bundled MIT ONNX Runtime.
+            - **macOS (Unofficial — Untested)**: Unsigned macOS `.app` bundle with bundled MIT ONNX Runtime.
+            - **iOS (Unofficial Unsigned `.ipa` — Untested)**: Sideloadable via AltStore, SideStore, TrollStore, or Sideloadly.
 
             > All app features — including all 20 color palettes, Pure-Black AMOLED dark mode, and all 6 custom app icons — are **100% free** across every build.
             >
             > **Community Milestones:** `$200` for official signed iOS & macOS store releases · `$3,000` for dedicated Apple hardware & proper native iOS/macOS versions.
-            > Support development voluntarily via [GitHub Sponsors](https://github.com/sponsors/snuffyslime) (0% fee), [Patreon](https://www.patreon.com/snuffyslime), or Google Play Billing.
+            > Support development voluntarily on [Patreon](https://www.patreon.com/snuffyslime) (also includes early access to `e305` pre-releases).

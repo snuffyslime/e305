@@ -9,10 +9,7 @@ import '../security/network_security.dart';
 
 /// Directory picked by the user via the native OS folder picker or path entry.
 class PickedDirectory {
-  const PickedDirectory({
-    required this.location,
-    required this.label,
-  });
+  const PickedDirectory({required this.location, required this.label});
 
   /// Filesystem path or Android SAF `content://` tree URI.
   final String location;
@@ -77,10 +74,7 @@ class StoredFileEntry {
 
 /// Result of writing or renaming a file inside a storage directory.
 class StoredFileWriteResult {
-  const StoredFileWriteResult({
-    required this.name,
-    required this.location,
-  });
+  const StoredFileWriteResult({required this.name, required this.location});
 
   final String name;
   final String location;
@@ -178,13 +172,19 @@ class DefaultAppStorageService implements AppStorageService {
 
   TargetPlatform get _platform => platformOverride ?? defaultTargetPlatform;
 
-  @override
-  bool get supportsNativeDirectoryPicker =>
-      !kIsWeb && _platform == TargetPlatform.android;
+  bool get _supportsNativePickers =>
+      !kIsWeb &&
+      (_platform == TargetPlatform.android ||
+          _platform == TargetPlatform.iOS ||
+          _platform == TargetPlatform.linux ||
+          _platform == TargetPlatform.macOS ||
+          _platform == TargetPlatform.windows);
 
   @override
-  bool get supportsNativeFilePicker =>
-      !kIsWeb && _platform == TargetPlatform.android;
+  bool get supportsNativeDirectoryPicker => _supportsNativePickers;
+
+  @override
+  bool get supportsNativeFilePicker => _supportsNativePickers;
 
   static bool isContentUri(String location) =>
       location.trim().startsWith('content://');
@@ -276,7 +276,7 @@ class DefaultAppStorageService implements AppStorageService {
       path: path,
       name: (name != null && name.isNotEmpty)
           ? name
-          : path.split(Platform.pathSeparator).last,
+          : path.split(RegExp(r'[/\\]')).last,
       sizeBytes: size,
       mimeType: mimeType,
     );
@@ -313,8 +313,11 @@ class DefaultAppStorageService implements AppStorageService {
     ({List<String> directories, String fileName}) parts,
   ) {
     final base = _trimTrailingSeparators(directory);
-    final resolved = <String>[base, ...parts.directories, parts.fileName]
-        .join(Platform.pathSeparator);
+    final resolved = <String>[
+      base,
+      ...parts.directories,
+      parts.fileName,
+    ].join(Platform.pathSeparator);
     if (!NetworkSecurity.isPathWithinDirectory(resolved, base)) {
       throw StateError('Blocked unsafe file path outside target directory.');
     }
@@ -536,9 +539,7 @@ class DefaultAppStorageService implements AppStorageService {
         final actualName = (raw?['name'] as String?) ?? normalizedNewName;
         return StoredFileWriteResult(name: actualName, location: newUri);
       } on PlatformException catch (error) {
-        throw StateError(
-          error.message ?? 'Could not rename "${entry.name}".',
-        );
+        throw StateError(error.message ?? 'Could not rename "${entry.name}".');
       }
     }
 

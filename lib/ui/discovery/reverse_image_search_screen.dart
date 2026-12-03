@@ -13,6 +13,7 @@ import '../../data/posts/post_summary.dart';
 import '../../data/storage/app_storage_service.dart';
 import '../widgets/cached_post_image.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/scroll_to_top_scope.dart';
 
 /// Input mode supported by [ReverseImageSearchScreen].
 enum ReverseSearchMode {
@@ -188,7 +189,8 @@ class ReverseImageSearchScreen extends StatefulWidget {
       _ReverseImageSearchScreenState();
 }
 
-class _ReverseImageSearchScreenState extends State<ReverseImageSearchScreen> {
+class _ReverseImageSearchScreenState extends State<ReverseImageSearchScreen>
+    with AppScrollToTopStateMixin {
   static final RegExp _md5Pattern = RegExp(r'^[0-9a-f]{32}$');
   static const double _minCutoff = 40.0;
   static const double _maxCutoff = 95.0;
@@ -634,6 +636,7 @@ class _ReverseImageSearchScreenState extends State<ReverseImageSearchScreen> {
                 _searchError = null;
               });
             },
+            onReselected: (_) => scrollToTop(),
             options: const [
               AppSegmentedPillOption(
                 value: ReverseSearchMode.file,
@@ -659,6 +662,7 @@ class _ReverseImageSearchScreenState extends State<ReverseImageSearchScreen> {
           ),
           Expanded(
             child: ListView(
+              controller: primaryScrollController,
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
               children: [
                 _buildInputCard(theme, colors),
@@ -729,9 +733,7 @@ class _ReverseImageSearchScreenState extends State<ReverseImageSearchScreen> {
               Text(
                 _validationError!,
                 key: const ValueKey('reverse_search_validation_error'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.error,
-                ),
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
               ),
             ],
             const SizedBox(height: 12),
@@ -761,9 +763,7 @@ class _ReverseImageSearchScreenState extends State<ReverseImageSearchScreen> {
                               : Icons.image_search_rounded,
                           size: 18,
                         ),
-                  label: Text(
-                    _isSearching ? 'Searching...' : submitLabel,
-                  ),
+                  label: Text(_isSearching ? 'Searching...' : submitLabel),
                 );
                 final cancelButton = OutlinedButton(
                   key: const ValueKey('reverse_search_cancel_button'),
@@ -855,8 +855,7 @@ class _ReverseImageSearchScreenState extends State<ReverseImageSearchScreen> {
           builder: (context, constraints) {
             final textScale =
                 MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
-            final stackActions =
-                constraints.maxWidth < 340 || textScale >= 1.5;
+            final stackActions = constraints.maxWidth < 340 || textScale >= 1.5;
             final preview = ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: SizedBox(
@@ -1324,7 +1323,9 @@ class _ReverseSearchResultCard extends StatelessWidget {
                               'reverse_search_similarity_${post.id}',
                             ),
                             label: isMd5 ? 'Exact MD5' : '$similarity% match',
-                            tone: (isMd5 || (similarity != null && similarity >= 80))
+                            tone:
+                                (isMd5 ||
+                                    (similarity != null && similarity >= 80))
                                 ? AppStatusTone.primary
                                 : AppStatusTone.secondary,
                           ),

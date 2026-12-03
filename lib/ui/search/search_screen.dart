@@ -36,7 +36,9 @@ import '../../data/posts/post_downloader.dart';
 import '../../data/posts/post_summary.dart';
 import '../../data/posts/post_view_cache.dart';
 import '../../data/posts/search_filters.dart';
+import '../../data/posts/search_fork_sessions.dart';
 import '../../data/settings/app_settings.dart';
+import '../../data/share/incoming_share.dart';
 import '../../data/social/community_interactions_api.dart';
 import '../../data/social/post_comments_api.dart';
 import '../../data/social/tickets_news_mascots_api.dart';
@@ -70,7 +72,6 @@ import '../post_viewer/post_video_player.dart';
 import '../post_viewer/post_viewer_screen.dart';
 import '../post_viewer/tag_category_colors.dart';
 import '../sections/section_placeholder_screen.dart';
-import '../settings/drawer_customization_sheet.dart';
 import '../settings/settings_sheet.dart';
 import '../social/blip_thread_sheet.dart';
 import '../social/news_and_mascots_screens.dart';
@@ -90,7 +91,10 @@ import '../widgets/bottom_chrome.dart';
 import '../widgets/cached_post_image.dart';
 import '../widgets/desktop_navigation_rail.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/glow_shimmer.dart';
 import '../widgets/horizontal_swipe_scope.dart';
+import '../widgets/page_transition_switcher.dart';
+import '../widgets/scroll_to_top_scope.dart';
 import '../wiki/help_pages_screen.dart';
 import 'batch_edit_posts_sheet.dart';
 import 'blacklist_bar.dart';
@@ -98,6 +102,8 @@ import 'filters_sheet.dart';
 import 'justified_post_grid.dart';
 import 'post_grid_tile.dart';
 import 'search_controller.dart';
+import 'search_fork_sessions_sheet.dart';
+import 'search_forks_screen.dart';
 import 'section_quick_jump_panel.dart';
 
 /// Main search shell with full-bleed masonry grid, left-to-right drawer swipe,
@@ -129,6 +135,7 @@ class SearchScreen extends StatefulWidget {
     this.backupService,
     this.aiTaggerService,
     this.blacklistRepository,
+    this.forkSessions,
     this.userSignalStore,
     this.feedEngine,
     this.videoPlayerBuilder,
@@ -158,6 +165,7 @@ class SearchScreen extends StatefulWidget {
   final BackupService? backupService;
   final AiTaggerService? aiTaggerService;
   final BlacklistRepository? blacklistRepository;
+  final SearchForkSessionRepository? forkSessions;
   final UserSignalStore? userSignalStore;
   final FeedEngine? feedEngine;
   final PostVideoPlayerBuilder? videoPlayerBuilder;
@@ -172,6 +180,8 @@ class _SearchScreenState extends State<SearchScreen> {
   final _searchTextController = TextEditingController();
   late final FocusNode _searchFocusNode;
   final _scrollController = ScrollController();
+  final AppHorizontalSwipeController _swipeController =
+      AppHorizontalSwipeController();
   final _drawerScrollController = _PersistentScrollController();
   final FocusScopeNode _rootDrawerFocusScopeNode = FocusScopeNode(
     debugLabel: 'root_nav_drawer',
@@ -233,6 +243,9 @@ class _SearchScreenState extends State<SearchScreen> {
   final ValueNotifier<String?> _topFeedbackNotifier = ValueNotifier<String?>(
     null,
   );
+  final ValueNotifier<double> _desktopRailScrollOffset = ValueNotifier<double>(
+    0.0,
+  );
   Timer? _topFeedbackTimer;
   CancelToken? _batchCancelToken;
   CancelToken? _commentsPrefetchCancelToken;
@@ -245,6 +258,7 @@ class _SearchScreenState extends State<SearchScreen> {
   NewsUpdateItem? _latestNewsUpdate;
   Set<int> _viewedPostIds = const <int>{};
   final Set<int> _gridMarkedViewedIds = <int>{};
+  bool _isMarkingAllFollowedViewed = false;
   Timer? _gridViewedFlushTimer;
   JustifiedGridLayout? _lastGridLayout;
   bool _viewportViewedCheckScheduled = false;
@@ -318,12 +332,16 @@ class _SearchScreenState extends State<SearchScreen> {
   /// rules (Option A: blurred posts remain in [visibleDisplayPosts] for the
   /// grid but are excluded from [selectableAndSwipeablePosts]), and
   /// `hideViewedPosts`.
-  _FeedDisplayState _computeFeedDisplayStateFor(List<PostSummary> rawPosts) {
+  _FeedDisplayState _computeFeedDisplayStateFor(
+    List<PostSummary> rawPosts, {
+    PostSearchController? search,
+  }) {
+    final controller = search ?? _controller;
     final List<PostSummary> available;
-    if (_controller.isStaffSection) {
+    if (controller.isStaffSection) {
       available = rawPosts;
     } else {
-      final hidePending = _controller.excludesPendingPosts;
+      final hidePending = controller.excludesPendingPosts;
       available = rawPosts
           .where(
             (post) =>
@@ -340,8 +358,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
     final hideViewed =
         widget.settingsRepository.settings.hideViewedPosts &&
-        !_controller.isHistorySection &&
-        !_controller.isStaffSection;
+        !controller.isHistorySection &&
+        !controller.isStaffSection;
 
     final visibleDisplayPosts = hideViewed
         ? blacklistFilteredPosts
@@ -463,6 +481,7 @@ class _SearchScreenState extends State<SearchScreen> {
           unique[index],
           cacheService: widget.imageCacheService,
           cacheWidth: decodeWidth,
+          priority: ImageFetchPriority.low,
         );
         try {
           if (!mounted || isCancelled()) return;
@@ -548,7 +567,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   void _toggleDesktopRail() {
     if (!mounted) return;
-    final nextExpanded = !widget.settingsRepository.settings.desktopRailExpanded;
+    final nextExpanded =
+        !widget.settingsRepository.settings.desktopRailExpanded;
     unawaited(widget.settingsRepository.setDesktopRailExpanded(nextExpanded));
   }
 
@@ -612,10 +632,30 @@ class _SearchScreenState extends State<SearchScreen> {
     return a.containsAll(b);
   }
 
+  bool _isNewPostPillsEnabled(AppSettings settings) =>
+      settings.showNewPostPills;
+
+  void _clearViewedNewPostFlags(Iterable<int> viewedIds) {
+    final followedRepo = widget.followedTagsRepository;
+    if (followedRepo == null) return;
+    final currentNew = followedRepo.newPostIds;
+    if (currentNew.isEmpty) return;
+    final overlap = <int>[];
+    for (final id in viewedIds) {
+      if (currentNew.contains(id)) {
+        overlap.add(id);
+      }
+    }
+    if (overlap.isNotEmpty) {
+      unawaited(followedRepo.clearNewFlags(overlap));
+    }
+  }
+
   void _onViewHistoryChanged() {
     final history = widget.viewHistoryRepository;
     if (history == null) return;
     final nextIds = history.cachedViewedPostIds;
+    _clearViewedNewPostFlags(nextIds);
     if (!_sameIntSet(_viewedPostIds, nextIds)) {
       _viewedPostIds = nextIds;
       _invalidateFeedDisplayCache();
@@ -637,15 +677,20 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _loadViewedIdsFromRepository() async {
     final history = widget.viewHistoryRepository;
     final settings = widget.settingsRepository.settings;
+    final needsViewedForNewPills =
+        widget.followedTagsRepository != null &&
+        _isNewPostPillsEnabled(settings);
     if (history == null ||
         (!settings.dimViewedPosts &&
             !settings.hideViewedPosts &&
-            !settings.markViewedFromGrid)) {
+            !settings.markViewedFromGrid &&
+            !needsViewedForNewPills)) {
       return;
     }
     try {
       final loaded = await history.loadViewedPostIds();
       if (!mounted) return;
+      _clearViewedNewPostFlags(loaded);
       if (!_sameIntSet(_viewedPostIds, loaded)) {
         _viewedPostIds = loaded;
         _invalidateFeedDisplayCache();
@@ -815,7 +860,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final displayPosts = display.visibleDisplayPosts;
     final markHistory = _shouldMarkViewedFromGrid;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    final account = _controller.isDisplayingFeed &&
+    final account =
+        _controller.isDisplayingFeed &&
             !_isDrawerOpen &&
             !_isSelectionMode &&
             (ModalRoute.of(context)?.isCurrent ?? true) &&
@@ -850,6 +896,7 @@ class _SearchScreenState extends State<SearchScreen> {
       }
     }
     if (toRecord.isNotEmpty) {
+      _clearViewedNewPostFlags(toRecord.map((p) => p.id));
       unawaited(widget.viewHistoryRepository!.recordViewsBatch(toRecord));
     }
     final engine = widget.feedEngine;
@@ -918,25 +965,57 @@ class _SearchScreenState extends State<SearchScreen> {
     if (!widget.enableOnboardingGuides) return;
     _shareInChannelRegistered = true;
     _shareInChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onSharedImage' && call.arguments is String) {
-        final path = (call.arguments as String).trim();
-        if (path.isNotEmpty && mounted) {
-          _openReverseImageSearchScreen(initialFilePath: path);
-        }
+      if (call.arguments is! String) return;
+      final value = (call.arguments as String).trim();
+      if (value.isEmpty || !mounted) return;
+      if (call.method == 'onSharedImage') {
+        _handleIncomingShare(IncomingSharedImageFile(value));
+      } else if (call.method == 'onSharedUrl') {
+        final target = IncomingShareParser.parseUrl(value);
+        if (target != null) _handleIncomingShare(target);
       }
     });
+    IncomingShareService.instance.attach(_handleIncomingShare);
     unawaited(() async {
       try {
         final pending = await _shareInChannel.invokeMethod<String>(
           'consumePendingSharedImage',
         );
         if (pending != null && pending.trim().isNotEmpty && mounted) {
-          _openReverseImageSearchScreen(initialFilePath: pending.trim());
+          _handleIncomingShare(IncomingSharedImageFile(pending.trim()));
         }
       } catch (_) {
-        // Non-Android / tests have no share-in handler.
+        // Platforms / tests without a share-in handler.
+      }
+      try {
+        final pendingUrl = await _shareInChannel.invokeMethod<String>(
+          'consumePendingSharedUrl',
+        );
+        final target = pendingUrl == null
+            ? null
+            : IncomingShareParser.parseUrl(pendingUrl);
+        if (target != null && mounted) {
+          _handleIncomingShare(target);
+        }
+      } catch (_) {
+        // Android (images only) / tests without a share-in URL handler.
       }
     }());
+  }
+
+  /// Routes an incoming share (Android `ACTION_SEND`, iOS/macOS
+  /// `application(_:open:)`, or desktop CLI arguments) into Reverse Image
+  /// Search or the native e621 URL router.
+  void _handleIncomingShare(IncomingShareTarget target) {
+    if (!mounted) return;
+    switch (target) {
+      case IncomingSharedImageFile(:final path):
+        _openReverseImageSearchScreen(initialFilePath: path);
+      case IncomingSharedImageUrl(:final url):
+        _openReverseImageSearchScreen(initialUrl: url);
+      case IncomingSharedE621Link(target: final urlTarget):
+        unawaited(_openParsedE621Url(urlTarget));
+    }
   }
 
   void _scheduleFirstRunGuideIfNeeded() {
@@ -993,9 +1072,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     _keyboardShortcutsGuideAutoShown = true;
-    unawaited(
-      widget.settingsRepository.setHasSeenKeyboardShortcutsGuide(true),
-    );
+    unawaited(widget.settingsRepository.setHasSeenKeyboardShortcutsGuide(true));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !targetContext.mounted) return;
       unawaited(
@@ -1028,6 +1105,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void _openCommandPalette(
     BuildContext hostContext, {
     bool fromPushedRoute = false,
+    AppSectionId? currentStandaloneSection,
     VoidCallback? onToggleDrawer,
   }) {
     if (!mounted || !hostContext.mounted || _isCommandPaletteOpen) return;
@@ -1191,9 +1269,25 @@ class _SearchScreenState extends State<SearchScreen> {
             return;
           }
           if (fromPushedRoute) {
-            Navigator.of(context).popUntil((route) => route.isFirst);
+            if (currentStandaloneSection != null &&
+                section.id == currentStandaloneSection) {
+              AppScrollToTopScope.scrollToTop(hostContext);
+              return;
+            }
+            final feed = _feedSectionFor(section.id);
+            if (feed != null) {
+              unawaited(_switchSection(feed, scrollToTopIfSame: false));
+              Navigator.of(context).popUntil((route) => route.isFirst);
+              return;
+            }
+            _openAppSection(
+              section,
+              scrollToTopIfSame: false,
+              replaceExistingStandalone: true,
+            );
+            return;
           }
-          _openAppSection(section);
+          _openAppSection(section, scrollToTopIfSame: true);
         },
         commands: commands,
       ).whenComplete(() {
@@ -1225,10 +1319,24 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     if (hostContext != null) {
-      if (currentStandaloneSection == sectionId) return;
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      if (currentStandaloneSection == sectionId) {
+        AppScrollToTopScope.scrollToTop(hostContext);
+        return;
+      }
+      final feed = _feedSectionFor(section.id);
+      if (feed != null) {
+        unawaited(_switchSection(feed, scrollToTopIfSame: false));
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        return;
+      }
+      _openAppSection(
+        section,
+        scrollToTopIfSame: false,
+        replaceExistingStandalone: true,
+      );
+      return;
     }
-    _openAppSection(section);
+    _openAppSection(section, scrollToTopIfSame: true);
   }
 
   AppSectionId _appSectionIdFor(SearchSection section) => switch (section) {
@@ -1295,10 +1403,9 @@ class _SearchScreenState extends State<SearchScreen> {
         currentStandaloneSection ?? _appSectionIdFor(_controller.section);
     final currentIdx = sections.indexWhere((s) => s.id == currentId);
     final baseIdx = currentIdx >= 0 ? currentIdx : 0;
-    final nextIdx =
-        (baseIdx + delta) % sections.length < 0
-            ? ((baseIdx + delta) % sections.length) + sections.length
-            : (baseIdx + delta) % sections.length;
+    final nextIdx = (baseIdx + delta) % sections.length < 0
+        ? ((baseIdx + delta) % sections.length) + sections.length
+        : (baseIdx + delta) % sections.length;
     _jumpToSectionById(
       sections[nextIdx].id,
       hostContext: hostContext,
@@ -1550,7 +1657,9 @@ class _SearchScreenState extends State<SearchScreen> {
     }
 
     if (wasSelecting) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => applyFocusAndSelect());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => applyFocusAndSelect(),
+      );
     } else {
       applyFocusAndSelect();
     }
@@ -2034,8 +2143,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (isKeyDown && !anyMod && !shift) {
       if (key == LogicalKeyboardKey.space) {
         final primary = FocusManager.instance.primaryFocus;
-        final hasFocusedControl =
-            primary != null && primary is! FocusScopeNode;
+        final hasFocusedControl = primary != null && primary is! FocusScopeNode;
         if (_focusedPostIndex == null && hasFocusedControl) {
           return false;
         }
@@ -2210,7 +2318,15 @@ class _SearchScreenState extends State<SearchScreen> {
   void _handleNotificationSection(String section) {
     if (!mounted) return;
     if (section == 'followed_tags') {
-      unawaited(_switchSection(SearchSection.followedTags));
+      final followedRepo = widget.followedTagsRepository;
+      if (followedRepo != null) {
+        unawaited(followedRepo.refreshNewPostIds());
+      }
+      if (_controller.isFollowedTagsSection) {
+        unawaited(_controller.refresh());
+      } else {
+        unawaited(_switchSection(SearchSection.followedTags));
+      }
     }
   }
 
@@ -2225,6 +2341,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _commentsPrefetchCancelToken?.cancel('Screen disposed');
     FollowedTagsSyncScheduler.setOnOpenSection(null);
     if (_shareInChannelRegistered) {
+      IncomingShareService.instance.detach(_handleIncomingShare);
       _shareInChannel.setMethodCallHandler(null);
     }
     _scrollController.removeListener(_onGridScrollForViewedTracking);
@@ -2240,6 +2357,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _batchProgressNotifier.dispose();
     _topFeedbackTimer?.cancel();
     _topFeedbackNotifier.dispose();
+    _desktopRailScrollOffset.dispose();
     _controller.removeListener(_onControllerChanged);
     widget.settingsRepository.removeListener(_onSettingsChanged);
     widget.blacklistRepository?.removeListener(_onBlacklistChanged);
@@ -2472,7 +2590,10 @@ class _SearchScreenState extends State<SearchScreen> {
     _dismissSearchFocusOnReturn();
   }
 
-  void _openReverseImageSearchScreen({String? initialFilePath}) {
+  void _openReverseImageSearchScreen({
+    String? initialFilePath,
+    String? initialUrl,
+  }) {
     _dismissSearchFocus();
     _controller.clearSuggestions();
     Navigator.of(context)
@@ -2484,7 +2605,8 @@ class _SearchScreenState extends State<SearchScreen> {
               storageService: _storageService,
               imageCache: widget.imageCacheService,
               initialFilePath: initialFilePath,
-              autoSearchInitial: initialFilePath != null,
+              initialUrl: initialUrl,
+              autoSearchInitial: initialFilePath != null || initialUrl != null,
               onOpenPost: (post, allMatches) =>
                   _openPostListInViewer(post, allMatches),
             ),
@@ -2542,8 +2664,78 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  void _openPostListInViewer(PostSummary tappedPost, List<PostSummary> posts) {
+  Future<void> _openSavedSearchForks() async {
+    final repository = widget.forkSessions;
+    if (repository == null) return;
     _dismissSearchFocus();
+    _controller.clearSuggestions();
+    final id = await showSavedSearchForksSheet(context, repository);
+    if (!mounted) return;
+    _dismissSearchFocusOnReturn();
+    if (id == null) return;
+    final session = repository.get(id);
+    if (session == null) {
+      _showSnackBar('This fork session is no longer available.');
+      return;
+    }
+    _openSearchForks(saved: session);
+  }
+
+  void _openSearchForks({SavedSearchForkSession? saved}) {
+    if (saved == null && !_controller.canForkSearch) return;
+    if (widget.accountRepository.activeAccount == null) return;
+    _dismissSearchFocus();
+    _controller.clearSuggestions();
+    final sourceScrollOffset = saved == null && _scrollController.hasClients
+        ? _scrollController.offset
+        : 0.0;
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => SearchForksScreen(
+              source: _controller,
+              accounts: widget.accountRepository,
+              settings: widget.settingsRepository,
+              sourceScrollOffset: sourceScrollOffset,
+              sessionRepository: widget.forkSessions,
+              savedSession: saved,
+              visibilityChanges: Listenable.merge([
+                widget.blacklistRepository,
+                widget.viewHistoryRepository,
+                _networkStatus,
+              ]),
+              resolveVisibility: (branch, posts) {
+                final visible = _computeFeedDisplayStateFor(
+                  posts,
+                  search: branch,
+                );
+                return (
+                  posts: visible.visibleDisplayPosts,
+                  blurredIds: visible.blurredPostIds,
+                );
+              },
+              resolveGridResolution: () => _effectiveGridResolution,
+              openPost: (post, posts, branch, submitQuery) =>
+                  _openPostListInViewer(
+                    post,
+                    posts,
+                    search: branch,
+                    onSearch: submitQuery,
+                  ),
+            ),
+          ),
+        )
+        .whenComplete(_dismissSearchFocusOnReturn);
+  }
+
+  void _openPostListInViewer(
+    PostSummary tappedPost,
+    List<PostSummary> posts, {
+    PostSearchController? search,
+    ValueChanged<String>? onSearch,
+  }) {
+    _dismissSearchFocus();
+    final controller = search ?? _controller;
     final list = posts.isEmpty ? [tappedPost] : posts;
     final index = list.indexWhere((p) => p.id == tappedPost.id);
     Navigator.of(context)
@@ -2563,15 +2755,20 @@ class _SearchScreenState extends State<SearchScreen> {
               userSignalStore: widget.userSignalStore,
               feedEngine: widget.feedEngine,
               networkStatusService: _networkStatus,
-              currentSearchQuery: _controller.rawQuery,
+              currentSearchQuery: controller.rawQuery,
               downloadService: _downloadService,
               postDownloadQueue: _downloadQueue,
               storageService: _storageService,
               aiTaggerService: _aiTaggerService,
               videoPlayerBuilder: widget.videoPlayerBuilder,
-              onPostUpdated: _controller.updatePost,
-              onTagSelected: _searchTagFromViewer,
-              onSearchQueryChanged: _updateSearchQueryFromViewer,
+              onPostUpdated: controller.updatePost,
+              onTagSelected: onSearch == null
+                  ? _searchTagFromViewer
+                  : (tag) {
+                      Navigator.of(context).pop();
+                      onSearch(tag);
+                    },
+              onSearchQueryChanged: onSearch ?? _updateSearchQueryFromViewer,
               onLoadMorePosts: null,
             ),
           ),
@@ -2638,10 +2835,23 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  Future<void> _switchSection(SearchSection nextSection) async {
+  void _scrollFeedToTop() {
+    _sectionScrollOffsets[_controller.section] = 0.0;
+    jumpScrollControllerToTop(_scrollController);
+  }
+
+  Future<void> _switchSection(
+    SearchSection nextSection, {
+    bool scrollToTopIfSame = false,
+  }) async {
     _dismissSearchFocus();
     _controller.clearSuggestions();
-    if (nextSection == _controller.section) return;
+    if (nextSection == _controller.section) {
+      if (scrollToTopIfSame) {
+        _scrollFeedToTop();
+      }
+      return;
+    }
     _clearSelection();
     if (_scrollController.hasClients) {
       _sectionScrollOffsets[_controller.section] = _scrollController.offset;
@@ -2692,6 +2902,7 @@ class _SearchScreenState extends State<SearchScreen> {
         widget.followedTagsRepository != null) {
       final result = await _controller.syncAndRefreshFollowedTags();
       if (!mounted || result == null) return;
+      _clearViewedNewPostFlags(_viewedPostIds);
       final messenger = ScaffoldMessenger.maybeOf(context);
       if (messenger == null) return;
       if (result.errorMessage != null) {
@@ -2715,6 +2926,58 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     await _controller.refresh();
+  }
+
+  Future<void> _markAllFollowedTagsAsViewed() async {
+    if (_isMarkingAllFollowedViewed || !_controller.isFollowedTagsSection) {
+      return;
+    }
+    final followedRepo = widget.followedTagsRepository;
+    if (followedRepo == null) return;
+
+    _isMarkingAllFollowedViewed = true;
+    try {
+      final hadNewCount = followedRepo.newPostIds.length;
+      final postsById = <int, PostSummary>{};
+      for (final post in _controller.posts) {
+        postsById[post.id] = post;
+      }
+      final cachedPosts = await followedRepo.loadAllCachedPosts();
+      for (final post in cachedPosts) {
+        postsById.putIfAbsent(post.id, () => post);
+      }
+
+      final unviewedPosts = <PostSummary>[
+        for (final post in postsById.values)
+          if (!_viewedPostIds.contains(post.id)) post,
+      ];
+
+      final history = widget.viewHistoryRepository;
+      if (history != null && unviewedPosts.isNotEmpty) {
+        await history.recordViewsBatch(unviewedPosts);
+      }
+      await followedRepo.markAllNewAsViewed();
+      if (!mounted) return;
+
+      _gridMarkedViewedIds.clear();
+      _invalidateFeedDisplayCache();
+      setState(() {});
+
+      if (unviewedPosts.isNotEmpty) {
+        final count = unviewedPosts.length;
+        _showSnackBar(
+          'Marked $count followed ${count == 1 ? 'post' : 'posts'} as viewed.',
+        );
+      } else if (hadNewCount > 0) {
+        _showSnackBar(
+          'Marked $hadNewCount new ${hadNewCount == 1 ? 'post' : 'posts'} as viewed.',
+        );
+      } else {
+        _showSnackBar('All followed posts are already viewed.');
+      }
+    } finally {
+      _isMarkingAllFollowedViewed = false;
+    }
   }
 
   void _showTopFeedback(String message) {
@@ -2952,10 +3215,11 @@ class _SearchScreenState extends State<SearchScreen> {
         });
   }
 
-  void _openUploadPostScreen() {
+  void _openUploadPostScreen({bool replaceExistingStandalone = false}) {
     _controller.clearSuggestions();
     _pushWithDrawer(
       activeSectionId: AppSectionId.uploadPost,
+      replaceExistingStandalone: replaceExistingStandalone,
       builder: (_) => UploadPostScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
@@ -3498,26 +3762,46 @@ class _SearchScreenState extends State<SearchScreen> {
                 // Keep favorite state even if secondary upvote fails.
               }
             }
-            _controller.updatePost(
-              _updatedPostSummary(
-                post,
-                score: nextScore,
-                scoreUp: nextUp,
-                scoreDown: nextDown,
-                ourScore: nextOurScore,
-                isFavorited: true,
-                favCount: nextFavCount,
-              ),
+            final updatedSummary = _updatedPostSummary(
+              post,
+              score: nextScore,
+              scoreUp: nextUp,
+              scoreDown: nextDown,
+              ourScore: nextOurScore,
+              isFavorited: true,
+              favCount: nextFavCount,
             );
+            _controller.updatePost(updatedSummary);
             _recordPostSignal(UserSignalType.favorite, post);
             if (upvoted) {
               _recordPostSignal(UserSignalType.upvote, post);
             }
-            _showSnackBar(
-              upvoted
-                  ? 'Favorited & upvoted #${post.id}'
-                  : 'Added #${post.id} to favorites',
-            );
+            final shouldDownload =
+                settings.downloadOnFavorite &&
+                !_downloadQueue.isPostActive(post.id);
+            if (shouldDownload) {
+              unawaited(
+                _downloadQueue
+                    .enqueueSingle(
+                      summary: updatedSummary,
+                      detail: updatedDetail ?? updatedSummary.preloadedDetail,
+                    )
+                    .then((result) {
+                      if (result != null && mounted) {
+                        _recordPostSignal(
+                          UserSignalType.download,
+                          updatedSummary,
+                        );
+                      }
+                    }),
+              );
+            }
+            _showSnackBar(switch ((upvoted, shouldDownload)) {
+              (true, true) => 'Favorited, upvoted & downloading #${post.id}',
+              (true, false) => 'Favorited & upvoted #${post.id}',
+              (false, true) => 'Favorited & downloading #${post.id}',
+              (false, false) => 'Added #${post.id} to favorites',
+            });
           }
         case DoubleTapAction.upvote:
         case DoubleTapAction.downvote:
@@ -3680,6 +3964,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final removeAll = targets.every((post) => post.isFavorited);
     final upvoteOnFavorite =
         !removeAll && widget.settingsRepository.settings.upvoteOnFavorite;
+    final downloadOnFavorite =
+        !removeAll && widget.settingsRepository.settings.downloadOnFavorite;
     final verb = removeAll ? 'Unfavoriting' : 'Favoriting';
     final pastVerb = removeAll
         ? 'Unfavorited'
@@ -3700,6 +3986,8 @@ class _SearchScreenState extends State<SearchScreen> {
     var succeeded = 0;
     var failed = 0;
     final failedIds = <int>{};
+    final postsToDownload = <PostSummary>[];
+    final queuedDownloadIds = <int>{};
 
     try {
       for (final post in targets) {
@@ -3758,14 +4046,19 @@ class _SearchScreenState extends State<SearchScreen> {
             _recordPostSignal(UserSignalType.unfavorite, post);
           } else {
             var nextFavCount = post.favCount;
-            if (!post.isFavorited) {
-              final updatedDetail = await widget.apiClient.addFavorite(
+            final wasNewlyFavorited = !post.isFavorited;
+            var favoritedDetail = post.preloadedDetail;
+            if (wasNewlyFavorited) {
+              final addedDetail = await widget.apiClient.addFavorite(
                 account: account,
                 postId: post.id,
                 cancelToken: cancelToken,
               );
               if (!mounted) return;
-              final serverFavCount = updatedDetail?.favCount;
+              if (addedDetail != null) {
+                favoritedDetail = addedDetail;
+              }
+              final serverFavCount = addedDetail?.favCount;
               nextFavCount = (serverFavCount != null && serverFavCount > 0)
                   ? serverFavCount
                   : (post.favCount + 1);
@@ -3792,20 +4085,29 @@ class _SearchScreenState extends State<SearchScreen> {
                 if (error.isCancelled) rethrow;
               }
             }
-            _controller.updatePost(
-              _updatedPostSummary(
-                post,
-                score: nextScore,
-                scoreUp: nextUp,
-                scoreDown: nextDown,
-                ourScore: nextOurScore,
-                isFavorited: true,
-                favCount: nextFavCount,
-              ),
+            final updatedSummary = _updatedPostSummary(
+              post,
+              score: nextScore,
+              scoreUp: nextUp,
+              scoreDown: nextDown,
+              ourScore: nextOurScore,
+              isFavorited: true,
+              favCount: nextFavCount,
             );
+            _controller.updatePost(updatedSummary);
             _recordPostSignal(UserSignalType.favorite, post);
             if (nextOurScore == 1) {
               _recordPostSignal(UserSignalType.upvote, post);
+            }
+            if (downloadOnFavorite &&
+                wasNewlyFavorited &&
+                !_downloadQueue.isPostActive(post.id) &&
+                queuedDownloadIds.add(post.id)) {
+              postsToDownload.add(
+                favoritedDetail != null
+                    ? updatedSummary.copyWith(preloadedDetail: favoritedDetail)
+                    : updatedSummary,
+              );
             }
           }
           succeeded++;
@@ -3824,6 +4126,20 @@ class _SearchScreenState extends State<SearchScreen> {
         }
       }
     } finally {
+      if (postsToDownload.isNotEmpty) {
+        final batchSnapshot = List<PostSummary>.unmodifiable(postsToDownload);
+        unawaited(
+          _downloadQueue.enqueueBatch(batchSnapshot).then((batchResult) {
+            if (!mounted || batchResult.completed <= 0) return;
+            final failedSet = batchResult.failedPostIds.toSet();
+            for (final post in batchSnapshot) {
+              if (!failedSet.contains(post.id)) {
+                _recordPostSignal(UserSignalType.download, post);
+              }
+            }
+          }),
+        );
+      }
       if (mounted) {
         final wasCancelled = _batchCancelled;
         _batchProgressNotifier.value = const _BatchProgressState();
@@ -3838,9 +4154,14 @@ class _SearchScreenState extends State<SearchScreen> {
               ..addAll(failedIds);
           }
         });
+        final summaryPastVerb = (!removeAll && postsToDownload.isNotEmpty)
+            ? (upvoteOnFavorite
+                  ? 'Favorited, upvoted & downloading'
+                  : 'Favorited & downloading')
+            : pastVerb;
         _showSnackBar(
           _formatBatchSummary(
-            pastVerb: pastVerb,
+            pastVerb: summaryPastVerb,
             succeeded: succeeded,
             failed: failed,
             total: targets.length,
@@ -4242,1053 +4563,1265 @@ class _SearchScreenState extends State<SearchScreen> {
                         onChanged: (value) => _handleSearchQueryTextChanged(
                           value,
                           isSemanticMode:
-                              widget.settingsRepository.settings.searchBarMode ==
+                              widget
+                                  .settingsRepository
+                                  .settings
+                                  .searchBarMode ==
                               SearchBarMode.semantic,
                         ),
                         child: Builder(
                           builder: (bodyContext) {
-                            final mainContent = LayoutBuilder(
-                              builder: (stackContext, stackConstraints) {
-                                final availableStackHeight =
-                                    stackConstraints.maxHeight.isFinite
-                                    ? stackConstraints.maxHeight
-                                    : math.max(
-                                        0.0,
-                                        screenSize.height - viewInsetsBottom,
-                                      );
-                                return AppHorizontalSwipeDetector(
-                                  enabled:
-                                      !_isDragSelecting &&
-                                      (!settings.isInfiniteView || !isBigScreen),
-                                  excludeScreenEdges: !isBigScreen,
-                                  drawerOnRight: leftHandedMode,
-                                  onOpenDrawer: isBigScreen
-                                      ? null
-                                      : _openRootDrawer,
-                                  onStep: (delta) {
-                                    if (widget
-                                        .settingsRepository
-                                        .settings
-                                        .isInfiniteView) {
-                                      return;
-                                    }
-                                    if (delta > 0 && _controller.canGoNext) {
-                                      final targetPage =
-                                          _controller.currentPage + 1;
-                                      HapticFeedback.selectionClick();
-                                      if (!shouldShowPageSwitcher(context)) {
-                                        showTransientPageIndicator(
-                                          context,
-                                          targetPage,
+                            final mainContent = AppHorizontalSwipeScope(
+                              controller: _swipeController,
+                              child: LayoutBuilder(
+                                builder: (stackContext, stackConstraints) {
+                                  final availableStackHeight =
+                                      stackConstraints.maxHeight.isFinite
+                                      ? stackConstraints.maxHeight
+                                      : math.max(
+                                          0.0,
+                                          screenSize.height - viewInsetsBottom,
                                         );
-                                      }
-                                      unawaited(
-                                        _changePage(_controller.nextPage),
-                                      );
-                                    } else if (delta < 0 &&
-                                        _controller.canGoPrevious) {
-                                      final targetPage = math.max(
-                                        1,
-                                        _controller.currentPage - 1,
-                                      );
-                                      HapticFeedback.selectionClick();
-                                      if (!shouldShowPageSwitcher(context)) {
-                                        showTransientPageIndicator(
-                                          context,
-                                          targetPage,
-                                        );
-                                      }
-                                      unawaited(
-                                        _changePage(_controller.previousPage),
-                                      );
-                                    }
-                                  },
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                  ListenableBuilder(
-                    listenable: Listenable.merge([
-                      _controller,
-                      widget.settingsRepository,
-                      _networkStatus,
-                      ?widget.followedTagsRepository,
-                    ]),
-                    builder: (context, _) => _buildBody(context, theme, colors),
-                  ),
-                Positioned(
-                  top: safePadding.top,
-                  left: contentSafeLeft,
-                  right: contentSafeRight,
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      _controller,
-                      ?widget.followedTagsRepository,
-                    ]),
-                    builder: (context, _) {
-                      final followedSyncProgress =
-                          widget.followedTagsRepository?.syncProgress;
-                      final showFollowedSyncButton =
-                          _controller.isFollowedTagsSection &&
-                          followedSyncProgress != null &&
-                          followedSyncProgress.isSyncing;
-                      if (showFollowedSyncButton) {
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                          child: Center(
-                            child: FilledButton.tonalIcon(
-                              key: const ValueKey(
-                                'followed_sync_progress_button',
-                              ),
-                              onPressed:
-                                  widget.followedTagsRepository!.cancelSync,
-                              icon: SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                  value: followedSyncProgress.fraction,
-                                ),
-                              ),
-                              label: Text(
-                                followedSyncProgress.statusLabel.isEmpty
-                                    ? 'Syncing followed tags…'
-                                    : followedSyncProgress.statusLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                      if (_controller.isLoading &&
-                          _controller.posts.isNotEmpty) {
-                        return const LinearProgressIndicator(minHeight: 3);
-                      }
-                      return const SizedBox.shrink();
-                    },
-                  ),
-                ),
-                Positioned(
-                  top: safePadding.top + 12,
-                  left: contentSafeLeft + 16,
-                  right: contentSafeRight + 16,
-                  child: IgnorePointer(
-                    child: ValueListenableBuilder<String?>(
-                      valueListenable: _topFeedbackNotifier,
-                      builder: (context, message, _) {
-                        if (message == null) return const SizedBox.shrink();
-                        return Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 480),
-                            child: Material(
-                              key: const ValueKey('feed_top_toast'),
-                              color: colors.inverseSurface,
-                              elevation: 4,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                side: isAmoledDarkTheme(context)
-                                    ? amoledHairlineBorderSide(context)
-                                    : BorderSide.none,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                child: Text(
-                                  message,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.onInverseSurface,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: dockLeft,
-                  right: dockRight,
-                  bottom: safePadding.bottom,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 720),
-                        child: _isSelectionMode
-                            ? ListenableBuilder(
-                                listenable: Listenable.merge([
-                                  _controller,
-                                  _batchProgressNotifier,
-                                ]),
-                                builder: (context, _) {
-                                  final selectablePosts =
-                                      _computeSelectableAndSwipeablePosts();
-                                  final selectedPosts = _selectedPosts;
-                                  final batchProgress =
-                                      _batchProgressNotifier.value;
-                                  return _BatchActionBar(
-                                    selectedCount: selectedPosts.length,
-                                    allSelected:
-                                        selectablePosts.isNotEmpty &&
-                                        selectablePosts.every(
-                                          (p) =>
-                                              _selectedPostIds.contains(p.id),
-                                        ),
-                                    allFavorited:
-                                        selectedPosts.isNotEmpty &&
-                                        selectedPosts.every(
-                                          (p) => p.isFavorited,
-                                        ),
-                                    isRunning: _isBatchRunning,
-                                    statusLabel: batchProgress.statusLabel,
-                                    progress: batchProgress.total > 0
-                                        ? batchProgress.completed /
-                                              batchProgress.total
-                                        : null,
-                                    onClearSelection: _clearSelection,
-                                    onSelectAll: _selectAllVisible,
-                                    onCancelBatch: _cancelBatchAction,
-                                    onUpvote: () => _runBatchVote(1),
-                                    onDownvote: () => _runBatchVote(-1),
-                                    onFavorite: _runBatchFavorite,
-                                    onSaveToSet: _runBatchSaveToSet,
-                                    onEdit: _runBatchEdit,
-                                    onDownload: _runBatchDownload,
-                                    onRemoveFromHistory:
-                                        _controller.isHistorySection &&
-                                            widget.viewHistoryRepository != null
-                                        ? _removeSelectedFromHistory
-                                        : null,
-                                    leftHandedMode: leftHandedMode,
-                                  );
-                                },
-                              )
-                            : TapRegion(
-                                onTapOutside: (_) {
-                                  _controller.clearSuggestions();
-                                  if (!_quickJumpDismissed ||
-                                      !_semanticPreviewDismissed) {
-                                    _quickJumpDismissed = true;
-                                    _semanticPreviewDismissed = true;
-                                    _notifySearchOverlay();
-                                  }
-                                },
-                                child: ListenableBuilder(
-                                  listenable: Listenable.merge([
-                                    _controller,
-                                    _downloadQueue,
-                                    widget.settingsRepository,
-                                    if (widget.permissionsController != null)
-                                      widget.permissionsController!,
-                                  ]),
-                                  builder: (context, _) {
-                                    final theme = Theme.of(context);
-                                    final colors = theme.colorScheme;
-                                    final activeFilterCount =
-                                        _controller.filters.activeCount;
-                                    final currentSettings =
-                                        widget.settingsRepository.settings;
-                                    final isSemanticMode =
-                                        currentSettings.searchBarMode ==
-                                        SearchBarMode.semantic;
-                                    final canModerate =
-                                        widget
-                                            .permissionsController
-                                            ?.permissions
-                                            .canModerateQueue ==
-                                        true;
-                                    final isAnonymous =
-                                        widget
-                                            .accountRepository
-                                            .activeAccount
-                                            ?.isAnonymous !=
-                                        false;
-                                    final textHeight = MediaQuery.textScalerOf(
-                                      context,
-                                    ).scale(16.0);
-                                    final estimatedSearchBarHeight = math.max(
-                                      kBottomChromeSearchBarHeight,
-                                      textHeight * 1.5 + 24.0,
-                                    );
-                                    final activeBannerCount =
-                                        (_downloadQueue.hasInterruptedDownloads
-                                            ? 1
-                                            : 0) +
-                                        (_controller.warningMessage != null
-                                            ? 1
-                                            : 0);
-                                    final bannerReserve =
-                                        activeBannerCount *
-                                        (math.max(
-                                              64.0,
-                                              textHeight * 2.5 + 24.0,
-                                            ) +
-                                            kBottomChromeGap);
-                                    final availableOverlayHeight = math.max(
-                                      0.0,
-                                      availableStackHeight -
-                                          safePadding.top -
-                                          kBottomChromeGap -
-                                          safePadding.bottom -
-                                          10.0 -
-                                          estimatedSearchBarHeight -
-                                          kBottomChromeGap -
-                                          bannerReserve,
-                                    );
-                                    final maxOverlayHeight = math.min(
-                                      340.0,
-                                      availableOverlayHeight,
-                                    );
-
-                                    final hasUnreadMail =
-                                        widget
-                                            .permissionsController
-                                            ?.permissions
-                                            .hasMail ==
-                                        true;
-                                    final menuButton = IconButton(
-                                      key: const ValueKey('drawer_menu_button'),
-                                      tooltip: AppShortcutCatalog.tooltipWithShortcut(
-                                        'Menu',
-                                        'Ctrl+B',
-                                        platform: theme.platform,
-                                      ),
-                                      onPressed: () {
-                                        _dismissSearchFocus();
-                                        _controller.clearSuggestions();
-                                        if (shouldShowDesktopNavigationRail(
-                                          context,
-                                        )) {
-                                          _toggleDesktopRail();
-                                          return;
-                                        }
-                                        if (leftHandedMode) {
-                                          _scaffoldKey.currentState
-                                              ?.openEndDrawer();
-                                        } else {
-                                          _scaffoldKey.currentState
-                                              ?.openDrawer();
-                                        }
-                                      },
-                                      icon: Badge(
-                                        isLabelVisible: hasUnreadMail,
-                                        child: const Icon(Icons.menu),
-                                      ),
-                                    );
-                                    final searchModeButton = isSemanticMode
-                                        ? IconButton.filledTonal(
-                                            key: const ValueKey(
-                                              'search_mode_toggle_button',
-                                            ),
-                                            tooltip: AppShortcutCatalog.tooltipWithShortcut(
-                                              'Semantic Search active — tap to switch to Tag Search',
-                                              'Ctrl+Shift+M',
-                                              platform: theme.platform,
-                                            ),
-                                            style: IconButton.styleFrom(
-                                              backgroundColor:
-                                                  colors.tertiaryContainer,
-                                              foregroundColor:
-                                                  colors.onTertiaryContainer,
-                                            ),
-                                            onPressed: _toggleSearchBarMode,
-                                            icon: AnimatedSwitcher(
-                                              duration: const Duration(
-                                                milliseconds: 180,
-                                              ),
-                                              child: const Icon(
-                                                Icons.auto_awesome_rounded,
-                                                key: ValueKey('semantic_on'),
-                                              ),
-                                            ),
-                                          )
-                                        : IconButton(
-                                            key: const ValueKey(
-                                              'search_mode_toggle_button',
-                                            ),
-                                            tooltip: AppShortcutCatalog.tooltipWithShortcut(
-                                              'Switch to Semantic Search (plain English)',
-                                              'Ctrl+Shift+M',
-                                              platform: theme.platform,
-                                            ),
-                                            onPressed: _toggleSearchBarMode,
-                                            icon: AnimatedSwitcher(
-                                              duration: const Duration(
-                                                milliseconds: 180,
-                                              ),
-                                              child: const Icon(
-                                                Icons.auto_awesome_outlined,
-                                                key: ValueKey('semantic_off'),
-                                              ),
-                                            ),
-                                          );
-                                    final filtersButton = activeFilterCount > 0
-                                        ? IconButton.filledTonal(
-                                            key: const ValueKey(
-                                              'filters_button',
-                                            ),
-                                            tooltip: AppShortcutCatalog.tooltipWithShortcut(
-                                              'Filters',
-                                              'Ctrl+F',
-                                              platform: theme.platform,
-                                            ),
-                                            style: IconButton.styleFrom(
-                                              backgroundColor:
-                                                  colors.secondaryContainer,
-                                              foregroundColor:
-                                                  colors.onSecondaryContainer,
-                                            ),
-                                            onPressed: _openFilters,
-                                            icon: Badge.count(
-                                              count: activeFilterCount,
-                                              isLabelVisible: true,
-                                              child: const Icon(Icons.tune),
-                                            ),
-                                          )
-                                        : IconButton(
-                                            key: const ValueKey(
-                                              'filters_button',
-                                            ),
-                                            tooltip: AppShortcutCatalog.tooltipWithShortcut(
-                                              'Filters',
-                                              'Ctrl+F',
-                                              platform: theme.platform,
-                                            ),
-                                            onPressed: _openFilters,
-                                            icon: Badge.count(
-                                              count: 0,
-                                              isLabelVisible: false,
-                                              child: const Icon(Icons.tune),
-                                            ),
-                                          );
-                                    final utilityActions = <Widget>[
-                                      if (currentSettings
-                                          .isSearchBarButtonVisible(
-                                            SearchBarButton.searchMode,
-                                          ))
-                                        searchModeButton,
-                                      if (_controller.isFollowedTagsSection &&
-                                          widget.followedTagsRepository !=
-                                              null &&
-                                          currentSettings
-                                              .isSearchBarButtonVisible(
-                                                SearchBarButton.sectionActions,
-                                              ))
-                                        IconButton(
-                                          key: const ValueKey(
-                                            'followed_tags_settings_button',
-                                          ),
-                                          tooltip: 'Followed tags settings',
-                                          onPressed: _openFollowedTagsSettings,
-                                          icon: const Icon(
-                                            Icons.bookmarks_outlined,
-                                          ),
-                                        ),
-                                      if (_controller.isFeedSection &&
-                                          currentSettings
-                                              .isSearchBarButtonVisible(
-                                                SearchBarButton.sectionActions,
-                                              ))
-                                        PopupMenuButton<String>(
-                                          key: const ValueKey(
-                                            'feed_actions_button',
-                                          ),
-                                          tooltip: 'Feed options',
-                                          padding: EdgeInsets.zero,
-                                          icon: const Icon(
-                                            Icons.auto_awesome_outlined,
-                                          ),
-                                          onSelected: (value) {
-                                            if (value == 'refresh') {
-                                              unawaited(_handleRefresh());
-                                            } else if (value == 'reset') {
-                                              unawaited(
-                                                _confirmAndResetFeedTuning(),
-                                              );
-                                            }
-                                          },
-                                          itemBuilder: (_) => const [
-                                            PopupMenuItem<String>(
-                                              value: 'refresh',
-                                              child: Text('Refresh Feed'),
-                                            ),
-                                            PopupMenuItem<String>(
-                                              key: ValueKey(
-                                                'feed_bar_reset_tuning_item',
-                                              ),
-                                              value: 'reset',
-                                              child: Text('Reset Feed tuning'),
-                                            ),
-                                          ],
-                                        ),
-                                      if (currentSettings
-                                          .isSearchBarButtonVisible(
-                                            SearchBarButton.filters,
-                                          ))
-                                        filtersButton,
-
-                                      if (currentSettings
-                                          .isSearchBarButtonVisible(
-                                            SearchBarButton.saveSearch,
-                                          ))
-                                        IconButton(
-                                          key: const ValueKey(
-                                            'save_search_button',
-                                          ),
-                                          tooltip: AppShortcutCatalog.tooltipWithShortcut(
-                                            'Save this search',
-                                            'Ctrl+S',
-                                            platform: theme.platform,
-                                          ),
-                                          onPressed: () => unawaited(
-                                            _bookmarkCurrentSearch(),
-                                          ),
-                                          icon: const Icon(
-                                            Icons.bookmark_add_outlined,
-                                          ),
-                                        ),
-                                    ];
-                                    final Widget? refreshButton =
-                                        currentSettings
-                                            .isSearchBarButtonVisible(
-                                              SearchBarButton.refresh,
-                                            )
-                                        ? IconButton(
-                                            key: const ValueKey(
-                                              'refresh_posts_button',
-                                            ),
-                                            tooltip: AppShortcutCatalog.tooltipWithShortcut(
-                                              'Refresh posts',
-                                              'Ctrl+R',
-                                              platform: theme.platform,
-                                            ),
-                                            onPressed: _controller.isLoading
-                                                ? null
-                                                : _handleRefresh,
-                                            icon: const Icon(
-                                              Icons.refresh_rounded,
-                                            ),
-                                          )
-                                        : null;
-                                    final Widget? pageControlPill =
-                                        (currentSettings.isInfiniteView ||
-                                            !shouldShowPageSwitcher(context))
+                                  return AppHorizontalSwipeDetector(
+                                    controller: _swipeController,
+                                    enabled:
+                                        !_isDragSelecting &&
+                                        (!settings.isInfiniteView ||
+                                            !isBigScreen),
+                                    excludeScreenEdges: !isBigScreen,
+                                    drawerOnRight: leftHandedMode,
+                                    onOpenDrawer: isBigScreen
                                         ? null
-                                        : AppPagerPill(
-                                            key: const ValueKey(
-                                              'page_control_pill',
-                                            ),
-                                            prevKey: const ValueKey(
-                                              'page_prev_button',
-                                            ),
-                                            nextKey: const ValueKey(
-                                              'page_next_button',
-                                            ),
-                                            indicatorKey: const ValueKey(
-                                              'page_indicator_button',
-                                            ),
-                                            page: _controller.currentPage,
-                                            canGoPrevious:
-                                                _controller.canGoPrevious,
-                                            canGoNext: _controller.canGoNext,
-                                            onPrevious: () => _changePage(
-                                              _controller.previousPage,
-                                            ),
-                                            onNext: () => _changePage(
-                                              _controller.nextPage,
-                                            ),
-                                            onTapPage: _controller.isLoading
-                                                ? null
-                                                : _openJumpToPageDialog,
+                                        : _openRootDrawer,
+                                    onStep: (delta) {
+                                      if (widget
+                                          .settingsRepository
+                                          .settings
+                                          .isInfiniteView) {
+                                        return;
+                                      }
+                                      if (delta > 0 && _controller.canGoNext) {
+                                        final targetPage =
+                                            _controller.currentPage + 1;
+                                        HapticFeedback.selectionClick();
+                                        if (!shouldShowPageSwitcher(context)) {
+                                          showTransientPageIndicator(
+                                            context,
+                                            targetPage,
                                           );
-
-                                    return Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
+                                        }
+                                        unawaited(
+                                          _changePage(_controller.nextPage),
+                                        );
+                                      } else if (delta < 0 &&
+                                          _controller.canGoPrevious) {
+                                        final targetPage = math.max(
+                                          1,
+                                          _controller.currentPage - 1,
+                                        );
+                                        HapticFeedback.selectionClick();
+                                        if (!shouldShowPageSwitcher(context)) {
+                                          showTransientPageIndicator(
+                                            context,
+                                            targetPage,
+                                          );
+                                        }
+                                        unawaited(
+                                          _changePage(_controller.previousPage),
+                                        );
+                                      }
+                                    },
+                                    child: Stack(
+                                      fit: StackFit.expand,
                                       children: [
-                                        if (_downloadQueue
-                                            .hasInterruptedDownloads)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: 8,
-                                            ),
-                                            child: ExpressiveBannerCard(
-                                              key: const ValueKey(
-                                                'interrupted_downloads_banner',
-                                              ),
-                                              tone: ExpressiveBannerTone
-                                                  .secondary,
-                                              icon: Icons
-                                                  .download_for_offline_outlined,
-                                              elevation: 2,
-                                              message:
-                                                  '${_downloadQueue.interruptedCount} interrupted ${_downloadQueue.interruptedCount == 1 ? 'download' : 'downloads'} ready to resume',
-                                              action: TextButton(
-                                                key: const ValueKey(
-                                                  'resume_interrupted_downloads_button',
-                                                ),
-                                                style: TextButton.styleFrom(
-                                                  foregroundColor: colors
-                                                      .onSecondaryContainer,
-                                                ),
-                                                onPressed: () {
-                                                  unawaited(() async {
-                                                    final res =
-                                                        await _downloadQueue
-                                                            .resumeInterrupted();
-                                                    if (!mounted) {
-                                                      return;
-                                                    }
-                                                    _showSnackBar(
-                                                      _formatBatchSummary(
-                                                        pastVerb: 'Downloaded',
-                                                        succeeded:
-                                                            res.completed,
-                                                        failed: res.failed,
-                                                        total: res.total,
-                                                        cancelled:
-                                                            res.cancelled,
-                                                      ),
-                                                    );
-                                                  }());
-                                                },
-                                                child: const Text('Resume'),
-                                              ),
-                                              dismissKey: const ValueKey(
-                                                'dismiss_interrupted_downloads_button',
-                                              ),
-                                              onDismiss: () => unawaited(
-                                                _downloadQueue
-                                                    .dismissInterrupted(),
-                                              ),
-                                            ),
+                                        ListenableBuilder(
+                                          listenable: Listenable.merge([
+                                            _controller,
+                                            widget.settingsRepository,
+                                            _networkStatus,
+                                            ?widget.followedTagsRepository,
+                                          ]),
+                                          builder: (context, _) => _buildBody(
+                                            context,
+                                            theme,
+                                            colors,
                                           ),
-                                        if (_controller.warningMessage != null)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: 8,
-                                            ),
-                                            child: ExpressiveBannerCard(
-                                              tone: ExpressiveBannerTone.warning,
-                                              elevation: 2,
-                                              message:
-                                                  _controller.warningMessage!,
-                                            ),
-                                          ),
-                                        LayoutBuilder(
-                                          builder: (context, dockConstraints) {
-                                            return ListenableBuilder(
-                                              listenable: Listenable.merge([
-                                                _controller.suggestionsNotifier,
-                                                _searchTextController,
-                                                _searchFocusNode,
-                                                _searchOverlayRevision,
-                                              ]),
-                                              child: pageControlPill,
-                                              builder: (context, pagePillChild) {
-                                                final suggestions =
-                                                    _controller.suggestions;
-                                                final parsedUrlTarget =
-                                                    (!_searchFocusNode
-                                                            .hasFocus ||
-                                                        _quickJumpDismissed)
-                                                    ? null
-                                                    : E621UrlRouter.parse(
-                                                        _searchTextController
-                                                            .text,
-                                                      );
-                                                final quickJumpSections =
-                                                    (!_searchFocusNode
-                                                            .hasFocus ||
-                                                        _quickJumpDismissed ||
-                                                        parsedUrlTarget != null)
-                                                    ? const <AppSectionInfo>[]
-                                                    : AppSectionRegistry.matchQuery(
-                                                        _searchTextController
-                                                            .text,
-                                                        canModerateQueue:
-                                                            canModerate,
-                                                      );
-                                                final semanticTranslation =
-                                                    (isSemanticMode &&
-                                                        _searchFocusNode
-                                                            .hasFocus &&
-                                                        !_semanticPreviewDismissed &&
-                                                        parsedUrlTarget ==
-                                                            null &&
-                                                        _searchTextController
-                                                            .text
-                                                            .trim()
-                                                            .isNotEmpty)
-                                                    ? _cachedSemanticTranslation
-                                                    : null;
-                                                final showCheatsheetPrompt =
-                                                    widget
-                                                        .enableOnboardingGuides &&
-                                                    !isSemanticMode &&
-                                                    !_cheatsheetPromptDismissed &&
-                                                    !currentSettings
-                                                        .hasSeenSearchCheatsheetGuide &&
-                                                    (isDesktopPlatform(
-                                                          theme.platform,
-                                                        )
-                                                        ? currentSettings
-                                                              .hasSeenKeyboardShortcutsGuide
-                                                        : currentSettings
-                                                              .hasSeenGesturesGuide) &&
-                                                    _searchFocusNode.hasFocus;
-                                                final quickJumpHighlight =
-                                                    (_suggestionHighlightIndex !=
-                                                            null &&
-                                                        _suggestionHighlightIndex! >=
-                                                            0 &&
-                                                        _suggestionHighlightIndex! <
-                                                            quickJumpSections
-                                                                .length)
-                                                    ? _suggestionHighlightIndex
-                                                    : null;
-                                                final tagSuggestionHighlight =
-                                                    (_suggestionHighlightIndex !=
-                                                            null &&
-                                                        _suggestionHighlightIndex! >=
-                                                            quickJumpSections
-                                                                .length &&
-                                                        _suggestionHighlightIndex! -
-                                                                quickJumpSections
-                                                                    .length <
-                                                            suggestions.length)
-                                                    ? _suggestionHighlightIndex! -
-                                                          quickJumpSections
-                                                              .length
-                                                    : null;
-                                                final showSemanticTranslation =
-                                                    semanticTranslation !=
-                                                        null &&
-                                                    (semanticTranslation
-                                                            .tags
-                                                            .isNotEmpty ||
-                                                        semanticTranslation
-                                                            .suggestions
-                                                            .isNotEmpty);
-                                                final showTagSuggestions =
-                                                    !isSemanticMode &&
-                                                    _searchFocusNode.hasFocus &&
-                                                    suggestions.isNotEmpty;
-                                                final overlayCards = <Widget>[
-                                                  if (showCheatsheetPrompt)
-                                                    _SearchCheatsheetPromptCard(
-                                                      onOpenGuide:
-                                                          _openSearchCheatsheetFromPrompt,
-                                                      onDismiss:
-                                                          _dismissSearchCheatsheetPrompt,
-                                                    ),
-                                                  if (parsedUrlTarget != null)
-                                                    _E621UrlQuickOpenCard(
-                                                      target: parsedUrlTarget,
-                                                      onTap: () =>
-                                                          _submitSearchInput(
-                                                            _searchTextController
-                                                                .text,
-                                                            isSemanticMode:
-                                                                isSemanticMode,
-                                                          ),
-                                                    ),
-                                                  if (quickJumpSections
-                                                      .isNotEmpty)
-                                                    SectionQuickJumpPanel(
-                                                      sections:
-                                                          quickJumpSections,
-                                                      isAnonymous: isAnonymous,
-                                                      highlightedIndex:
-                                                          quickJumpHighlight,
-                                                      onSelected:
-                                                          _onQuickJumpSelected,
-                                                    ),
-                                                  if (showSemanticTranslation)
-                                                    _SemanticTranslationPanel(
-                                                      translation:
-                                                          semanticTranslation,
-                                                      onSearchCompiled: () =>
-                                                          _submitSearchInput(
-                                                            _searchTextController
-                                                                .text,
-                                                            isSemanticMode:
-                                                                true,
-                                                          ),
-                                                      onAddSuggestion: (tag) {
-                                                        appendTagsToController(
-                                                          _searchTextController,
-                                                          [tag],
-                                                        );
-                                                      },
-                                                      onOpenFullPicker:
-                                                          _openSemanticTagSearch,
-                                                    ),
-                                                  if (showTagSuggestions)
-                                                    TagSuggestionsPanel(
-                                                      suggestions: suggestions,
-                                                      maxHeight: math.min(
-                                                        240.0,
-                                                        maxOverlayHeight,
+                                        ),
+                                        Positioned(
+                                          top: safePadding.top,
+                                          left: contentSafeLeft,
+                                          right: contentSafeRight,
+                                          child: ListenableBuilder(
+                                            listenable: Listenable.merge([
+                                              _controller,
+                                              ?widget.followedTagsRepository,
+                                            ]),
+                                            builder: (context, _) {
+                                              final followedSyncProgress =
+                                                  widget
+                                                      .followedTagsRepository
+                                                      ?.syncProgress;
+                                              final showFollowedSyncButton =
+                                                  _controller
+                                                      .isFollowedTagsSection &&
+                                                  followedSyncProgress !=
+                                                      null &&
+                                                  followedSyncProgress
+                                                      .isSyncing;
+                                              if (showFollowedSyncButton) {
+                                                return Padding(
+                                                  padding:
+                                                      const EdgeInsets.fromLTRB(
+                                                        16,
+                                                        12,
+                                                        16,
+                                                        0,
                                                       ),
-                                                      highlightedIndex:
-                                                          tagSuggestionHighlight,
-                                                      onSelected:
-                                                          _onSuggestionSelected,
-                                                    ),
-                                                ];
-                                                final showSuggestionsArea =
-                                                    overlayCards.isNotEmpty;
-                                                final showClear =
-                                                    _searchTextController
-                                                        .text
-                                                        .isNotEmpty &&
-                                                    currentSettings
-                                                        .isSearchBarButtonVisible(
-                                                          SearchBarButton
-                                                              .clearSearch,
-                                                        );
-                                                final clearButton = showClear
-                                                    ? AppSearchBarClearButton(
-                                                        key: const ValueKey(
-                                                          'clear_search_button',
-                                                        ),
-                                                        onPressed: _clearSearch,
-                                                      )
-                                                    : null;
-
-                                                // Top-right horizontal pill: every action except
-                                                // Hamburger Menu and Send, with Refresh at the very right.
-                                                final pillActions = <Widget>[
-                                                  ...utilityActions,
-                                                  ?clearButton,
-                                                  ?refreshButton,
-                                                ];
-                                                final dockPill =
-                                                    pillActions.isNotEmpty
-                                                    ? AppActionPill(
-                                                        key: const ValueKey(
-                                                          'search_action_dock_pill',
-                                                        ),
-                                                        actions: pillActions,
-                                                      )
-                                                    : null;
-
-                                                // Inside the bar: Hamburger Menu + Send button only.
-                                                final submitButton =
-                                                    AppSearchBarSubmitButton(
+                                                  child: Center(
+                                                    child: FilledButton.tonalIcon(
                                                       key: const ValueKey(
-                                                        'search_submit_button',
+                                                        'followed_sync_progress_button',
                                                       ),
-                                                      onPressed: () =>
-                                                          _submitSearchInput(
-                                                            _searchTextController
-                                                                .text,
-                                                            isSemanticMode:
-                                                                isSemanticMode,
-                                                          ),
-                                                    );
-                                                final insideActions = <Widget>[
-                                                  submitButton,
-                                                ];
+                                                      onPressed: widget
+                                                          .followedTagsRepository!
+                                                          .cancelSync,
+                                                      icon: SizedBox(
+                                                        width: 16,
+                                                        height: 16,
+                                                        child: CircularProgressIndicator(
+                                                          strokeWidth: 2.2,
+                                                          value:
+                                                              followedSyncProgress
+                                                                  .fraction,
+                                                        ),
+                                                      ),
+                                                      label: Text(
+                                                        followedSyncProgress
+                                                                .statusLabel
+                                                                .isEmpty
+                                                            ? 'Syncing followed tags…'
+                                                            : followedSyncProgress
+                                                                  .statusLabel,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                              if (_controller.isLoading &&
+                                                  _controller
+                                                      .posts
+                                                      .isNotEmpty) {
+                                                return const LinearProgressIndicator(
+                                                  minHeight: 3,
+                                                );
+                                              }
+                                              return const SizedBox.shrink();
+                                            },
+                                          ),
+                                        ),
+                                        Positioned(
+                                          top: safePadding.top + 12,
+                                          left: contentSafeLeft + 16,
+                                          right: contentSafeRight + 16,
+                                          child: IgnorePointer(
+                                            child: ValueListenableBuilder<String?>(
+                                              valueListenable:
+                                                  _topFeedbackNotifier,
+                                              builder: (context, message, _) {
+                                                if (message == null) {
+                                                  return const SizedBox.shrink();
+                                                }
+                                                return Center(
+                                                  child: ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          maxWidth: 480,
+                                                        ),
+                                                    child: Material(
+                                                      key: const ValueKey(
+                                                        'feed_top_toast',
+                                                      ),
+                                                      color:
+                                                          colors.inverseSurface,
+                                                      elevation: 4,
+                                                      shape: RoundedRectangleBorder(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              16,
+                                                            ),
+                                                        side:
+                                                            isAmoledDarkTheme(
+                                                              context,
+                                                            )
+                                                            ? amoledHairlineBorderSide(
+                                                                context,
+                                                              )
+                                                            : BorderSide.none,
+                                                      ),
+                                                      child: Padding(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 16,
+                                                              vertical: 12,
+                                                            ),
+                                                        child: Text(
+                                                          message,
+                                                          textAlign:
+                                                              TextAlign.center,
+                                                          style: theme
+                                                              .textTheme
+                                                              .bodyMedium
+                                                              ?.copyWith(
+                                                                color: colors
+                                                                    .onInverseSurface,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          left: dockLeft,
+                                          right: dockRight,
+                                          bottom: safePadding.bottom,
+                                          child: Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              12,
+                                              0,
+                                              12,
+                                              10,
+                                            ),
+                                            child: Center(
+                                              child: ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      maxWidth: 720,
+                                                    ),
+                                                child: _isSelectionMode
+                                                    ? ListenableBuilder(
+                                                        listenable:
+                                                            Listenable.merge([
+                                                              _controller,
+                                                              _batchProgressNotifier,
+                                                            ]),
+                                                        builder: (context, _) {
+                                                          final selectablePosts =
+                                                              _computeSelectableAndSwipeablePosts();
+                                                          final selectedPosts =
+                                                              _selectedPosts;
+                                                          final batchProgress =
+                                                              _batchProgressNotifier
+                                                                  .value;
+                                                          return _BatchActionBar(
+                                                            selectedCount:
+                                                                selectedPosts
+                                                                    .length,
+                                                            allSelected:
+                                                                selectablePosts
+                                                                    .isNotEmpty &&
+                                                                selectablePosts.every(
+                                                                  (
+                                                                    p,
+                                                                  ) => _selectedPostIds
+                                                                      .contains(
+                                                                        p.id,
+                                                                      ),
+                                                                ),
+                                                            allFavorited:
+                                                                selectedPosts
+                                                                    .isNotEmpty &&
+                                                                selectedPosts.every(
+                                                                  (p) => p
+                                                                      .isFavorited,
+                                                                ),
+                                                            isRunning:
+                                                                _isBatchRunning,
+                                                            statusLabel:
+                                                                batchProgress
+                                                                    .statusLabel,
+                                                            progress:
+                                                                batchProgress
+                                                                        .total >
+                                                                    0
+                                                                ? batchProgress
+                                                                          .completed /
+                                                                      batchProgress
+                                                                          .total
+                                                                : null,
+                                                            onClearSelection:
+                                                                _clearSelection,
+                                                            onSelectAll:
+                                                                _selectAllVisible,
+                                                            onCancelBatch:
+                                                                _cancelBatchAction,
+                                                            onUpvote: () =>
+                                                                _runBatchVote(
+                                                                  1,
+                                                                ),
+                                                            onDownvote: () =>
+                                                                _runBatchVote(
+                                                                  -1,
+                                                                ),
+                                                            onFavorite:
+                                                                _runBatchFavorite,
+                                                            onSaveToSet:
+                                                                _runBatchSaveToSet,
+                                                            onEdit:
+                                                                _runBatchEdit,
+                                                            onDownload:
+                                                                _runBatchDownload,
+                                                            onRemoveFromHistory:
+                                                                _controller
+                                                                        .isHistorySection &&
+                                                                    widget.viewHistoryRepository !=
+                                                                        null
+                                                                ? _removeSelectedFromHistory
+                                                                : null,
+                                                            leftHandedMode:
+                                                                leftHandedMode,
+                                                          );
+                                                        },
+                                                      )
+                                                    : TapRegion(
+                                                        onTapOutside: (_) {
+                                                          _controller
+                                                              .clearSuggestions();
+                                                          if (!_quickJumpDismissed ||
+                                                              !_semanticPreviewDismissed) {
+                                                            _quickJumpDismissed =
+                                                                true;
+                                                            _semanticPreviewDismissed =
+                                                                true;
+                                                            _notifySearchOverlay();
+                                                          }
+                                                        },
+                                                        child: ListenableBuilder(
+                                                          listenable: Listenable.merge([
+                                                            _controller,
+                                                            _downloadQueue,
+                                                            widget
+                                                                .settingsRepository,
+                                                            if (widget
+                                                                    .permissionsController !=
+                                                                null)
+                                                              widget
+                                                                  .permissionsController!,
+                                                          ]),
+                                                          builder: (context, _) {
+                                                            final theme =
+                                                                Theme.of(
+                                                                  context,
+                                                                );
+                                                            final colors = theme
+                                                                .colorScheme;
+                                                            final activeFilterCount =
+                                                                _controller
+                                                                    .filters
+                                                                    .activeCount;
+                                                            final currentSettings =
+                                                                widget
+                                                                    .settingsRepository
+                                                                    .settings;
+                                                            final isSemanticMode =
+                                                                currentSettings
+                                                                    .searchBarMode ==
+                                                                SearchBarMode
+                                                                    .semantic;
+                                                            final canModerate =
+                                                                widget
+                                                                    .permissionsController
+                                                                    ?.permissions
+                                                                    .canModerateQueue ==
+                                                                true;
+                                                            final isAnonymous =
+                                                                widget
+                                                                    .accountRepository
+                                                                    .activeAccount
+                                                                    ?.isAnonymous !=
+                                                                false;
+                                                            final textHeight =
+                                                                MediaQuery.textScalerOf(
+                                                                  context,
+                                                                ).scale(16.0);
+                                                            final estimatedSearchBarHeight =
+                                                                math.max(
+                                                                  kBottomChromeSearchBarHeight,
+                                                                  textHeight *
+                                                                          1.5 +
+                                                                      24.0,
+                                                                );
+                                                            final activeBannerCount =
+                                                                (_downloadQueue
+                                                                        .hasInterruptedDownloads
+                                                                    ? 1
+                                                                    : 0) +
+                                                                (_controller.warningMessage !=
+                                                                        null
+                                                                    ? 1
+                                                                    : 0);
+                                                            final bannerReserve =
+                                                                activeBannerCount *
+                                                                (math.max(
+                                                                      64.0,
+                                                                      textHeight *
+                                                                              2.5 +
+                                                                          24.0,
+                                                                    ) +
+                                                                    kBottomChromeGap);
+                                                            final availableOverlayHeight = math.max(
+                                                              0.0,
+                                                              availableStackHeight -
+                                                                  safePadding
+                                                                      .top -
+                                                                  kBottomChromeGap -
+                                                                  safePadding
+                                                                      .bottom -
+                                                                  10.0 -
+                                                                  estimatedSearchBarHeight -
+                                                                  kBottomChromeGap -
+                                                                  bannerReserve,
+                                                            );
+                                                            final maxOverlayHeight =
+                                                                math.min(
+                                                                  340.0,
+                                                                  availableOverlayHeight,
+                                                                );
 
-                                                final Widget? searchLeading =
-                                                    leftHandedMode
-                                                    ? (insideActions.isEmpty
-                                                          ? null
-                                                          : Row(
+                                                            final hasUnreadMail =
+                                                                widget
+                                                                    .permissionsController
+                                                                    ?.permissions
+                                                                    .hasMail ==
+                                                                true;
+                                                            final menuButton = IconButton(
+                                                              key:
+                                                                  const ValueKey(
+                                                                    'drawer_menu_button',
+                                                                  ),
+                                                              tooltip: AppShortcutCatalog.tooltipWithShortcut(
+                                                                'Menu',
+                                                                'Ctrl+B',
+                                                                platform: theme
+                                                                    .platform,
+                                                              ),
+                                                              onPressed: () {
+                                                                _dismissSearchFocus();
+                                                                _controller
+                                                                    .clearSuggestions();
+                                                                if (shouldShowDesktopNavigationRail(
+                                                                  context,
+                                                                )) {
+                                                                  _toggleDesktopRail();
+                                                                  return;
+                                                                }
+                                                                if (leftHandedMode) {
+                                                                  _scaffoldKey
+                                                                      .currentState
+                                                                      ?.openEndDrawer();
+                                                                } else {
+                                                                  _scaffoldKey
+                                                                      .currentState
+                                                                      ?.openDrawer();
+                                                                }
+                                                              },
+                                                              icon: Badge(
+                                                                isLabelVisible:
+                                                                    hasUnreadMail,
+                                                                child:
+                                                                    const Icon(
+                                                                      Icons
+                                                                          .menu,
+                                                                    ),
+                                                              ),
+                                                            );
+                                                            final searchModeButton =
+                                                                isSemanticMode
+                                                                ? IconButton.filledTonal(
+                                                                    key:
+                                                                        const ValueKey(
+                                                                          'search_mode_toggle_button',
+                                                                        ),
+                                                                    tooltip: AppShortcutCatalog.tooltipWithShortcut(
+                                                                      'Semantic Search active — tap to switch to Tag Search',
+                                                                      'Ctrl+Shift+M',
+                                                                      platform:
+                                                                          theme
+                                                                              .platform,
+                                                                    ),
+                                                                    style: IconButton.styleFrom(
+                                                                      backgroundColor:
+                                                                          colors
+                                                                              .tertiaryContainer,
+                                                                      foregroundColor:
+                                                                          colors
+                                                                              .onTertiaryContainer,
+                                                                    ),
+                                                                    onPressed:
+                                                                        _toggleSearchBarMode,
+                                                                    icon: AnimatedSwitcher(
+                                                                      duration: const Duration(
+                                                                        milliseconds:
+                                                                            180,
+                                                                      ),
+                                                                      child: const Icon(
+                                                                        Icons
+                                                                            .auto_awesome_rounded,
+                                                                        key:
+                                                                            ValueKey(
+                                                                              'semantic_on',
+                                                                            ),
+                                                                      ),
+                                                                    ),
+                                                                  )
+                                                                : IconButton(
+                                                                    key:
+                                                                        const ValueKey(
+                                                                          'search_mode_toggle_button',
+                                                                        ),
+                                                                    tooltip: AppShortcutCatalog.tooltipWithShortcut(
+                                                                      'Switch to Semantic Search (plain English)',
+                                                                      'Ctrl+Shift+M',
+                                                                      platform:
+                                                                          theme
+                                                                              .platform,
+                                                                    ),
+                                                                    onPressed:
+                                                                        _toggleSearchBarMode,
+                                                                    icon: AnimatedSwitcher(
+                                                                      duration: const Duration(
+                                                                        milliseconds:
+                                                                            180,
+                                                                      ),
+                                                                      child: const Icon(
+                                                                        Icons
+                                                                            .auto_awesome_outlined,
+                                                                        key:
+                                                                            ValueKey(
+                                                                              'semantic_off',
+                                                                            ),
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                            final filtersButton =
+                                                                activeFilterCount >
+                                                                    0
+                                                                ? IconButton.filledTonal(
+                                                                    key:
+                                                                        const ValueKey(
+                                                                          'filters_button',
+                                                                        ),
+                                                                    tooltip: AppShortcutCatalog.tooltipWithShortcut(
+                                                                      'Filters',
+                                                                      'Ctrl+F',
+                                                                      platform:
+                                                                          theme
+                                                                              .platform,
+                                                                    ),
+                                                                    style: IconButton.styleFrom(
+                                                                      backgroundColor:
+                                                                          colors
+                                                                              .secondaryContainer,
+                                                                      foregroundColor:
+                                                                          colors
+                                                                              .onSecondaryContainer,
+                                                                    ),
+                                                                    onPressed:
+                                                                        _openFilters,
+                                                                    icon: Badge.count(
+                                                                      count:
+                                                                          activeFilterCount,
+                                                                      isLabelVisible:
+                                                                          true,
+                                                                      child: const Icon(
+                                                                        Icons
+                                                                            .tune,
+                                                                      ),
+                                                                    ),
+                                                                  )
+                                                                : IconButton(
+                                                                    key:
+                                                                        const ValueKey(
+                                                                          'filters_button',
+                                                                        ),
+                                                                    tooltip: AppShortcutCatalog.tooltipWithShortcut(
+                                                                      'Filters',
+                                                                      'Ctrl+F',
+                                                                      platform:
+                                                                          theme
+                                                                              .platform,
+                                                                    ),
+                                                                    onPressed:
+                                                                        _openFilters,
+                                                                    icon: Badge.count(
+                                                                      count: 0,
+                                                                      isLabelVisible:
+                                                                          false,
+                                                                      child: const Icon(
+                                                                        Icons
+                                                                            .tune,
+                                                                      ),
+                                                                    ),
+                                                                  );
+                                                            final utilityActions = <Widget>[
+                                                              if (currentSettings
+                                                                  .isSearchBarButtonVisible(
+                                                                    SearchBarButton
+                                                                        .searchMode,
+                                                                  ))
+                                                                searchModeButton,
+                                                              if (_controller
+                                                                      .isFollowedTagsSection &&
+                                                                  widget.followedTagsRepository !=
+                                                                      null &&
+                                                                  currentSettings
+                                                                      .isSearchBarButtonVisible(
+                                                                        SearchBarButton
+                                                                            .sectionActions,
+                                                                      ))
+                                                                IconButton(
+                                                                  key:
+                                                                      const ValueKey(
+                                                                        'followed_tags_settings_button',
+                                                                      ),
+                                                                  tooltip: 'Followed tags settings',
+                                                                  onPressed:
+                                                                      _openFollowedTagsSettings,
+                                                                  icon: const Icon(
+                                                                    Icons
+                                                                        .bookmarks_outlined,
+                                                                  ),
+                                                                ),
+                                                              if (_controller
+                                                                      .isFeedSection &&
+                                                                  currentSettings
+                                                                      .isSearchBarButtonVisible(
+                                                                        SearchBarButton
+                                                                            .sectionActions,
+                                                                      ))
+                                                                PopupMenuButton<
+                                                                  String
+                                                                >(
+                                                                  key:
+                                                                      const ValueKey(
+                                                                        'feed_actions_button',
+                                                                      ),
+                                                                  tooltip: 'Feed options',
+                                                                  padding:
+                                                                      EdgeInsets
+                                                                          .zero,
+                                                                  icon: const Icon(
+                                                                    Icons
+                                                                        .auto_awesome_outlined,
+                                                                  ),
+                                                                  onSelected: (value) {
+                                                                    if (value ==
+                                                                        'refresh') {
+                                                                      unawaited(
+                                                                        _handleRefresh(),
+                                                                      );
+                                                                    } else if (value ==
+                                                                        'reset') {
+                                                                      unawaited(
+                                                                        _confirmAndResetFeedTuning(),
+                                                                      );
+                                                                    }
+                                                                  },
+                                                                  itemBuilder: (_) => const [
+                                                                    PopupMenuItem<
+                                                                      String
+                                                                    >(
+                                                                      value: 'refresh',
+                                                                      child:
+                                                                          Text(
+                                                                            'Refresh Feed',
+                                                                          ),
+                                                                    ),
+                                                                    PopupMenuItem<
+                                                                      String
+                                                                    >(
+                                                                      key:
+                                                                          ValueKey(
+                                                                            'feed_bar_reset_tuning_item',
+                                                                          ),
+                                                                      value: 'reset',
+                                                                      child:
+                                                                          Text(
+                                                                            'Reset Feed tuning',
+                                                                          ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              if (currentSettings
+                                                                  .isSearchBarButtonVisible(
+                                                                    SearchBarButton
+                                                                        .filters,
+                                                                  ))
+                                                                filtersButton,
+
+                                                              if (currentSettings
+                                                                  .isSearchBarButtonVisible(
+                                                                    SearchBarButton
+                                                                        .saveSearch,
+                                                                  ))
+                                                                IconButton(
+                                                                  key:
+                                                                      const ValueKey(
+                                                                        'save_search_button',
+                                                                      ),
+                                                                  tooltip: AppShortcutCatalog.tooltipWithShortcut(
+                                                                    'Save this search',
+                                                                    'Ctrl+S',
+                                                                    platform: theme
+                                                                        .platform,
+                                                                  ),
+                                                                  onPressed: () =>
+                                                                      unawaited(
+                                                                        _bookmarkCurrentSearch(),
+                                                                      ),
+                                                                  icon: const Icon(
+                                                                    Icons
+                                                                        .bookmark_add_outlined,
+                                                                  ),
+                                                                ),
+                                                            ];
+                                                            if (widget.forkSessions !=
+                                                                    null &&
+                                                                _controller
+                                                                        .section ==
+                                                                    SearchSection
+                                                                        .search &&
+                                                                currentSettings
+                                                                    .isSearchBarButtonVisible(
+                                                                      SearchBarButton
+                                                                          .forkSearch,
+                                                                    )) {
+                                                              utilityActions.add(
+                                                                IconButton(
+                                                                  key:
+                                                                      const ValueKey(
+                                                                        'saved_search_fork_sessions',
+                                                                      ),
+                                                                  tooltip: 'Saved search forks',
+                                                                  onPressed:
+                                                                      _openSavedSearchForks,
+                                                                  icon: const Icon(
+                                                                    Icons
+                                                                        .bookmarks_outlined,
+                                                                  ),
+                                                                ),
+                                                              );
+                                                            }
+                                                            if (_controller
+                                                                    .canForkSearch &&
+                                                                currentSettings
+                                                                    .isSearchBarButtonVisible(
+                                                                      SearchBarButton
+                                                                          .forkSearch,
+                                                                    )) {
+                                                              utilityActions.add(
+                                                                IconButton(
+                                                                  key:
+                                                                      const ValueKey(
+                                                                        'fork_search_button',
+                                                                      ),
+                                                                  tooltip: 'Fork this search',
+                                                                  onPressed:
+                                                                      _openSearchForks,
+                                                                  icon: const Icon(
+                                                                    Icons
+                                                                        .call_split,
+                                                                  ),
+                                                                ),
+                                                              );
+                                                            }
+                                                            final Widget?
+                                                            refreshButton =
+                                                                currentSettings
+                                                                    .isSearchBarButtonVisible(
+                                                                      SearchBarButton
+                                                                          .refresh,
+                                                                    )
+                                                                ? IconButton(
+                                                                    key:
+                                                                        const ValueKey(
+                                                                          'refresh_posts_button',
+                                                                        ),
+                                                                    tooltip: AppShortcutCatalog.tooltipWithShortcut(
+                                                                      'Refresh posts',
+                                                                      'Ctrl+R',
+                                                                      platform:
+                                                                          theme
+                                                                              .platform,
+                                                                    ),
+                                                                    onPressed:
+                                                                        _controller
+                                                                            .isLoading
+                                                                        ? null
+                                                                        : _handleRefresh,
+                                                                    icon: const Icon(
+                                                                      Icons
+                                                                          .refresh_rounded,
+                                                                    ),
+                                                                  )
+                                                                : null;
+                                                            final Widget?
+                                                            pageControlPill =
+                                                                (currentSettings
+                                                                        .isInfiniteView ||
+                                                                    !shouldShowPageSwitcher(
+                                                                      context,
+                                                                    ))
+                                                                ? null
+                                                                : AppPagerPill(
+                                                                    key:
+                                                                        const ValueKey(
+                                                                          'page_control_pill',
+                                                                        ),
+                                                                    prevKey:
+                                                                        const ValueKey(
+                                                                          'page_prev_button',
+                                                                        ),
+                                                                    nextKey:
+                                                                        const ValueKey(
+                                                                          'page_next_button',
+                                                                        ),
+                                                                    indicatorKey:
+                                                                        const ValueKey(
+                                                                          'page_indicator_button',
+                                                                        ),
+                                                                    page: _controller
+                                                                        .currentPage,
+                                                                    canGoPrevious:
+                                                                        _controller
+                                                                            .canGoPrevious,
+                                                                    canGoNext:
+                                                                        _controller
+                                                                            .canGoNext,
+                                                                    onPrevious: () =>
+                                                                        _changePage(
+                                                                          _controller
+                                                                              .previousPage,
+                                                                        ),
+                                                                    onNext: () =>
+                                                                        _changePage(
+                                                                          _controller
+                                                                              .nextPage,
+                                                                        ),
+                                                                    onTapPage:
+                                                                        _controller
+                                                                            .isLoading
+                                                                        ? null
+                                                                        : _openJumpToPageDialog,
+                                                                  );
+
+                                                            return Column(
                                                               mainAxisSize:
                                                                   MainAxisSize
                                                                       .min,
-                                                              children:
-                                                                  insideActions
-                                                                      .reversed
-                                                                      .toList(
-                                                                        growable:
-                                                                            false,
-                                                                      ),
-                                                            ))
-                                                    : menuButton;
-                                                final searchTrailing =
-                                                    leftHandedMode
-                                                    ? <Widget>[menuButton]
-                                                    : insideActions;
-
-                                                return Column(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment
-                                                          .stretch,
-                                                  children: [
-                                                    if (showSuggestionsArea)
-                                                      TextFieldTapRegion(
-                                                        child: Padding(
-                                                          padding:
-                                                              const EdgeInsets.only(
-                                                                bottom:
-                                                                    kBottomChromeGap,
-                                                              ),
-                                                          child:
-                                                              overlayCards
-                                                                          .length ==
-                                                                      1 &&
-                                                                  showTagSuggestions
-                                                              ? overlayCards
-                                                                    .first
-                                                              : ConstrainedBox(
-                                                                  constraints: BoxConstraints(
-                                                                    maxHeight:
-                                                                        maxOverlayHeight,
-                                                                  ),
-                                                                  child: SingleChildScrollView(
-                                                                    child: Column(
-                                                                      mainAxisSize:
-                                                                          MainAxisSize
-                                                                              .min,
-                                                                      crossAxisAlignment:
-                                                                          CrossAxisAlignment
-                                                                              .stretch,
-                                                                      children: [
-                                                                        for (
-                                                                          var i =
-                                                                              0;
-                                                                          i <
-                                                                              overlayCards
-                                                                                  .length;
-                                                                          i++
-                                                                        ) ...[
-                                                                          if (i >
-                                                                              0)
-                                                                            const SizedBox(
-                                                                              height:
-                                                                                  kBottomChromeGap,
+                                                              crossAxisAlignment:
+                                                                  CrossAxisAlignment
+                                                                      .stretch,
+                                                              children: [
+                                                                if (_downloadQueue
+                                                                    .hasInterruptedDownloads)
+                                                                  Padding(
+                                                                    padding:
+                                                                        const EdgeInsets.only(
+                                                                          bottom:
+                                                                              8,
+                                                                        ),
+                                                                    child: ExpressiveBannerCard(
+                                                                      key:
+                                                                          const ValueKey(
+                                                                            'interrupted_downloads_banner',
+                                                                          ),
+                                                                      tone: ExpressiveBannerTone
+                                                                          .secondary,
+                                                                      icon: Icons
+                                                                          .download_for_offline_outlined,
+                                                                      elevation:
+                                                                          2,
+                                                                      message:
+                                                                          '${_downloadQueue.interruptedCount} interrupted ${_downloadQueue.interruptedCount == 1 ? 'download' : 'downloads'} ready to resume',
+                                                                      action: TextButton(
+                                                                        key:
+                                                                            const ValueKey(
+                                                                              'resume_interrupted_downloads_button',
                                                                             ),
-                                                                          overlayCards[i],
-                                                                        ],
-                                                                      ],
+                                                                        style: TextButton.styleFrom(
+                                                                          foregroundColor:
+                                                                              colors.onSecondaryContainer,
+                                                                        ),
+                                                                        onPressed: () {
+                                                                          unawaited(() async {
+                                                                            final res =
+                                                                                await _downloadQueue.resumeInterrupted();
+                                                                            if (!mounted) {
+                                                                              return;
+                                                                            }
+                                                                            _showSnackBar(
+                                                                              _formatBatchSummary(
+                                                                                pastVerb: 'Downloaded',
+                                                                                succeeded: res.completed,
+                                                                                failed: res.failed,
+                                                                                total: res.total,
+                                                                                cancelled: res.cancelled,
+                                                                              ),
+                                                                            );
+                                                                          }());
+                                                                        },
+                                                                        child:
+                                                                            const Text(
+                                                                              'Resume',
+                                                                            ),
+                                                                      ),
+                                                                      dismissKey:
+                                                                          const ValueKey(
+                                                                            'dismiss_interrupted_downloads_button',
+                                                                          ),
+                                                                      onDismiss: () => unawaited(
+                                                                        _downloadQueue
+                                                                            .dismissInterrupted(),
+                                                                      ),
                                                                     ),
                                                                   ),
+                                                                if (_controller
+                                                                        .warningMessage !=
+                                                                    null)
+                                                                  Padding(
+                                                                    padding:
+                                                                        const EdgeInsets.only(
+                                                                          bottom:
+                                                                              8,
+                                                                        ),
+                                                                    child: ExpressiveBannerCard(
+                                                                      tone: ExpressiveBannerTone
+                                                                          .warning,
+                                                                      elevation:
+                                                                          2,
+                                                                      message:
+                                                                          _controller
+                                                                              .warningMessage!,
+                                                                    ),
+                                                                  ),
+                                                                LayoutBuilder(
+                                                                  builder: (context, dockConstraints) {
+                                                                    return ListenableBuilder(
+                                                                      listenable: Listenable.merge([
+                                                                        _controller
+                                                                            .suggestionsNotifier,
+                                                                        _searchTextController,
+                                                                        _searchFocusNode,
+                                                                        _searchOverlayRevision,
+                                                                      ]),
+                                                                      child:
+                                                                          pageControlPill,
+                                                                      builder: (context, pagePillChild) {
+                                                                        final suggestions =
+                                                                            _controller.suggestions;
+                                                                        final parsedUrlTarget =
+                                                                            (!_searchFocusNode.hasFocus ||
+                                                                                _quickJumpDismissed)
+                                                                            ? null
+                                                                            : E621UrlRouter.parse(
+                                                                                _searchTextController.text,
+                                                                              );
+                                                                        final quickJumpSections =
+                                                                            (!_searchFocusNode.hasFocus ||
+                                                                                _quickJumpDismissed ||
+                                                                                parsedUrlTarget != null)
+                                                                            ? const <
+                                                                                AppSectionInfo
+                                                                              >[]
+                                                                            : AppSectionRegistry.matchQuery(_searchTextController.text, canModerateQueue: canModerate);
+                                                                        final semanticTranslation =
+                                                                            (isSemanticMode &&
+                                                                                _searchFocusNode.hasFocus &&
+                                                                                !_semanticPreviewDismissed &&
+                                                                                parsedUrlTarget == null &&
+                                                                                _searchTextController.text.trim().isNotEmpty)
+                                                                            ? _cachedSemanticTranslation
+                                                                            : null;
+                                                                        final showCheatsheetPrompt =
+                                                                            widget.enableOnboardingGuides &&
+                                                                            !isSemanticMode &&
+                                                                            !_cheatsheetPromptDismissed &&
+                                                                            !currentSettings.hasSeenSearchCheatsheetGuide &&
+                                                                            (isDesktopPlatform(theme.platform)
+                                                                                ? currentSettings.hasSeenKeyboardShortcutsGuide
+                                                                                : currentSettings.hasSeenGesturesGuide) &&
+                                                                            _searchFocusNode.hasFocus;
+                                                                        final quickJumpHighlight =
+                                                                            (_suggestionHighlightIndex != null &&
+                                                                                _suggestionHighlightIndex! >= 0 &&
+                                                                                _suggestionHighlightIndex! < quickJumpSections.length)
+                                                                            ? _suggestionHighlightIndex
+                                                                            : null;
+                                                                        final tagSuggestionHighlight =
+                                                                            (_suggestionHighlightIndex != null &&
+                                                                                _suggestionHighlightIndex! >= quickJumpSections.length &&
+                                                                                _suggestionHighlightIndex! - quickJumpSections.length < suggestions.length)
+                                                                            ? _suggestionHighlightIndex! - quickJumpSections.length
+                                                                            : null;
+                                                                        final showSemanticTranslation =
+                                                                            semanticTranslation !=
+                                                                                null &&
+                                                                            (semanticTranslation.tags.isNotEmpty ||
+                                                                                semanticTranslation.suggestions.isNotEmpty);
+                                                                        final showTagSuggestions =
+                                                                            !isSemanticMode &&
+                                                                            _searchFocusNode.hasFocus &&
+                                                                            suggestions.isNotEmpty;
+                                                                        final overlayCards = <Widget>[
+                                                                          if (showCheatsheetPrompt)
+                                                                            _SearchCheatsheetPromptCard(
+                                                                              onOpenGuide: _openSearchCheatsheetFromPrompt,
+                                                                              onDismiss: _dismissSearchCheatsheetPrompt,
+                                                                            ),
+                                                                          if (parsedUrlTarget !=
+                                                                              null)
+                                                                            _E621UrlQuickOpenCard(
+                                                                              target: parsedUrlTarget,
+                                                                              onTap: () => _submitSearchInput(
+                                                                                _searchTextController.text,
+                                                                                isSemanticMode: isSemanticMode,
+                                                                              ),
+                                                                            ),
+                                                                          if (quickJumpSections
+                                                                              .isNotEmpty)
+                                                                            SectionQuickJumpPanel(
+                                                                              sections: quickJumpSections,
+                                                                              isAnonymous: isAnonymous,
+                                                                              highlightedIndex: quickJumpHighlight,
+                                                                              onSelected: _onQuickJumpSelected,
+                                                                            ),
+                                                                          if (showSemanticTranslation)
+                                                                            _SemanticTranslationPanel(
+                                                                              translation: semanticTranslation,
+                                                                              onSearchCompiled: () => _submitSearchInput(
+                                                                                _searchTextController.text,
+                                                                                isSemanticMode: true,
+                                                                              ),
+                                                                              onAddSuggestion: (tag) {
+                                                                                appendTagsToController(_searchTextController, [tag]);
+                                                                              },
+                                                                              onOpenFullPicker: _openSemanticTagSearch,
+                                                                            ),
+                                                                          if (showTagSuggestions)
+                                                                            TagSuggestionsPanel(
+                                                                              suggestions: suggestions,
+                                                                              maxHeight: math.min(
+                                                                                240.0,
+                                                                                maxOverlayHeight,
+                                                                              ),
+                                                                              highlightedIndex: tagSuggestionHighlight,
+                                                                              onSelected: _onSuggestionSelected,
+                                                                            ),
+                                                                        ];
+                                                                        final showSuggestionsArea =
+                                                                            overlayCards.isNotEmpty;
+                                                                        final showClear =
+                                                                            _searchTextController.text.isNotEmpty &&
+                                                                            currentSettings.isSearchBarButtonVisible(
+                                                                              SearchBarButton.clearSearch,
+                                                                            );
+                                                                        final clearButton =
+                                                                            showClear
+                                                                            ? AppSearchBarClearButton(
+                                                                                key: const ValueKey(
+                                                                                  'clear_search_button',
+                                                                                ),
+                                                                                onPressed: _clearSearch,
+                                                                              )
+                                                                            : null;
+
+                                                                        final Widget?
+                                                                        followedTagsMarkAllViewedButton =
+                                                                            (_controller.isFollowedTagsSection &&
+                                                                                widget.followedTagsRepository != null &&
+                                                                                currentSettings.isSearchBarButtonVisible(SearchBarButton.sectionActions))
+                                                                            ? IconButton(
+                                                                                key: const ValueKey(
+                                                                                  'followed_tags_mark_all_viewed_button',
+                                                                                ),
+                                                                                tooltip: 'Mark all as viewed',
+                                                                                onPressed: _markAllFollowedTagsAsViewed,
+                                                                                icon: const Icon(Icons.done_all_rounded),
+                                                                              )
+                                                                            : null;
+
+                                                                        // Top-right horizontal pill: every action except
+                                                                        // Hamburger Menu and Send, with Refresh at the very right.
+                                                                        final pillActions = <Widget>[
+                                                                          ...utilityActions,
+                                                                          ?clearButton,
+                                                                          ?followedTagsMarkAllViewedButton,
+                                                                          ?refreshButton,
+                                                                        ];
+                                                                        final dockPill =
+                                                                            pillActions.isNotEmpty
+                                                                            ? AppActionPill(
+                                                                                key: const ValueKey(
+                                                                                  'search_action_dock_pill',
+                                                                                ),
+                                                                                actions: pillActions,
+                                                                              )
+                                                                            : null;
+
+                                                                        // Inside the bar: Hamburger Menu + Send button only.
+                                                                        final submitButton = AppSearchBarSubmitButton(
+                                                                          key:
+                                                                              const ValueKey(
+                                                                                'search_submit_button',
+                                                                              ),
+                                                                          onPressed: () => _submitSearchInput(
+                                                                            _searchTextController.text,
+                                                                            isSemanticMode:
+                                                                                isSemanticMode,
+                                                                          ),
+                                                                        );
+                                                                        final insideActions =
+                                                                            <
+                                                                              Widget
+                                                                            >[
+                                                                              submitButton,
+                                                                            ];
+
+                                                                        final Widget?
+                                                                        searchLeading =
+                                                                            leftHandedMode
+                                                                            ? (insideActions.isEmpty
+                                                                                  ? null
+                                                                                  : Row(
+                                                                                      mainAxisSize: MainAxisSize.min,
+                                                                                      children: insideActions.reversed.toList(growable: false),
+                                                                                    ))
+                                                                            : menuButton;
+                                                                        final searchTrailing =
+                                                                            leftHandedMode
+                                                                            ? <
+                                                                                Widget
+                                                                              >[menuButton]
+                                                                            : insideActions;
+
+                                                                        return Column(
+                                                                          mainAxisSize:
+                                                                              MainAxisSize.min,
+                                                                          crossAxisAlignment:
+                                                                              CrossAxisAlignment.stretch,
+                                                                          children: [
+                                                                            if (showSuggestionsArea)
+                                                                              TextFieldTapRegion(
+                                                                                child: Padding(
+                                                                                  padding: const EdgeInsets.only(bottom: kBottomChromeGap),
+                                                                                  child: overlayCards.length == 1 && showTagSuggestions
+                                                                                      ? overlayCards.first
+                                                                                      : ConstrainedBox(
+                                                                                          constraints: BoxConstraints(maxHeight: maxOverlayHeight),
+                                                                                          child: SingleChildScrollView(
+                                                                                            child: Column(
+                                                                                              mainAxisSize: MainAxisSize.min,
+                                                                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                                                                              children: [
+                                                                                                for (var i = 0; i < overlayCards.length; i++) ...[if (i > 0) const SizedBox(height: kBottomChromeGap), overlayCards[i]],
+                                                                                              ],
+                                                                                            ),
+                                                                                          ),
+                                                                                        ),
+                                                                                ),
+                                                                              )
+                                                                            else if (pagePillChild != null ||
+                                                                                dockPill != null)
+                                                                              Padding(
+                                                                                padding: const EdgeInsets.only(bottom: kBottomChromeGap),
+                                                                                child: AppBottomUtilityRow(pager: pagePillChild, trailing: dockPill, mirrored: leftHandedMode),
+                                                                              ),
+                                                                            AppBottomSearchBar(
+                                                                              searchBarKey: const ValueKey(
+                                                                                'search_bar_input',
+                                                                              ),
+                                                                              controller: _searchTextController,
+                                                                              focusNode: _searchFocusNode,
+                                                                              hintText: _hintForSection(
+                                                                                _controller.section,
+                                                                                isSemanticMode: isSemanticMode,
+                                                                              ),
+                                                                              onTap: () {
+                                                                                if (_quickJumpDismissed || _semanticPreviewDismissed) {
+                                                                                  _quickJumpDismissed = false;
+                                                                                  _semanticPreviewDismissed = false;
+                                                                                  _notifySearchOverlay();
+                                                                                }
+                                                                                if (isSemanticMode) {
+                                                                                  _scheduleSemanticTranslation(_searchTextController.text);
+                                                                                }
+                                                                              },
+                                                                              onChanged: (value) => _handleSearchQueryTextChanged(
+                                                                                value,
+                                                                                isSemanticMode: isSemanticMode,
+                                                                              ),
+                                                                              onSubmitted: (value) => _submitSearchInput(
+                                                                                value,
+                                                                                isSemanticMode: isSemanticMode,
+                                                                              ),
+                                                                              leading: searchLeading,
+                                                                              trailing: searchTrailing,
+                                                                            ),
+                                                                          ],
+                                                                        );
+                                                                      },
+                                                                    );
+                                                                  },
                                                                 ),
+                                                              ],
+                                                            );
+                                                          },
                                                         ),
-                                                      )
-                                                    else if (pagePillChild !=
-                                                            null ||
-                                                        dockPill != null)
-                                                      Padding(
-                                                        padding:
-                                                            const EdgeInsets.only(
-                                                              bottom:
-                                                                  kBottomChromeGap,
-                                                            ),
-                                                        child:
-                                                            AppBottomUtilityRow(
-                                                              pager:
-                                                                  pagePillChild,
-                                                              trailing:
-                                                                  dockPill,
-                                                              mirrored:
-                                                                  leftHandedMode,
-                                                            ),
                                                       ),
-                                                    AppBottomSearchBar(
-                                                      searchBarKey:
-                                                          const ValueKey(
-                                                            'search_bar_input',
-                                                          ),
-                                                      controller:
-                                                          _searchTextController,
-                                                      focusNode:
-                                                          _searchFocusNode,
-                                                      hintText: _hintForSection(
-                                                        _controller.section,
-                                                        isSemanticMode:
-                                                            isSemanticMode,
-                                                      ),
-                                                      onTap: () {
-                                                        if (_quickJumpDismissed ||
-                                                            _semanticPreviewDismissed) {
-                                                          _quickJumpDismissed =
-                                                              false;
-                                                          _semanticPreviewDismissed =
-                                                              false;
-                                                          _notifySearchOverlay();
-                                                        }
-                                                        if (isSemanticMode) {
-                                                          _scheduleSemanticTranslation(
-                                                            _searchTextController
-                                                                .text,
-                                                          );
-                                                        }
-                                                      },
-                                                      onChanged: (value) =>
-                                                          _handleSearchQueryTextChanged(
-                                                            value,
-                                                            isSemanticMode:
-                                                                isSemanticMode,
-                                                          ),
-                                                      onSubmitted: (value) =>
-                                                          _submitSearchInput(
-                                                            value,
-                                                            isSemanticMode:
-                                                                isSemanticMode,
-                                                          ),
-                                                      leading: searchLeading,
-                                                      trailing: searchTrailing,
-                                                    ),
-                                                  ],
-                                                );
-                                              },
-                                            );
-                                          },
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ],
-                                    );
-                                  },
-                                ),
+                                    ),
+                                  );
+                                },
                               ),
+                            );
+                            if (!isBigScreen) return mainContent;
+                            final rail = _buildDesktopNavigationRail();
+                            final contentPane = Expanded(
+                              child: MediaQuery.removePadding(
+                                context: bodyContext,
+                                removeLeft: !leftHandedMode,
+                                removeRight: leftHandedMode,
+                                child: mainContent,
+                              ),
+                            );
+                            return Row(
+                              children: leftHandedMode
+                                  ? <Widget>[contentPane, rail]
+                                  : <Widget>[rail, contentPane],
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ),
                 ),
-                                  ],
-                                  ),
-                                );
-                              },
-                            );
-            if (!isBigScreen) return mainContent;
-            final rail = _buildDesktopNavigationRail();
-            final contentPane = Expanded(
-              child: MediaQuery.removePadding(
-                context: bodyContext,
-                removeLeft: !leftHandedMode,
-                removeRight: leftHandedMode,
-                child: mainContent,
               ),
-            );
-            return Row(
-              children: leftHandedMode
-                  ? <Widget>[contentPane, rail]
-                  : <Widget>[rail, contentPane],
-            );
-                          },
-                        ),
             ),
-            ),
-            ),
-            ),
-            ),
-            ),
-            ),
-          );
-        },
-      );
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildBody(
@@ -5300,13 +5833,33 @@ class _SearchScreenState extends State<SearchScreen> {
     final posts = feedState.availablePosts;
     final safePadding = MediaQuery.paddingOf(bodyContext);
 
-    if (posts.isEmpty && _controller.isLoading) {
-      return const Center(child: CircularProgressIndicator());
+    if (posts.isEmpty &&
+        (_controller.isLoading || _controller.isInitialSectionLoading)) {
+      final settings = widget.settingsRepository.settings;
+      return LayoutBuilder(
+        builder: (skeletonContext, constraints) {
+          final skeletonSafePadding = MediaQuery.paddingOf(skeletonContext);
+          final effectiveWidth = math.max(
+            1.0,
+            constraints.maxWidth -
+                skeletonSafePadding.left -
+                skeletonSafePadding.right,
+          );
+          final columns = settings.resolveColumns(effectiveWidth);
+          final tileBorderRadius = columns >= 4 ? 4.0 : 6.0;
+          return ExpressiveGridSkeleton(
+            columns: columns,
+            forceSquare: settings.squareGridTiles,
+            tileBorderRadius: tileBorderRadius,
+          );
+        },
+      );
     }
 
     if (posts.isEmpty && _controller.errorMessage != null) {
       return LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
+          controller: _scrollController,
           padding: EdgeInsets.fromLTRB(
             24 + safePadding.left,
             24 + safePadding.top,
@@ -5339,6 +5892,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (posts.isEmpty && _controller.currentPage > 1) {
       return LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
+          controller: _scrollController,
           padding: EdgeInsets.fromLTRB(
             24 + safePadding.left,
             24 + safePadding.top,
@@ -5381,6 +5935,7 @@ class _SearchScreenState extends State<SearchScreen> {
             edgeOffset: safePadding.top,
             onRefresh: _handleRefresh,
             child: ListView(
+              controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(
                 24 + safePadding.left,
@@ -5409,7 +5964,8 @@ class _SearchScreenState extends State<SearchScreen> {
                     runSpacing: 8,
                     alignment: WrapAlignment.center,
                     children: [
-                      if (_canLoadMoreEmptyFeed) _buildLoadMoreEmptyFeedButton(),
+                      if (_canLoadMoreEmptyFeed)
+                        _buildLoadMoreEmptyFeedButton(),
                       if (_controller.rawQuery.trim().isNotEmpty)
                         OutlinedButton(
                           onPressed: _clearSearch,
@@ -5432,6 +5988,7 @@ class _SearchScreenState extends State<SearchScreen> {
           edgeOffset: safePadding.top,
           onRefresh: _handleRefresh,
           child: ListView(
+            controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               16 + safePadding.left,
@@ -5457,6 +6014,7 @@ class _SearchScreenState extends State<SearchScreen> {
         edgeOffset: safePadding.top,
         onRefresh: _handleRefresh,
         child: ListView(
+          controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             24 + safePadding.left,
@@ -5581,290 +6139,318 @@ class _SearchScreenState extends State<SearchScreen> {
           for (var i = 0; i < displayPosts.length; i++) displayPosts[i].id: i,
         };
 
-        return RefreshIndicator(
-          edgeOffset: safePadding.top + syncTopOffset,
-          onRefresh: _handleRefresh,
-          child: GestureDetector(
-            key: _gridGestureKey,
-            onLongPressStart: _handleGridLongPressStart,
-            onLongPressMoveUpdate: _handleGridLongPressMoveUpdate,
-            onLongPressEnd: (_) => _stopDragSelection(),
-            onLongPressCancel: _stopDragSelection,
-            child: CustomScrollView(
-              controller: _scrollController,
-              scrollCacheExtent: const ScrollCacheExtent.pixels(1000),
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                if (showNewsBanner)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        8 + safePadding.left,
-                        8 + safePadding.top + syncTopOffset,
-                        8 + safePadding.right,
-                        2,
-                      ),
-                      child: SiteNewsBanner(
-                        newsUpdate: latestNews,
-                        baseHost:
-                            widget.accountRepository.activeAccount?.host ??
-                            'https://e926.net',
-                        onDismiss: () {
-                          unawaited(
-                            widget.settingsRepository.setLastDismissedNewsId(
-                              latestNews.id,
-                            ),
-                          );
-                        },
-                        onOpenAllNews: () => _openAppSection(
-                          AppSectionRegistry.byId(AppSectionId.newsUpdates),
+        return DirectionalPageTransitionSwitcher(
+          key: const ValueKey('search_page_transition_switcher'),
+          pageIndex: _controller.currentPage,
+          scopeKey: Object.hash(
+            _controller.section,
+            _controller.rawQuery,
+            _controller.filters,
+          ),
+          enabled: !settings.isInfiniteView,
+          child: RefreshIndicator(
+            edgeOffset: safePadding.top + syncTopOffset,
+            onRefresh: _handleRefresh,
+            child: GestureDetector(
+              key: _gridGestureKey,
+              onLongPressStart: _handleGridLongPressStart,
+              onLongPressMoveUpdate: _handleGridLongPressMoveUpdate,
+              onLongPressEnd: (_) => _stopDragSelection(),
+              onLongPressCancel: _stopDragSelection,
+              child: CustomScrollView(
+                controller: _scrollController,
+                scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  if (showNewsBanner)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          8 + safePadding.left,
+                          8 + safePadding.top + syncTopOffset,
+                          8 + safePadding.right,
+                          2,
                         ),
-                        onOpenTagSearch: _searchQueryFromExternalScreen,
-                        onOpenPostId: (id) => _openPostFromUpload(id, null),
+                        child: SiteNewsBanner(
+                          newsUpdate: latestNews,
+                          baseHost:
+                              widget.accountRepository.activeAccount?.host ??
+                              'https://e926.net',
+                          onDismiss: () {
+                            unawaited(
+                              widget.settingsRepository.setLastDismissedNewsId(
+                                latestNews.id,
+                              ),
+                            );
+                          },
+                          onOpenAllNews: () => _openAppSection(
+                            AppSectionRegistry.byId(AppSectionId.newsUpdates),
+                          ),
+                          onOpenTagSearch: _searchQueryFromExternalScreen,
+                          onOpenPostId: (id) => _openPostFromUpload(id, null),
+                        ),
                       ),
                     ),
-                  ),
-                if (showBlacklistBar)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        top: showNewsBanner
-                            ? 0
-                            : safePadding.top + syncTopOffset,
-                        left: safePadding.left,
-                        right: safePadding.right,
-                      ),
-                      child: BlacklistBar(
-                        evaluation: blacklistEval,
-                        displayMode: blacklistRepo.displayMode,
-                        disabledRuleLines: blacklistRepo.disabledRuleLines,
-                        onToggleRule: blacklistRepo.toggleRuleTemporarily,
-                        onShowAll: blacklistRepo.disableAllRulesTemporarily,
-                        onRehideAll: blacklistRepo.enableAllRules,
-                        onEditBlacklist: _openBlacklistEditor,
+                  if (showBlacklistBar)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: showNewsBanner
+                              ? 0
+                              : safePadding.top + syncTopOffset,
+                          left: safePadding.left,
+                          right: safePadding.right,
+                        ),
+                        child: BlacklistBar(
+                          evaluation: blacklistEval,
+                          displayMode: blacklistRepo.displayMode,
+                          disabledRuleLines: blacklistRepo.disabledRuleLines,
+                          onToggleRule: blacklistRepo.toggleRuleTemporarily,
+                          onShowAll: blacklistRepo.disableAllRulesTemporarily,
+                          onRehideAll: blacklistRepo.enableAllRules,
+                          onEditBlacklist: _openBlacklistEditor,
+                        ),
                       ),
                     ),
-                  ),
-                if (_controller.isFeedSection && _controller.isFeedColdStart)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        8 + safePadding.left,
-                        (showNewsBanner || showBlacklistBar)
-                            ? 8
-                            : 8 + safePadding.top + syncTopOffset,
-                        8 + safePadding.right,
-                        4,
-                      ),
-                      child: Card(
-                        key: const ValueKey('feed_cold_start_banner'),
-                        color: colors.secondaryContainer,
-                        margin: EdgeInsets.zero,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.auto_awesome_outlined,
-                                size: 20,
-                                color: colors.onSecondaryContainer,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Favorite posts or follow tags to personalize your Feed.',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSecondaryContainer,
-                                  ),
-                                ),
-                              ),
-                              PopupMenuButton<String>(
-                                key: const ValueKey('feed_banner_menu_button'),
-                                tooltip: 'Feed options',
-                                icon: Icon(
-                                  Icons.more_vert,
+                  if (_controller.isFeedSection && _controller.isFeedColdStart)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          8 + safePadding.left,
+                          (showNewsBanner || showBlacklistBar)
+                              ? 8
+                              : 8 + safePadding.top + syncTopOffset,
+                          8 + safePadding.right,
+                          4,
+                        ),
+                        child: Card(
+                          key: const ValueKey('feed_cold_start_banner'),
+                          color: colors.secondaryContainer,
+                          margin: EdgeInsets.zero,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome_outlined,
                                   size: 20,
                                   color: colors.onSecondaryContainer,
                                 ),
-                                onSelected: (value) {
-                                  if (value == 'reset') {
-                                    unawaited(_confirmAndResetFeedTuning());
-                                  }
-                                },
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem<String>(
-                                    key: ValueKey(
-                                      'feed_reset_tuning_menu_item',
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Favorite posts or follow tags to personalize your Feed.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSecondaryContainer,
                                     ),
-                                    value: 'reset',
-                                    child: Text('Reset Feed tuning'),
                                   ),
-                                ],
-                              ),
-                            ],
+                                ),
+                                PopupMenuButton<String>(
+                                  key: const ValueKey(
+                                    'feed_banner_menu_button',
+                                  ),
+                                  tooltip: 'Feed options',
+                                  icon: Icon(
+                                    Icons.more_vert,
+                                    size: 20,
+                                    color: colors.onSecondaryContainer,
+                                  ),
+                                  onSelected: (value) {
+                                    if (value == 'reset') {
+                                      unawaited(_confirmAndResetFeedTuning());
+                                    }
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem<String>(
+                                      key: ValueKey(
+                                        'feed_reset_tuning_menu_item',
+                                      ),
+                                      value: 'reset',
+                                      child: Text('Reset Feed tuning'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                if (_controller.isFeedSection && displayPosts.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Padding(
+                  if (_controller.isFeedSection && displayPosts.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16 + safePadding.left,
+                          (showNewsBanner ||
+                                  showBlacklistBar ||
+                                  (_controller.isFeedSection &&
+                                      _controller.isFeedColdStart))
+                              ? 24
+                              : 24 + safePadding.top + syncTopOffset,
+                          16 + safePadding.right,
+                          152 + safePadding.bottom,
+                        ),
+                        child: Center(
+                          child: _buildFeedEmptyRecoveryCard(context),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    SliverPadding(
                       padding: EdgeInsets.fromLTRB(
-                        16 + safePadding.left,
+                        4 + safePadding.left,
                         (showNewsBanner ||
                                 showBlacklistBar ||
                                 (_controller.isFeedSection &&
                                     _controller.isFeedColdStart))
-                            ? 24
-                            : 24 + safePadding.top + syncTopOffset,
-                        16 + safePadding.right,
-                        152 + safePadding.bottom,
+                            ? 4
+                            : 4 + safePadding.top + syncTopOffset,
+                        4 + safePadding.right,
+                        (settings.isInfiniteView &&
+                                _controller.isLoadingMore &&
+                                displayPosts.isNotEmpty)
+                            ? 12
+                            : 152 + safePadding.bottom,
                       ),
-                      child: Center(
-                        child: _buildFeedEmptyRecoveryCard(context),
-                      ),
-                    ),
-                  )
-                else ...[
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      4 + safePadding.left,
-                      (showNewsBanner ||
-                              showBlacklistBar ||
-                              (_controller.isFeedSection &&
-                                  _controller.isFeedColdStart))
-                          ? 4
-                          : 4 + safePadding.top + syncTopOffset,
-                      4 + safePadding.right,
-                      (settings.isInfiniteView &&
-                              _controller.isLoadingMore &&
-                              displayPosts.isNotEmpty)
-                          ? 12
-                          : 152 + safePadding.bottom,
-                    ),
-                    sliver: SliverJustifiedPostGrid(
-                      key: _gridSliverKey,
-                      posts: displayPosts,
-                      crossAxisCount: columns,
-                      crossAxisExtent: effectiveGridWidth,
-                      mainAxisSpacing: 4,
-                      crossAxisSpacing: 4,
-                      forceSquare:
-                          widget.settingsRepository.settings.squareGridTiles,
-                      hingeGapStart: hingeGapStart,
-                      hingeGapEnd: hingeGapEnd,
-                      onLayoutComputed: (layout) {
-                        _lastGridLayout = layout;
-                        _scheduleInitialViewportViewedCheck();
-                        if (widget.settingsRepository.settings.isInfiniteView) {
-                          _scheduleInfiniteLayoutCheck();
-                        }
-                      },
-                      itemBuilder: (context, post) {
-                        final settings = widget.settingsRepository.settings;
-                        final doubleTapAction = settings.doubleTapAction;
-                        final isBlurred = blurredIds.contains(post.id);
-                        final tileIndex = selectableIndexById[post.id] ?? -1;
-                        final displayIndex = displayIndexById[post.id] ?? -1;
-                        final isKeyboardFocused =
-                            _focusedPostIndex != null &&
-                            displayIndex == _focusedPostIndex;
-                        Widget tile = PostGridTile(
-                          post: post,
-                          resolution: _effectiveGridResolution,
-                          cacheWidth: decodeWidth,
-                          forceSquare: settings.squareGridTiles,
-                          animateVideo: settings.animateGridVideos,
-                          borderRadius: tileBorderRadius,
-                          badgeDensity: badgeDensity,
-                          heroTag: (isBlurred || post.isVideo || post.isSwf)
-                              ? null
-                              : '${_heroPrefix}_post_${post.id}',
-                          isBlurredByBlacklist: isBlurred,
-                          isDimmedViewed:
-                              dimViewed && _viewedPostIds.contains(post.id),
-                          isSelectionMode: _isSelectionMode && !isBlurred,
-                          isSelected:
-                              !isBlurred && _selectedPostIds.contains(post.id),
-                          feedReasonTags: _controller.isFeedSection
-                              ? _controller.feedReasonTagsForPost(post.id)
-                              : const [],
-                          onDismissFromFeed: _controller.isFeedSection
-                              ? () => _handleDismissFromFeed(post)
-                              : null,
-                          onTap: () {
-                            if (_isSelectionMode) {
-                              if (!isBlurred) {
-                                _togglePostSelection(post.id);
+                      sliver: SliverJustifiedPostGrid(
+                        key: _gridSliverKey,
+                        posts: displayPosts,
+                        crossAxisCount: columns,
+                        crossAxisExtent: effectiveGridWidth,
+                        mainAxisSpacing: 4,
+                        crossAxisSpacing: 4,
+                        forceSquare:
+                            widget.settingsRepository.settings.squareGridTiles,
+                        hingeGapStart: hingeGapStart,
+                        hingeGapEnd: hingeGapEnd,
+                        onLayoutComputed: (layout) {
+                          _lastGridLayout = layout;
+                          _scheduleInitialViewportViewedCheck();
+                          if (widget
+                              .settingsRepository
+                              .settings
+                              .isInfiniteView) {
+                            _scheduleInfiniteLayoutCheck();
+                          }
+                        },
+                        itemBuilder: (context, post) {
+                          final settings = widget.settingsRepository.settings;
+                          final showNewPills =
+                              _isNewPostPillsEnabled(settings) &&
+                              widget.followedTagsRepository != null;
+                          final newPostIds = showNewPills
+                              ? widget.followedTagsRepository!.newPostIds
+                              : const <int>{};
+                          final doubleTapAction = settings.doubleTapAction;
+                          final isBlurred = blurredIds.contains(post.id);
+                          final tileIndex = selectableIndexById[post.id] ?? -1;
+                          final displayIndex = displayIndexById[post.id] ?? -1;
+                          final isKeyboardFocused =
+                              _focusedPostIndex != null &&
+                              displayIndex == _focusedPostIndex;
+                          Widget tile = PostGridTile(
+                            post: post,
+                            resolution: _effectiveGridResolution,
+                            cacheWidth: decodeWidth,
+                            forceSquare: settings.squareGridTiles,
+                            animateVideo: settings.animateGridVideos,
+                            borderRadius: tileBorderRadius,
+                            badgeDensity: badgeDensity,
+                            heroTag: (isBlurred || post.isVideo || post.isSwf)
+                                ? null
+                                : '${_heroPrefix}_post_${post.id}',
+                            isBlurredByBlacklist: isBlurred,
+                            isDimmedViewed:
+                                dimViewed && _viewedPostIds.contains(post.id),
+                            showNewBadge:
+                                showNewPills &&
+                                !isBlurred &&
+                                !_controller.isHistorySection &&
+                                newPostIds.contains(post.id) &&
+                                !_viewedPostIds.contains(post.id),
+                            isSelectionMode: _isSelectionMode && !isBlurred,
+                            isSelected:
+                                !isBlurred &&
+                                _selectedPostIds.contains(post.id),
+                            feedReasonTags: _controller.isFeedSection
+                                ? _controller.feedReasonTagsForPost(post.id)
+                                : const [],
+                            onDismissFromFeed: _controller.isFeedSection
+                                ? () => _handleDismissFromFeed(post)
+                                : null,
+                            onTap: () {
+                              if (_isSelectionMode) {
+                                if (!isBlurred) {
+                                  _togglePostSelection(post.id);
+                                }
+                              } else {
+                                _openPostViewer(post);
                               }
-                            } else {
-                              _openPostViewer(post);
-                            }
-                          },
-                          onDoubleTap:
-                              (doubleTapAction == DoubleTapAction.none ||
-                                  isBlurred)
-                              ? null
-                              : () => _handleGridDoubleTap(post),
-                        );
-                        if (isKeyboardFocused) {
-                          tile = DecoratedBox(
-                            key: ValueKey('grid_focus_ring_${post.id}'),
-                            position: DecorationPosition.foreground,
-                            decoration: BoxDecoration(
-                              color: colors.primary.withValues(alpha: 0.10),
-                              borderRadius: BorderRadius.circular(
-                                tileBorderRadius,
-                              ),
-                              border: Border.all(
-                                color: colors.primary,
-                                width: 3,
-                              ),
-                            ),
-                            child: tile,
+                            },
+                            onDoubleTap:
+                                (doubleTapAction == DoubleTapAction.none ||
+                                    isBlurred)
+                                ? null
+                                : () => _handleGridDoubleTap(post),
                           );
-                        }
-                        return ExcludeFocus(
-                          child: MetaData(
-                            metaData: _GridPostHitTarget(
-                              index: tileIndex,
-                              postId: post.id,
+                          if (isKeyboardFocused) {
+                            tile = DecoratedBox(
+                              key: ValueKey('grid_focus_ring_${post.id}'),
+                              position: DecorationPosition.foreground,
+                              decoration: BoxDecoration(
+                                color: colors.primary.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(
+                                  tileBorderRadius,
+                                ),
+                                border: Border.all(
+                                  color: colors.primary,
+                                  width: 3,
+                                ),
+                              ),
+                              child: tile,
+                            );
+                          }
+                          return ExcludeFocus(
+                            child: MetaData(
+                              metaData: _GridPostHitTarget(
+                                index: tileIndex,
+                                postId: post.id,
+                              ),
+                              behavior: HitTestBehavior.translucent,
+                              child: tile,
                             ),
-                            behavior: HitTestBehavior.translucent,
-                            child: tile,
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                  if (settings.isInfiniteView &&
-                      _controller.isLoadingMore &&
-                      displayPosts.isNotEmpty)
-                    SliverToBoxAdapter(
-                      key: const ValueKey('infinite_view_loading_footer'),
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          16,
-                          16,
-                          152 + safePadding.bottom,
-                        ),
-                        child: Center(
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: colors.primary,
+                    if (settings.isInfiniteView &&
+                        _controller.isLoadingMore &&
+                        displayPosts.isNotEmpty)
+                      SliverToBoxAdapter(
+                        key: const ValueKey('infinite_view_loading_footer'),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            16,
+                            16,
+                            152 + safePadding.bottom,
+                          ),
+                          child: Center(
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: colors.primary,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         );
@@ -5914,7 +6500,8 @@ class _SearchScreenState extends State<SearchScreen> {
       key: const ValueKey('feed_load_more_empty_button'),
       onPressed: loading
           ? null
-          : () => unawaited(_controller.loadMoreInfinite(currentVisibleIndex: 0)),
+          : () =>
+                unawaited(_controller.loadMoreInfinite(currentVisibleIndex: 0)),
       icon: const Icon(Icons.expand_more),
       label: Text(loading ? 'Loading…' : 'Load more'),
     );
@@ -5958,7 +6545,7 @@ class _SearchScreenState extends State<SearchScreen> {
     );
     _quickJumpDismissed = true;
     _notifySearchOverlay();
-    _openAppSection(section);
+    _openAppSection(section, scrollToTopIfSame: true);
   }
 
   void _openSettingsSheet({BuildContext? hostContext}) {
@@ -5970,65 +6557,64 @@ class _SearchScreenState extends State<SearchScreen> {
     unawaited(
       showSettingsSheet(
         context: sheetContext,
-      settingsRepository: widget.settingsRepository,
-      tagDatabaseRepository: widget.tagDatabaseRepository,
-      followedTagsRepository: widget.followedTagsRepository,
-      tagAutocompleteService: widget.tagAutocompleteService,
-      imageCacheService: widget.imageCacheService,
-      networkStatusService: _networkStatus,
-      // TODO(pre-release): Remove temporary staff UI preview before publishing.
-      permissionsController: widget.permissionsController,
-      storageService: widget.storageService,
-      downloadMetadataUpdater: widget.downloadMetadataUpdater,
-      backupService: widget.backupService,
-      aiTaggerService: _aiTaggerService,
-      onOpenBlacklist: widget.blacklistRepository != null
-          ? _openBlacklistEditor
-          : null,
-      onResetFeedTuning: widget.userSignalStore != null
-          ? () async {
-              await _controller.resetFeedTuning();
-              _invalidateFeedDisplayCache();
-              if (mounted) _showSnackBar('Feed tuning reset');
-            }
-          : null,
-      onOpenSiteSettings: _openSiteSettingsScreen,
-      onOpenSupport: _openSupportScreen,
-      onOpenHelpPages: () =>
-          _openAppSection(AppSectionRegistry.byId(AppSectionId.helpPages)),
-      onOpenServerDiagnostics: () {
-        final account = widget.accountRepository.activeAccount;
-        if (account == null) return;
-        showServerDiagnosticsSheet(
-          context: context,
-          account: account,
-          apiClient: widget.apiClient,
-        );
-      },
-      onOpenDbExports: () =>
-          _openAppSection(AppSectionRegistry.byId(AppSectionId.dbExports)),
-      onOpenApiKeys: () {
-        final account = widget.accountRepository.activeAccount;
-        if (account == null) return;
-        showApiKeysSheet(
-          context: context,
-          account: account,
-          apiClient: widget.apiClient,
-        );
-      },
-      onOpenSiteStats: () =>
-          _openAppSection(AppSectionRegistry.byId(AppSectionId.siteStats)),
-      onBackupRestored: () {
-        unawaited(_controller.refresh());
-      },
-      onWifiOnlyChanged: widget.onTagDbWifiOnlyChanged,
-      onFollowedTagsSyncIntervalChanged:
-          widget.onFollowedTagsSyncIntervalChanged,
-      onRequestNotificationPermission: widget.onRequestNotificationPermission,
-    ).whenComplete(() {
-      _isSettingsSheetOpen = false;
-      _dismissSearchFocusOnReturn();
-    }),
+        settingsRepository: widget.settingsRepository,
+        tagDatabaseRepository: widget.tagDatabaseRepository,
+        followedTagsRepository: widget.followedTagsRepository,
+        tagAutocompleteService: widget.tagAutocompleteService,
+        imageCacheService: widget.imageCacheService,
+        networkStatusService: _networkStatus,
+        permissionsController: widget.permissionsController,
+        storageService: widget.storageService,
+        downloadMetadataUpdater: widget.downloadMetadataUpdater,
+        backupService: widget.backupService,
+        aiTaggerService: _aiTaggerService,
+        onOpenBlacklist: widget.blacklistRepository != null
+            ? _openBlacklistEditor
+            : null,
+        onResetFeedTuning: widget.userSignalStore != null
+            ? () async {
+                await _controller.resetFeedTuning();
+                _invalidateFeedDisplayCache();
+                if (mounted) _showSnackBar('Feed tuning reset');
+              }
+            : null,
+        onOpenSiteSettings: _openSiteSettingsScreen,
+        onOpenSupport: _openSupportScreen,
+        onOpenHelpPages: () =>
+            _openAppSection(AppSectionRegistry.byId(AppSectionId.helpPages)),
+        onOpenServerDiagnostics: () {
+          final account = widget.accountRepository.activeAccount;
+          if (account == null) return;
+          showServerDiagnosticsSheet(
+            context: context,
+            account: account,
+            apiClient: widget.apiClient,
+          );
+        },
+        onOpenDbExports: () =>
+            _openAppSection(AppSectionRegistry.byId(AppSectionId.dbExports)),
+        onOpenApiKeys: () {
+          final account = widget.accountRepository.activeAccount;
+          if (account == null) return;
+          showApiKeysSheet(
+            context: context,
+            account: account,
+            apiClient: widget.apiClient,
+          );
+        },
+        onOpenSiteStats: () =>
+            _openAppSection(AppSectionRegistry.byId(AppSectionId.siteStats)),
+        onBackupRestored: () {
+          unawaited(_controller.refresh());
+        },
+        onWifiOnlyChanged: widget.onTagDbWifiOnlyChanged,
+        onFollowedTagsSyncIntervalChanged:
+            widget.onFollowedTagsSyncIntervalChanged,
+        onRequestNotificationPermission: widget.onRequestNotificationPermission,
+      ).whenComplete(() {
+        _isSettingsSheetOpen = false;
+        _dismissSearchFocusOnReturn();
+      }),
     );
   }
 
@@ -6076,6 +6662,7 @@ class _SearchScreenState extends State<SearchScreen> {
           account: account,
           permissions: permissions,
           isRightEdge: settings.leftHandedMode,
+          sharedScrollOffset: _desktopRailScrollOffset,
           onSelectSection: (section) {
             _dismissSearchFocus();
             _controller.clearSuggestions();
@@ -6083,17 +6670,25 @@ class _SearchScreenState extends State<SearchScreen> {
               if (!isNestedDetail &&
                   activeStandaloneSection != null &&
                   section.id == activeStandaloneSection) {
+                AppScrollToTopScope.scrollToTop(hostContext);
                 return;
               }
               if (section.id == AppSectionId.settings) {
                 _openSettingsSheet(hostContext: hostContext);
                 return;
               }
-              Navigator.of(this.context).popUntil((route) => route.isFirst);
+              final feed = _feedSectionFor(section.id);
+              if (feed != null) {
+                unawaited(_switchSection(feed, scrollToTopIfSame: false));
+                Navigator.of(this.context).popUntil((route) => route.isFirst);
+                return;
+              }
+              _openAppSection(section, replaceExistingStandalone: true);
+              return;
             }
             final feed = _feedSectionFor(section.id);
             if (feed != null) {
-              _switchSection(feed);
+              _switchSection(feed, scrollToTopIfSame: true);
             } else {
               _openAppSection(section);
             }
@@ -6107,16 +6702,6 @@ class _SearchScreenState extends State<SearchScreen> {
             );
           },
           onOpenSettings: () => _openSettingsSheet(hostContext: hostContext),
-          onOpenCustomizeMenu: () {
-            _dismissSearchFocus();
-            unawaited(
-              showDrawerCustomizationSheet(
-                context: hostContext ?? context,
-                settingsRepository: widget.settingsRepository,
-                canModerateQueue: permissions.canModerateQueue,
-              ),
-            );
-          },
         );
       },
     );
@@ -6161,61 +6746,66 @@ class _SearchScreenState extends State<SearchScreen> {
   void _pushWithDrawer({
     required WidgetBuilder builder,
     AppSectionId? activeSectionId,
+    bool replaceExistingStandalone = false,
   }) {
     _dismissSearchFocus();
-    Navigator.of(context)
-        .push(
-          MaterialPageRoute<void>(
-            builder: (routeContext) => _DrawerSwipeHost(
-              settingsRepository: widget.settingsRepository,
-              enableHardwareKeyboardDetection: widget.enableOnboardingGuides,
-              onHardwareKeyboardDetected: (hostContext) =>
-                  _onMobileHardwareKeyboardDetected(hostContext: hostContext),
-              onOpenCommandPalette: (hostContext, toggleDrawer) =>
-                  _openCommandPalette(
-                    hostContext,
-                    fromPushedRoute: true,
-                    onToggleDrawer: toggleDrawer,
-                  ),
-              onOpenShortcutsGuide: _openShortcutsGuide,
-              onJumpToSection: (hostContext, sectionId) => _jumpToSectionById(
-                sectionId,
-                hostContext: hostContext,
-                currentStandaloneSection: activeSectionId,
-              ),
-              onStepSection: (hostContext, delta) => _stepMenuSection(
-                delta,
-                hostContext: hostContext,
-                currentStandaloneSection: activeSectionId,
-              ),
-              onOpenSettings: (hostContext) =>
-                  _openSettingsSheet(hostContext: hostContext),
-              drawerBuilder: (drawerHostContext, focusScopeNode) {
-                final theme = Theme.of(drawerHostContext);
-                return _buildNavigationDrawer(
-                  theme,
-                  theme.colorScheme,
-                  hostContext: drawerHostContext,
-                  activeStandaloneSection: activeSectionId,
-                  drawerFocusScopeNode: focusScopeNode,
-                );
-              },
-              railBuilder: (railHostContext, {bool isNested = false}) =>
-                  _buildDesktopNavigationRail(
-                    hostContext: railHostContext,
-                    activeStandaloneSection: activeSectionId,
-                    isNestedDetail: isNested,
-                  ),
-              child: builder(routeContext),
+    final route = _SectionHostPageRoute<void>(
+      builder: (routeContext, contentTransition) => _DrawerSwipeHost(
+        settingsRepository: widget.settingsRepository,
+        contentTransition: contentTransition,
+        enableHardwareKeyboardDetection: widget.enableOnboardingGuides,
+        onHardwareKeyboardDetected: (hostContext) =>
+            _onMobileHardwareKeyboardDetected(hostContext: hostContext),
+        onOpenCommandPalette: (hostContext, toggleDrawer) =>
+            _openCommandPalette(
+              hostContext,
+              fromPushedRoute: true,
+              currentStandaloneSection: activeSectionId,
+              onToggleDrawer: toggleDrawer,
             ),
-          ),
-        )
-        .whenComplete(_dismissSearchFocusOnReturn);
+        onOpenShortcutsGuide: _openShortcutsGuide,
+        onJumpToSection: (hostContext, sectionId) => _jumpToSectionById(
+          sectionId,
+          hostContext: hostContext,
+          currentStandaloneSection: activeSectionId,
+        ),
+        onStepSection: (hostContext, delta) => _stepMenuSection(
+          delta,
+          hostContext: hostContext,
+          currentStandaloneSection: activeSectionId,
+        ),
+        onOpenSettings: (hostContext) =>
+            _openSettingsSheet(hostContext: hostContext),
+        drawerBuilder: (drawerHostContext, focusScopeNode) {
+          final theme = Theme.of(drawerHostContext);
+          return _buildNavigationDrawer(
+            theme,
+            theme.colorScheme,
+            hostContext: drawerHostContext,
+            activeStandaloneSection: activeSectionId,
+            drawerFocusScopeNode: focusScopeNode,
+          );
+        },
+        railBuilder: (railHostContext, {bool isNested = false}) =>
+            _buildDesktopNavigationRail(
+              hostContext: railHostContext,
+              activeStandaloneSection: activeSectionId,
+              isNestedDetail: isNested,
+            ),
+        child: builder(routeContext),
+      ),
+    );
+    final navigator = Navigator.of(context);
+    final pushFuture = replaceExistingStandalone
+        ? navigator.pushAndRemoveUntil<void>(route, (r) => r.isFirst)
+        : navigator.push<void>(route);
+    pushFuture.whenComplete(_dismissSearchFocusOnReturn);
   }
 
-  void _openSiteSettingsScreen() {
+  void _openSiteSettingsScreen({bool replaceExistingStandalone = false}) {
     _pushWithDrawer(
       activeSectionId: AppSectionId.siteSettings,
+      replaceExistingStandalone: replaceExistingStandalone,
       builder: (_) => SiteSettingsScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
@@ -6224,17 +6814,19 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  void _openSupportScreen() {
+  void _openSupportScreen({bool replaceExistingStandalone = false}) {
     _pushWithDrawer(
       activeSectionId: AppSectionId.support,
+      replaceExistingStandalone: replaceExistingStandalone,
       builder: (_) =>
           SupportE305Screen(settingsRepository: widget.settingsRepository),
     );
   }
 
-  void _openPoolsScreen() {
+  void _openPoolsScreen({bool replaceExistingStandalone = false}) {
     _pushWithDrawer(
       activeSectionId: AppSectionId.pools,
+      replaceExistingStandalone: replaceExistingStandalone,
       builder: (_) => PoolsScreen(
         accountRepository: widget.accountRepository,
         settingsRepository: widget.settingsRepository,
@@ -6249,9 +6841,10 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  void _openForumsScreen() {
+  void _openForumsScreen({bool replaceExistingStandalone = false}) {
     _pushWithDrawer(
       activeSectionId: AppSectionId.forums,
+      replaceExistingStandalone: replaceExistingStandalone,
       builder: (_) => ForumsScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
@@ -6304,9 +6897,8 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     try {
-      final detail = await WikiHelpArtistApi(
-        widget.apiClient,
-      ).fetchWikiPage(account: account, idOrTitle: wikiId);
+      final detail = await WikiHelpArtistApi(widget.apiClient)
+          .fetchWikiPage(account: account, idOrTitle: wikiId);
       if (!mounted) return;
       final article = WikiArticle(
         id: detail.id,
@@ -6381,9 +6973,8 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     try {
-      final detail = await SetsAndPoolsApi(
-        widget.apiClient,
-      ).fetchSetById(account: account, setId: setId);
+      final detail = await SetsAndPoolsApi(widget.apiClient)
+          .fetchSetById(account: account, setId: setId);
       if (!mounted) return;
       final postSet = PostSetItem(
         id: detail.id,
@@ -6492,9 +7083,8 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     try {
-      final comment = await PostCommentsApi(
-        widget.apiClient,
-      ).fetchCommentById(account: account, commentId: commentId);
+      final comment = await PostCommentsApi(widget.apiClient)
+          .fetchCommentById(account: account, commentId: commentId);
       if (!mounted) return;
       if (comment.postId > 0) {
         await _openPostFromUpload(comment.postId, null);
@@ -6516,9 +7106,8 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     try {
-      final blip = await CommunityInteractionsApi(
-        widget.apiClient,
-      ).fetchBlipById(account: account, blipId: blipId);
+      final blip = await CommunityInteractionsApi(widget.apiClient)
+          .fetchBlipById(account: account, blipId: blipId);
       if (!mounted) return;
       await showBlipThreadSheet(
         context: context,
@@ -6619,9 +7208,8 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     try {
-      final helpPage = await WikiHelpArtistApi(
-        widget.apiClient,
-      ).fetchHelpPage(account: account, idOrName: clean);
+      final helpPage = await WikiHelpArtistApi(widget.apiClient)
+          .fetchHelpPage(account: account, idOrName: clean);
       if (!mounted) return;
       if (helpPage.wikiPage.trim().isNotEmpty) {
         _openWikiByTitle(helpPage.wikiPage);
@@ -6741,22 +7329,28 @@ class _SearchScreenState extends State<SearchScreen> {
     return true;
   }
 
-  void _openAppSection(AppSectionInfo section) {
+  void _openAppSection(
+    AppSectionInfo section, {
+    bool scrollToTopIfSame = false,
+    bool replaceExistingStandalone = false,
+  }) {
     final feed = _feedSectionFor(section.id);
     if (feed != null) {
-      _switchSection(feed);
+      _switchSection(feed, scrollToTopIfSame: scrollToTopIfSame);
       return;
     }
     if (section.id == AppSectionId.pools) {
-      _openPoolsScreen();
+      _openPoolsScreen(replaceExistingStandalone: replaceExistingStandalone);
       return;
     }
     if (section.id == AppSectionId.forums) {
-      _openForumsScreen();
+      _openForumsScreen(replaceExistingStandalone: replaceExistingStandalone);
       return;
     }
     if (section.id == AppSectionId.uploadPost) {
-      _openUploadPostScreen();
+      _openUploadPostScreen(
+        replaceExistingStandalone: replaceExistingStandalone,
+      );
       return;
     }
     if (section.id == AppSectionId.settings) {
@@ -6764,11 +7358,13 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     if (section.id == AppSectionId.siteSettings) {
-      _openSiteSettingsScreen();
+      _openSiteSettingsScreen(
+        replaceExistingStandalone: replaceExistingStandalone,
+      );
       return;
     }
     if (section.id == AppSectionId.support) {
-      _openSupportScreen();
+      _openSupportScreen(replaceExistingStandalone: replaceExistingStandalone);
       return;
     }
 
@@ -7104,6 +7700,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     _pushWithDrawer(
       activeSectionId: section.id,
+      replaceExistingStandalone: replaceExistingStandalone,
       builder: (routeContext) =>
           listingScreen(routeContext) ??
           SectionPlaceholderScreen(
@@ -7164,12 +7761,22 @@ class _SearchScreenState extends State<SearchScreen> {
           final navContext = hostContext ?? context;
           Navigator.of(navContext).pop();
           if (hostContext != null) {
-            if (isActive) return;
+            if (isActive) {
+              AppScrollToTopScope.scrollToTop(hostContext);
+              return;
+            }
             if (section.id == AppSectionId.settings) {
               _openSettingsSheet();
               return;
             }
-            Navigator.of(context).popUntil((route) => route.isFirst);
+            final feed = _feedSectionFor(section.id);
+            if (feed != null) {
+              unawaited(_switchSection(feed, scrollToTopIfSame: false));
+              Navigator.of(context).popUntil((route) => route.isFirst);
+              return;
+            }
+            _openAppSection(section, replaceExistingStandalone: true);
+            return;
           }
           _openAppSection(section);
         },
@@ -7338,11 +7945,16 @@ class _SearchScreenState extends State<SearchScreen> {
             _dismissSearchFocus();
             final navContext = hostContext ?? context;
             Navigator.of(navContext).pop();
+            if (index >= 0 && index < destinations.length) {
+              unawaited(
+                _switchSection(
+                  destinations[index],
+                  scrollToTopIfSame: hostContext == null,
+                ),
+              );
+            }
             if (hostContext != null) {
               Navigator.of(this.context).popUntil((route) => route.isFirst);
-            }
-            if (index >= 0 && index < destinations.length) {
-              _switchSection(destinations[index]);
             }
           },
           children: [
@@ -7394,7 +8006,8 @@ class _SearchScreenState extends State<SearchScreen> {
                           child: CircleAvatar(
                             radius: 20,
                             backgroundColor: colors.primaryContainer,
-                            child: (isSignedIn &&
+                            child:
+                                (isSignedIn &&
                                     account?.avatarUrl != null &&
                                     account!.avatarUrl!.isNotEmpty)
                                 ? ClipOval(
@@ -7662,6 +8275,69 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 }
 
+/// Page route for standalone hamburger-menu sections.
+///
+/// On wide / desktop viewports (`>= 840 dp`), delegates visual transitions to
+/// [_DrawerSwipeHost] so the permanent [DesktopNavigationRail] stays completely
+/// stationary while only the content pane softly crossfades — preventing the
+/// full-window zoom / reopen-like effect of `MaterialPageRoute`.
+///
+/// On narrow phone viewports, falls back to the platform's standard
+/// `PageTransitionsTheme`.
+class _SectionHostPageRoute<T> extends PageRoute<T> {
+  _SectionHostPageRoute({required this.builder});
+
+  final Widget Function(BuildContext context, Animation<double> animation)
+  builder;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 160);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 160);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      child: builder(context, animation),
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (shouldShowDesktopNavigationRail(context)) {
+      return child;
+    }
+    return Theme.of(context).pageTransitionsTheme.buildTransitions<T>(
+      this,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
+}
+
 /// Wraps every standalone hamburger-menu screen with:
 /// - Permanent collapsible [DesktopNavigationRail] on big screens (`>= 840 dp`),
 ///   or modal slide-out `NavigationDrawer` (with edge swipe) on phones.
@@ -7673,6 +8349,7 @@ class _DrawerSwipeHost extends StatefulWidget {
     required this.drawerBuilder,
     required this.child,
     this.railBuilder,
+    this.contentTransition,
     this.isNestedDetail = false,
     this.enableHardwareKeyboardDetection = false,
     this.onHardwareKeyboardDetected,
@@ -7691,6 +8368,7 @@ class _DrawerSwipeHost extends StatefulWidget {
   drawerBuilder;
   final Widget Function(BuildContext railHostContext, {bool isNested})?
   railBuilder;
+  final Animation<double>? contentTransition;
   final bool isNestedDetail;
   final Widget child;
   final bool enableHardwareKeyboardDetection;
@@ -7715,6 +8393,9 @@ class _DrawerSwipeHostState extends State<_DrawerSwipeHost> {
   final ValueNotifier<bool> _drawerFocusSuppressed = ValueNotifier<bool>(false);
   final AppHorizontalSwipeController _swipeController =
       AppHorizontalSwipeController();
+  final AppScrollToTopController _scrollToTopController =
+      AppScrollToTopController();
+  CurvedAnimation? _contentFadeAnimation;
   int _mountedDrawerCount = 0;
   bool _drawerTogglePendingThisTick = false;
 
@@ -7723,7 +8404,30 @@ class _DrawerSwipeHostState extends State<_DrawerSwipeHost> {
       (_scaffoldKey.currentState?.isEndDrawerOpen ?? false);
 
   @override
+  void initState() {
+    super.initState();
+    _syncContentFadeAnimation();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DrawerSwipeHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.contentTransition != widget.contentTransition) {
+      _syncContentFadeAnimation();
+    }
+  }
+
+  void _syncContentFadeAnimation() {
+    _contentFadeAnimation?.dispose();
+    final parent = widget.contentTransition;
+    _contentFadeAnimation = parent == null
+        ? null
+        : CurvedAnimation(parent: parent, curve: Curves.easeOutCubic);
+  }
+
+  @override
   void dispose() {
+    _contentFadeAnimation?.dispose();
     _drawerFocusScopeNode.dispose();
     _drawerFocusSuppressed.dispose();
     super.dispose();
@@ -7755,7 +8459,8 @@ class _DrawerSwipeHostState extends State<_DrawerSwipeHost> {
 
   void _toggleHostDesktopRail() {
     FocusManager.instance.primaryFocus?.unfocus();
-    final nextExpanded = !widget.settingsRepository.settings.desktopRailExpanded;
+    final nextExpanded =
+        !widget.settingsRepository.settings.desktopRailExpanded;
     unawaited(widget.settingsRepository.setDesktopRailExpanded(nextExpanded));
   }
 
@@ -7944,110 +8649,156 @@ class _DrawerSwipeHostState extends State<_DrawerSwipeHost> {
   @override
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
-    return ListenableBuilder(
-      listenable: widget.settingsRepository,
-      builder: (context, _) {
-        final settings = widget.settingsRepository.settings;
-        final leftHandedMode = settings.leftHandedMode;
-        final isBigScreen =
-            widget.railBuilder != null &&
-            shouldShowDesktopNavigationRail(context);
+    return AppScrollToTopScope(
+      controller: _scrollToTopController,
+      child: ListenableBuilder(
+        listenable: widget.settingsRepository,
+        builder: (context, _) {
+          final settings = widget.settingsRepository.settings;
+          final leftHandedMode = settings.leftHandedMode;
+          final isBigScreen =
+              widget.railBuilder != null &&
+              shouldShowDesktopNavigationRail(context);
 
-        final screenWidth = MediaQuery.sizeOf(context).width;
-        final contentArea = AppHorizontalSwipeScope(
-          controller: _swipeController,
-          child: AppHorizontalSwipeDetector(
+          final screenWidth = MediaQuery.sizeOf(context).width;
+          final contentArea = AppHorizontalSwipeScope(
             controller: _swipeController,
-            excludeScreenEdges: !isBigScreen,
-            drawerOnRight: leftHandedMode,
-            onOpenDrawer: isBigScreen ? null : _openHostDrawer,
-            onStep: (delta) {
-              _swipeController.handleSwipeStep(delta);
-            },
-            child: widget.child,
-          ),
-        );
-
-        final hostBody = isBigScreen
-            ? Row(
-                children: leftHandedMode
-                    ? <Widget>[
-                        Expanded(
-                          child: MediaQuery.removePadding(
-                            context: context,
-                            removeRight: true,
-                            child: contentArea,
-                          ),
-                        ),
-                        widget.railBuilder!(
-                          context,
-                          isNested: widget.isNestedDetail,
-                        ),
-                      ]
-                    : <Widget>[
-                        widget.railBuilder!(
-                          context,
-                          isNested: widget.isNestedDetail,
-                        ),
-                        Expanded(
-                          child: MediaQuery.removePadding(
-                            context: context,
-                            removeLeft: true,
-                            child: contentArea,
-                          ),
-                        ),
-                      ],
-              )
-            : contentArea;
-
-        return HardwareKeyboardDetectorScope(
-          enabled:
-              widget.enableHardwareKeyboardDetection &&
-              !isDesktopPlatform(platform) &&
-              !settings.hasSeenKeyboardShortcutsGuide,
-          onHardwareKeyboardDetected: () =>
-              widget.onHardwareKeyboardDetected?.call(context),
-          child: AppCommandPaletteScope(
-            onOpenCommandPalette: () => widget.onOpenCommandPalette?.call(
-              context,
-              _toggleHostDrawer,
+            child: AppHorizontalSwipeDetector(
+              controller: _swipeController,
+              excludeScreenEdges: !isBigScreen,
+              drawerOnRight: leftHandedMode,
+              onOpenDrawer: isBigScreen ? null : _openHostDrawer,
+              onStep: (delta) {
+                _swipeController.handleSwipeStep(delta);
+              },
+              child: widget.child,
             ),
-            onOpenShortcutsGuide: () =>
-                widget.onOpenShortcutsGuide?.call(context),
-            onJumpToSection: (sectionId) =>
-                widget.onJumpToSection?.call(context, sectionId),
-            onStepSection: (delta) =>
-                widget.onStepSection?.call(context, delta),
-            onOpenSettings: () => widget.onOpenSettings?.call(context),
-            child: AppRouteShortcutListener(
-              onKeyEvent: (event) => _handleHostKeyEvent(context, event),
-              child: Scaffold(
-                key: _scaffoldKey,
-                resizeToAvoidBottomInset: false,
-                drawerEdgeDragWidth: isBigScreen
-                    ? 0
-                    : hamburgerMenuSwipeZoneWidth(screenWidth),
-                drawer: (isBigScreen || leftHandedMode)
-                    ? null
-                    : _buildGuardedDrawer(context),
-                endDrawer: (isBigScreen || !leftHandedMode)
-                    ? null
-                    : _buildGuardedDrawer(context),
-                body: AppDrawerHostScope(
-                  wrapChild: _wrapNestedChild,
-                  child: AppDrawerOpenerScope(
-                    onOpenDrawer: _openHostDrawer,
-                    child: AppSearchFocusSuppressionScope(
-                      suppressed: _drawerFocusSuppressed,
-                      child: hostBody,
+          );
+
+          final contentTransition = widget.contentTransition;
+          final contentFadeAnimation = _contentFadeAnimation;
+          final useDesktopContentTransition =
+              isBigScreen &&
+              contentTransition != null &&
+              contentFadeAnimation != null;
+          final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+          final Widget railPane = isBigScreen
+              ? () {
+                  final rawRail = widget.railBuilder!(
+                    context,
+                    isNested: widget.isNestedDetail,
+                  );
+                  if (!useDesktopContentTransition) return rawRail;
+                  return AnimatedBuilder(
+                    animation: contentTransition,
+                    child: rawRail,
+                    builder: (context, child) {
+                      final isReversing =
+                          contentTransition.status == AnimationStatus.reverse ||
+                          contentTransition.status == AnimationStatus.dismissed;
+                      return IgnorePointer(
+                        ignoring: isReversing,
+                        child: Opacity(
+                          opacity: isReversing ? 0.0 : 1.0,
+                          child: child,
+                        ),
+                      );
+                    },
+                  );
+                }()
+              : const SizedBox.shrink();
+
+          final Widget effectiveContentArea = useDesktopContentTransition
+              ? () {
+                  final backed = ColoredBox(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: contentArea,
+                  );
+                  if (disableAnimations) return backed;
+                  return FadeTransition(
+                    opacity: contentFadeAnimation,
+                    child: backed,
+                  );
+                }()
+              : contentArea;
+
+          final hostBody = isBigScreen
+              ? Row(
+                  children: leftHandedMode
+                      ? <Widget>[
+                          Expanded(
+                            child: MediaQuery.removePadding(
+                              context: context,
+                              removeRight: true,
+                              child: effectiveContentArea,
+                            ),
+                          ),
+                          railPane,
+                        ]
+                      : <Widget>[
+                          railPane,
+                          Expanded(
+                            child: MediaQuery.removePadding(
+                              context: context,
+                              removeLeft: true,
+                              child: effectiveContentArea,
+                            ),
+                          ),
+                        ],
+                )
+              : contentArea;
+
+          return HardwareKeyboardDetectorScope(
+            enabled:
+                widget.enableHardwareKeyboardDetection &&
+                !isDesktopPlatform(platform) &&
+                !settings.hasSeenKeyboardShortcutsGuide,
+            onHardwareKeyboardDetected: () =>
+                widget.onHardwareKeyboardDetected?.call(context),
+            child: AppCommandPaletteScope(
+              onOpenCommandPalette: () =>
+                  widget.onOpenCommandPalette?.call(context, _toggleHostDrawer),
+              onOpenShortcutsGuide: () =>
+                  widget.onOpenShortcutsGuide?.call(context),
+              onJumpToSection: (sectionId) =>
+                  widget.onJumpToSection?.call(context, sectionId),
+              onStepSection: (delta) =>
+                  widget.onStepSection?.call(context, delta),
+              onOpenSettings: () => widget.onOpenSettings?.call(context),
+              child: AppRouteShortcutListener(
+                onKeyEvent: (event) => _handleHostKeyEvent(context, event),
+                child: Scaffold(
+                  key: _scaffoldKey,
+                  backgroundColor: useDesktopContentTransition
+                      ? Colors.transparent
+                      : null,
+                  resizeToAvoidBottomInset: false,
+                  drawerEdgeDragWidth: isBigScreen
+                      ? 0
+                      : hamburgerMenuSwipeZoneWidth(screenWidth),
+                  drawer: (isBigScreen || leftHandedMode)
+                      ? null
+                      : _buildGuardedDrawer(context),
+                  endDrawer: (isBigScreen || !leftHandedMode)
+                      ? null
+                      : _buildGuardedDrawer(context),
+                  body: AppDrawerHostScope(
+                    wrapChild: _wrapNestedChild,
+                    child: AppDrawerOpenerScope(
+                      onOpenDrawer: _openHostDrawer,
+                      child: AppSearchFocusSuppressionScope(
+                        suppressed: _drawerFocusSuppressed,
+                        child: hostBody,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -8679,7 +9430,8 @@ class _SearchCheatsheetPromptCard extends StatelessWidget {
       tone: ExpressiveBannerTone.secondary,
       icon: Icons.menu_book_rounded,
       elevation: 3,
-      message: 'New to tag search? Learn -exclude, ~or, and score: in 30 seconds.',
+      message:
+          'New to tag search? Learn -exclude, ~or, and score: in 30 seconds.',
       action: TextButton(
         key: const ValueKey('search_cheatsheet_open_button'),
         style: TextButton.styleFrom(

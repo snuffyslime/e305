@@ -29,7 +29,9 @@ import 'data/posts/download_record_store.dart';
 import 'data/posts/post_download_queue.dart';
 import 'data/posts/post_downloader.dart';
 import 'data/posts/post_view_cache.dart';
+import 'data/posts/search_fork_sessions.dart';
 import 'data/settings/app_settings.dart';
+import 'data/share/incoming_share.dart';
 import 'data/social/post_comments_api.dart';
 import 'data/storage/app_storage_service.dart';
 import 'data/supporter/supporter_models.dart';
@@ -41,9 +43,40 @@ import 'ui/search/search_screen.dart';
 import 'ui/tags/tag_autocomplete.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/bottom_chrome.dart';
+import 'ui/widgets/glow_shimmer.dart';
 
-Future<void> main() async {
+// Keeps the iOS `BGAppRefreshTask` headless entry point
+// (`appleBackgroundRefreshEntrypoint`) in the compiled program.
+export 'data/system/apple_background_refresh.dart'
+    show appleBackgroundRefreshEntrypoint;
+
+/// Configures Flutter's in-memory [ImageCache] with a platform-appropriate
+/// budget so mobile devices stay well below Android/iOS low-memory kill
+/// thresholds while keeping multiple screens of grid thumbnails resident.
+void configureImageCacheForPlatform(
+  ImageCache cache, {
+  TargetPlatform? platform,
+  bool isWeb = kIsWeb,
+}) {
+  final effectivePlatform = platform ?? defaultTargetPlatform;
+  final isMobile =
+      !isWeb &&
+      (effectivePlatform == TargetPlatform.android ||
+          effectivePlatform == TargetPlatform.iOS);
+  if (isMobile) {
+    cache.maximumSize = 800;
+    cache.maximumSizeBytes = 96 << 20;
+  } else {
+    cache.maximumSize = 1500;
+    cache.maximumSizeBytes = 200 << 20;
+  }
+}
+
+Future<void> main([List<String> args = const <String>[]]) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Desktop "Open with…" / CLI handoffs (`e305 ~/art.png`,
+  // `e305 https://e621.net/posts/1`) forwarded by the Windows/Linux runners.
+  IncomingShareService.instance.handleLaunchArguments(args);
   if (!kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS)) {
@@ -54,10 +87,7 @@ Future<void> main() async {
   if (!kIsWeb && defaultTargetPlatform != TargetPlatform.android) {
     MediaKit.ensureInitialized();
   }
-  // Keep an entire decoded page of grid thumbnails resident in memory so fast
-  // scrolling and post viewer handoffs paint synchronously with zero flash.
-  PaintingBinding.instance.imageCache.maximumSize = 1500;
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 200 << 20;
+  configureImageCacheForPlatform(PaintingBinding.instance.imageCache);
   final prefs = await SharedPreferences.getInstance();
   unawaited(_initializeBackgroundServices(prefs));
   runApp(E305App(sharedPreferences: prefs));
@@ -83,9 +113,8 @@ Future<void> _initializeBackgroundServices(SharedPreferences prefs) async {
         .initialize(maxSizeBytes: cacheMaxBytes)
         .catchError((_) {}),
     NetworkStatusService.instance.initialize().catchError((_) {}),
-    TagSyncScheduler.initializeAndSchedule(
-      wifiOnly: wifiOnly,
-    ).catchError((_) {}),
+    TagSyncScheduler.initializeAndSchedule(wifiOnly: wifiOnly)
+        .catchError((_) {}),
     if (followedInterval != null && followedInterval > 0)
       FollowedTagsSyncScheduler.schedule(
         intervalMinutes: followedInterval,
@@ -147,6 +176,7 @@ class E305App extends StatefulWidget {
 class _E305AppState extends State<E305App> with WidgetsBindingObserver {
   late final AccountRepository _accountRepository;
   late final SettingsRepository _settingsRepository;
+  late final SearchForkSessionRepository _forkSessions;
   late final E621ApiClient _apiClient;
   late final UserPermissionsController _permissionsController;
   late final TagDatabaseRepository _tagDatabaseRepository;
@@ -181,14 +211,21 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
   bool get _ownsDownloadRecordStore => widget.downloadRecordStore == null;
   bool get _ownsUserSignalStore => widget.userSignalStore == null;
   bool get _shouldAutoSyncTags =>
-      widget.enableAutoTagSync ?? (widget.apiClient == null);
+      widget.enableAutoTagSync ??
+      (widget.apiClient == null && !TagSyncScheduler.isRunningInFlutterTest);
+  bool get _shouldRunDesktopBackgroundSync =>
+      widget.enableAutoTagSync ??
+      (widget.apiClient == null && !TagSyncScheduler.isRunningInFlutterTest);
+  NetworkStatusService get _effectiveNetworkStatus =>
+      widget.networkStatusService ?? NetworkStatusService.instance;
 
   _AppThemeConfig _readThemeConfig() {
     final settings = _settingsRepository.settings;
     final activePalette = settings.effectiveThemePalette;
     final useAmoledDark = settings.effectiveUseAmoledDark;
     final useDynamic =
-        settings.useDynamicColor && activePalette == AppThemePalette.defaultBlue;
+        settings.useDynamicColor &&
+        activePalette == AppThemePalette.defaultBlue;
     final themeMode = switch (settings.themeMode) {
       AppThemeMode.system => ThemeMode.system,
       AppThemeMode.light => ThemeMode.light,
@@ -242,6 +279,7 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _accountRepository = AccountRepository(widget.sharedPreferences);
     _settingsRepository = SettingsRepository(widget.sharedPreferences);
+    _forkSessions = SearchForkSessionRepository(widget.sharedPreferences);
     _themeConfigNotifier = ValueNotifier<_AppThemeConfig>(_readThemeConfig());
     _hasActiveAccountNotifier = ValueNotifier<bool>(
       _accountRepository.activeAccount != null,
@@ -265,7 +303,6 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
         final post = posts.first;
         return post.previewUrl ?? post.sampleUrl ?? post.fileUrl;
       },
-      staffPreviewOverride: false,
     );
     _tagDatabaseRepository =
         widget.tagDatabaseRepository ??
@@ -396,6 +433,18 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
       () async {
         try {
           await _followedTagsRepository.initialize();
+          if (mounted && _shouldRunDesktopBackgroundSync) {
+            unawaited(
+              FollowedTagsSyncScheduler.maybeRunStaleDesktopSync(
+                repository: _followedTagsRepository,
+                intervalMinutes: _settingsRepository
+                    .settings
+                    .followedTagsSyncIntervalMinutes,
+                enabled: _shouldRunDesktopBackgroundSync,
+                networkType: _effectiveNetworkStatus.connectionType,
+              ),
+            );
+          }
         } catch (_) {
           // Non-fatal if local DB cannot open.
         }
@@ -418,7 +467,17 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
         () async {
           try {
             await _tagDatabaseRepository.initialize();
-            if (mounted && _tagDatabaseRepository.isSyncDue()) {
+            if (!mounted) return;
+            if (TagSyncScheduler.isDesktopStaleSyncPlatform()) {
+              unawaited(
+                TagSyncScheduler.maybeRunStaleDesktopSync(
+                  repository: _tagDatabaseRepository,
+                  enabled: _shouldAutoSyncTags,
+                  wifiOnly: _settingsRepository.settings.tagDbWifiOnly,
+                  networkType: _effectiveNetworkStatus.connectionType,
+                ),
+              );
+            } else if (_tagDatabaseRepository.isSyncDue()) {
               unawaited(_tagDatabaseRepository.syncNow());
             }
           } catch (_) {
@@ -428,8 +487,41 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
     ]);
   }
 
+  void _maybeTriggerStaleDesktopSyncs() {
+    if (!mounted || !_initialized || !_shouldRunDesktopBackgroundSync) return;
+    final settings = _settingsRepository.settings;
+    final networkType = _effectiveNetworkStatus.connectionType;
+    unawaited(
+      TagSyncScheduler.maybeRunStaleDesktopSync(
+        repository: _tagDatabaseRepository,
+        enabled: _shouldAutoSyncTags,
+        wifiOnly: settings.tagDbWifiOnly,
+        networkType: networkType,
+      ),
+    );
+    unawaited(
+      FollowedTagsSyncScheduler.maybeRunStaleDesktopSync(
+        repository: _followedTagsRepository,
+        intervalMinutes: settings.followedTagsSyncIntervalMinutes,
+        enabled: _shouldRunDesktopBackgroundSync,
+        networkType: networkType,
+      ),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (_initialized) {
+        unawaited(_followedTagsRepository.refreshNewPostIds());
+      }
+      _maybeTriggerStaleDesktopSyncs();
+    }
+  }
+
   @override
   void didHaveMemoryPressure() {
+    PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
     PostViewCache.instance.clear();
     PostCommentsCache.instance.clear();
@@ -457,6 +549,7 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
     }
     _accountRepository.dispose();
     _settingsRepository.dispose();
+    _forkSessions.dispose();
     _blacklistRepository.dispose();
     if (_ownsApiClient) {
       _apiClient.close();
@@ -519,9 +612,7 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
                 );
               },
               home: !_initialized
-                  ? const Scaffold(
-                      body: Center(child: CircularProgressIndicator()),
-                    )
+                  ? const Scaffold(body: ExpressiveGridSkeleton())
                   : !hasActiveAccount
                   ? AccountSetupScreen(
                       accountRepository: _accountRepository,
@@ -530,6 +621,7 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
                   : SearchScreen(
                       accountRepository: _accountRepository,
                       settingsRepository: _settingsRepository,
+                      forkSessions: _forkSessions,
                       apiClient: _apiClient,
                       permissionsController: _permissionsController,
                       tagDatabaseRepository: _tagDatabaseRepository,
@@ -561,8 +653,8 @@ class _E305AppState extends State<E305App> with WidgetsBindingObserver {
                             intervalMinutes: intervalMinutes,
                             replaceExisting: true,
                           ),
-                      onRequestNotificationPermission:
-                          FollowedTagsSyncScheduler.requestNotificationPermission,
+                      onRequestNotificationPermission: FollowedTagsSyncScheduler
+                          .requestNotificationPermission,
                       autocompleteDebounce: widget.autocompleteDebounce,
                     ),
             );

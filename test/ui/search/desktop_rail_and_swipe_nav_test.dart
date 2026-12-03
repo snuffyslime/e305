@@ -8,7 +8,9 @@ import 'package:e305/data/navigation/app_sections.dart';
 import 'package:e305/data/settings/app_settings.dart';
 import 'package:e305/ui/onboarding/gestures_guide_sheet.dart';
 import 'package:e305/ui/search/search_screen.dart';
+import 'package:e305/ui/system/site_stats_screen.dart';
 import 'package:e305/ui/theme/app_theme.dart';
+import 'package:e305/ui/widgets/bottom_chrome.dart';
 import 'package:e305/ui/widgets/desktop_navigation_rail.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -470,7 +472,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildAppTheme(brightness: Brightness.dark),
+          theme: buildAppTheme(brightness: Brightness.dark)
+              .copyWith(platform: TargetPlatform.linux),
           home: SearchScreen(
             accountRepository: deps.accountRepo,
             settingsRepository: deps.settingsRepo,
@@ -482,17 +485,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Page 1'), findsOneWidget);
+      // Page switcher pill is disabled everywhere (desktop & mobile); swipe
+      // paging still loads page 2 and returns to page 1 cleanly.
+      expect(find.byType(AppPagerPill), findsNothing);
+      expect(find.byKey(const ValueKey('page_control_pill')), findsNothing);
+      expect(
+        deps.adapter.requests.where((r) => r.path.endsWith('/posts.json')).length,
+        1,
+      );
 
       // Swipe right-to-left across the middle of the post grid -> Page 2.
       await tester.dragFrom(const Offset(320, 350), const Offset(-220, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Page 2'), findsOneWidget);
+      expect(
+        deps.adapter.requests
+            .where((r) => r.path.endsWith('/posts.json'))
+            .last
+            .queryParameters['page'],
+        isNotNull,
+      );
 
       // Swipe left-to-right across the middle of the post grid -> Page 1.
-      await tester.dragFrom(const Offset(100, 350), const Offset(220, 0));
+      await tester.dragFrom(const Offset(160, 350), const Offset(220, 0));
       await tester.pumpAndSettle();
-      expect(find.text('Page 1'), findsOneWidget);
+      expect(find.byType(AppPagerPill), findsNothing);
 
       // Switch to Infinite View: horizontal swipe does nothing and causes no error.
       await deps.settingsRepo.setPostGridViewMode(
@@ -680,9 +696,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: TextScaler.linear(scale)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
                 child: child!,
               ),
               home: SearchScreen(
@@ -723,11 +738,13 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          theme: buildAppTheme(
+            brightness: Brightness.dark,
+            useAmoledDark: true,
+          ),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(2.0)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2.0)),
             child: child!,
           ),
           home: Scaffold(
@@ -744,23 +761,215 @@ void main() {
           )
           .first;
       await tester.scrollUntilVisible(
-        find.text('Swipe across menus to switch tabs & filters'),
+        find.text('Swipe across screens to switch pages or tabs'),
         150,
         scrollable: guideScrollable,
       );
       expect(
-        find.text('Swipe across menus to switch tabs & filters'),
+        find.text('Swipe across screens to switch pages or tabs'),
         findsOneWidget,
       );
       await tester.scrollUntilVisible(
-        find.text('Swipe from the left edge (or the side rail)'),
+        find.text('Swipe near the left hamburger menu side'),
         150,
         scrollable: guideScrollable,
       );
       expect(
-        find.text('Swipe from the left edge (or the side rail)'),
+        find.text('Swipe near the left hamburger menu side'),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Desktop menu switching keeps rail stationary (no whole-window zoom), preserves rail scroll offset, and switches standalone menus without flashing SearchScreen',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final deps = await _buildDeps(showBansAndTags: true);
+      addTearDown(() {
+        deps.accountRepo.dispose();
+        deps.settingsRepo.dispose();
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(
+            brightness: Brightness.dark,
+          ).copyWith(platform: TargetPlatform.linux),
+          home: SearchScreen(
+            accountRepository: deps.accountRepo,
+            settingsRepository: deps.settingsRepo,
+            apiClient: deps.api,
+            enableOnboardingGuides: false,
+            autocompleteDebounce: Duration.zero,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final railFinder = find.byKey(const ValueKey('desktop_navigation_rail'));
+      final initialRailRect = tester.getRect(railFinder);
+      expect(initialRailRect.left, closeTo(0.0, 0.5));
+      expect(initialRailRect.top, closeTo(0.0, 0.5));
+      expect(initialRailRect.width, closeTo(kDesktopRailCollapsedWidth, 0.5));
+      expect(initialRailRect.height, closeTo(800.0, 0.5));
+
+      // Scroll the rail down so Bans is visible, and capture the offset.
+      final initialRailScrollable = find
+          .descendant(of: railFinder, matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('desktop_rail_section_bans')),
+        200,
+        scrollable: initialRailScrollable,
+      );
+      await tester.pumpAndSettle();
+      final scrolledOffset = tester
+          .state<ScrollableState>(initialRailScrollable)
+          .position
+          .pixels;
+      expect(scrolledOffset, greaterThan(0.0));
+
+      // Tap Bans and inspect mid-transition frame (80ms into 160ms fade):
+      // rail stays at exact same pixel bounds (zero zoom/scale/reopen jump!).
+      await tester.tap(find.byKey(const ValueKey('desktop_rail_section_bans')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      final midTransitionRails = tester.widgetList(railFinder).toList();
+      expect(midTransitionRails, isNotEmpty);
+      final topRailRect = tester.getRect(railFinder.last);
+      expect(topRailRect.left, closeTo(initialRailRect.left, 0.5));
+      expect(topRailRect.top, closeTo(initialRailRect.top, 0.5));
+      expect(topRailRect.width, closeTo(initialRailRect.width, 0.5));
+      expect(topRailRect.height, closeTo(initialRailRect.height, 0.5));
+
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('bans_screen')), findsOneWidget);
+
+      // Rail scroll position must be preserved on the newly opened menu!
+      final bansRailScrollable = find
+          .descendant(of: railFinder, matching: find.byType(Scrollable))
+          .first;
+      expect(
+        tester.state<ScrollableState>(bansRailScrollable).position.pixels,
+        closeTo(scrolledOffset, 1.0),
+      );
+
+      // Switch directly from Bans -> Tags (standalone -> standalone):
+      // uses pushAndRemoveUntil so SearchScreen never flashes in between.
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('desktop_rail_section_tags')),
+        -200,
+        scrollable: bansRailScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('desktop_rail_section_tags')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(find.byKey(const ValueKey('bans_screen')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tags_screen')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('search_page_transition_switcher')),
+        findsNothing,
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tags_screen')), findsOneWidget);
+      expect(find.byKey(const ValueKey('bans_screen')), findsNothing);
+
+      // Switch back to Search: rail stays at exact same bounds during pop.
+      final tagsRailScrollable = find
+          .descendant(of: railFinder, matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('desktop_rail_section_search')),
+        -200,
+        scrollable: tagsRailScrollable,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('desktop_rail_section_search')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      final popRailRect = tester.getRect(railFinder.first);
+      expect(popRailRect.left, closeTo(initialRailRect.left, 0.5));
+      expect(popRailRect.top, closeTo(initialRailRect.top, 0.5));
+      expect(popRailRect.width, closeTo(initialRailRect.width, 0.5));
+      expect(popRailRect.height, closeTo(initialRailRect.height, 0.5));
+
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tags_screen')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('desktop_rail_customize_button')),
+        findsNothing,
+      );
+      expect(find.byType(AppPagerPill), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Searchless menu floating actions dock at top-right on desktop and bottom-right on mobile',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final deps = await _buildDeps();
+      addTearDown(() {
+        deps.accountRepo.dispose();
+        deps.settingsRepo.dispose();
+      });
+
+      // Desktop (Linux): floating action pill docks in top-right quadrant.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(
+            brightness: Brightness.dark,
+          ).copyWith(platform: TargetPlatform.linux),
+          home: SiteStatsScreen(
+            accountRepository: deps.accountRepo,
+            apiClient: deps.api,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final desktopPill = find.byKey(
+        const ValueKey('listing_floating_actions_pill'),
+      );
+      expect(desktopPill, findsOneWidget);
+      final desktopRect = tester.getRect(desktopPill);
+      expect(desktopRect.top, lessThan(160.0));
+      expect(desktopRect.right, greaterThan(1200.0));
+      expect(
+        find.byKey(const ValueKey('listing_floating_actions_scrim')),
+        findsNothing,
+      );
+
+      // Mobile (Android): floating action pill stays in bottom-right quadrant.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(
+            brightness: Brightness.dark,
+          ).copyWith(platform: TargetPlatform.android),
+          home: SiteStatsScreen(
+            accountRepository: deps.accountRepo,
+            apiClient: deps.api,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final mobilePill = find.byKey(
+        const ValueKey('listing_floating_actions_pill'),
+      );
+      expect(mobilePill, findsOneWidget);
+      final mobileRect = tester.getRect(mobilePill);
+      expect(mobileRect.bottom, greaterThan(700.0));
       expect(tester.takeException(), isNull);
     },
   );

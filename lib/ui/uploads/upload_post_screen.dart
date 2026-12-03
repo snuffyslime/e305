@@ -31,6 +31,7 @@ import '../tags/tag_colored_text_controller.dart';
 import '../tags/tag_preview_and_related_sheets.dart';
 import '../widgets/dtext_composer_field.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/scroll_to_top_scope.dart';
 import '../wiki/help_pages_screen.dart';
 import 'avoid_posting_banner.dart';
 import 'batch_upload_section.dart';
@@ -82,8 +83,12 @@ class UploadPostScreen extends StatefulWidget {
   State<UploadPostScreen> createState() => _UploadPostScreenState();
 }
 
-class _UploadPostScreenState extends State<UploadPostScreen> {
+class _UploadPostScreenState extends State<UploadPostScreen>
+    with AppScrollToTopStateMixin {
   final _scrollController = ScrollController();
+
+  @override
+  bool scrollToTop() => jumpScrollControllerToTop(_scrollController);
   final _directUrlController = TextEditingController();
   late final TagColoredTextController _tagsController;
   final _sourcesController = TextEditingController();
@@ -139,7 +144,8 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
 
   SiteAccount? get _activeAccount => widget.accountRepository.activeAccount;
 
-  bool get _isSignedIn => _activeAccount != null && !_activeAccount!.isAnonymous;
+  bool get _isSignedIn =>
+      _activeAccount != null && !_activeAccount!.isAnonymous;
 
   bool get _isStaff =>
       widget.permissionsController?.permissions.isStaff == true;
@@ -392,10 +398,8 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
     final token = CancelToken();
     _uploadTagsCancelToken = token;
     try {
-      final preset = await UserProfileApi(widget.apiClient).fetchUploadTags(
-        account: account,
-        cancelToken: token,
-      );
+      final preset = await UserProfileApi(widget.apiClient)
+          .fetchUploadTags(account: account, cancelToken: token);
       if (!mounted || token.isCancelled || key != _lastUploadTagsAccountKey) {
         return;
       }
@@ -549,9 +553,8 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not pick file: $error')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not pick file: $error')));
     }
   }
 
@@ -623,7 +626,9 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
     if (rawParent.isNotEmpty) {
       parentId = int.tryParse(rawParent);
       if (parentId == null || parentId <= 0) {
-        setState(() => _uploadError = 'Parent post ID must be a positive number.');
+        setState(
+          () => _uploadError = 'Parent post ID must be a positive number.',
+        );
         return;
       }
     }
@@ -652,9 +657,9 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
         tagString: _parsedTags.join(' '),
         rating: _selectedRating!,
         source: _sourcesController.text.trim(),
-        description: resolveDTextForSubmit(
-          _descriptionController.text.trim(),
-        ).dtext.trim(),
+        description: resolveDTextForSubmit(_descriptionController.text.trim())
+            .dtext
+            .trim(),
         parentId: parentId,
         asPending: _asPending,
         lockedRating: _isStaff && _lockedRating ? true : null,
@@ -837,9 +842,8 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
     final colors = theme.colorScheme;
     final tagCount = _parsedTags.length;
     final labelStyle = theme.textTheme.labelLarge;
-    final scaledLabelSize = MediaQuery.textScalerOf(
-      context,
-    ).scale(labelStyle?.fontSize ?? 14.0);
+    final scaledLabelSize = MediaQuery.textScalerOf(context)
+        .scale(labelStyle?.fontSize ?? 14.0);
     final lineHeight = math.max(labelStyle?.height ?? 1.43, 1.45);
     final modeBarHeight =
         (math.max(36.0, scaledLabelSize * lineHeight + 16.0) + 24.0)
@@ -894,6 +898,7 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
               }
               setState(() => _screenMode = nextMode);
             },
+            onReselected: (_) => scrollToTop(),
             options: const [
               AppSegmentedPillOption(
                 value: _UploadScreenMode.single,
@@ -1261,10 +1266,7 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
               children: [
                 info,
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: signInButton,
-                ),
+                Align(alignment: Alignment.centerRight, child: signInButton),
               ],
             );
           },
@@ -1748,7 +1750,9 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (widget.settingsRepository?.settings
+                if (widget
+                        .settingsRepository
+                        ?.settings
                         .isSemanticSearchButtonVisible ==
                     true)
                   OutlinedButton.icon(
@@ -2111,7 +2115,9 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
 
     final detailText = result.isDuplicate && result.postId != null
         ? 'Duplicate post: this file already exists as Post #${result.postId}.'
-        : (result.message ?? result.reason ?? 'Upload was rejected by the server.');
+        : (result.message ??
+              result.reason ??
+              'Upload was rejected by the server.');
 
     return Card(
       key: const ValueKey('upload_rejected_card'),

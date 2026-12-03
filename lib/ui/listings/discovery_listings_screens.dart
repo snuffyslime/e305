@@ -60,7 +60,8 @@ class ArtistsScreen extends StatefulWidget {
   State<ArtistsScreen> createState() => _ArtistsScreenState();
 }
 
-class _ArtistsScreenState extends State<ArtistsScreen> {
+class _ArtistsScreenState extends State<ArtistsScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<ArtistItem>>();
   CancelToken? _cancelToken;
@@ -394,9 +395,11 @@ class _ArtistsScreenState extends State<ArtistsScreen> {
               error: _error,
               emptyLabel: 'No artists matched your search.',
               onRetry: () => _loadPage(_page, forceRefresh: true),
+              page: _page,
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page, forceRefresh: true),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 8, 12, bottomClearance),
                   itemCount: _artists.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -634,7 +637,7 @@ class TagsScreen extends StatefulWidget {
   State<TagsScreen> createState() => _TagsScreenState();
 }
 
-class _TagsScreenState extends State<TagsScreen> {
+class _TagsScreenState extends State<TagsScreen> with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<TagListingItem>>();
   CancelToken? _cancelToken;
@@ -925,6 +928,7 @@ class _TagsScreenState extends State<TagsScreen> {
                 setState(() => _category = categoryId);
                 _loadPage(1);
               },
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
@@ -937,9 +941,12 @@ class _TagsScreenState extends State<TagsScreen> {
                     error: _error,
                     emptyLabel: 'No tags matched your filters.',
                     onRetry: () => _loadPage(_page, forceRefresh: true),
+                    page: _page,
+                    pageScopeKey: _category,
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page, forceRefresh: true),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           8,
@@ -1237,7 +1244,7 @@ class WikiScreen extends StatefulWidget {
   State<WikiScreen> createState() => _WikiScreenState();
 }
 
-class _WikiScreenState extends State<WikiScreen> {
+class _WikiScreenState extends State<WikiScreen> with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<WikiArticle>>();
   CancelToken? _cancelToken;
@@ -1482,9 +1489,11 @@ class _WikiScreenState extends State<WikiScreen> {
               error: _error,
               emptyLabel: 'No wiki pages matched your search.',
               onRetry: () => _loadPage(_page, forceRefresh: true),
+              page: _page,
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page, forceRefresh: true),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 8, 12, bottomClearance),
                   itemCount: _articles.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -1704,7 +1713,8 @@ class WikiArticleDetailScreen extends StatefulWidget {
       _WikiArticleDetailScreenState();
 }
 
-class _WikiArticleDetailScreenState extends State<WikiArticleDetailScreen> {
+class _WikiArticleDetailScreenState extends State<WikiArticleDetailScreen>
+    with AppScrollToTopStateMixin {
   CancelToken? _cancelToken;
   WikiArticle? _article;
   WikiPageDetail? _wikiDetail;
@@ -2021,6 +2031,7 @@ class _WikiArticleDetailScreenState extends State<WikiArticleDetailScreen> {
             : RefreshIndicator(
                 onRefresh: _loadByTitle,
                 child: ListView(
+                  controller: primaryScrollController,
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
                   children: [
                     Wrap(
@@ -2107,8 +2118,7 @@ class _WikiArticleDetailScreenState extends State<WikiArticleDetailScreen> {
                       ),
                     ],
                     if (account != null &&
-                        (featuredPosts.isNotEmpty ||
-                            fallbackSampleTag != null))
+                        (featuredPosts.isNotEmpty || fallbackSampleTag != null))
                       WikiFeaturedPostsStrip(
                         apiClient: widget.apiClient,
                         account: account,
@@ -2187,7 +2197,7 @@ class SetsScreen extends StatefulWidget {
   State<SetsScreen> createState() => _SetsScreenState();
 }
 
-class _SetsScreenState extends State<SetsScreen> {
+class _SetsScreenState extends State<SetsScreen> with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _previewCache = CollectionPreviewPostCache();
   late final ListingPagePreloader<
@@ -2546,9 +2556,12 @@ class _SetsScreenState extends State<SetsScreen> {
               error: _error,
               emptyLabel: 'No sets matched your search.',
               onRetry: () => _loadPage(_page, forceRefresh: true),
+              skeletonVariant: ListingSkeletonVariant.mediaCards,
+              page: _page,
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page, forceRefresh: true),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 8, 12, bottomClearance),
                   itemCount: _sets.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -2791,7 +2804,8 @@ class SetDetailScreen extends StatefulWidget {
   State<SetDetailScreen> createState() => _SetDetailScreenState();
 }
 
-class _SetDetailScreenState extends State<SetDetailScreen> {
+class _SetDetailScreenState extends State<SetDetailScreen>
+    with AppScrollToTopStateMixin {
   static const int _chunkSize = 40;
   late final String _heroPrefix =
       'set_${widget.postSet.id}_${identityHashCode(this)}';
@@ -2825,8 +2839,9 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
 
   bool get _isFiltering => _activeFilter.isNotEmpty;
 
-  int get _effectivePostCount =>
-      _postSet.postIds.isNotEmpty ? _postSet.postIds.length : _postSet.postCount;
+  int get _effectivePostCount => _postSet.postIds.isNotEmpty
+      ? _postSet.postIds.length
+      : _postSet.postCount;
 
   int get _totalPages => _postSet.postIds.isEmpty
       ? 1
@@ -3099,9 +3114,11 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
               (_postSet.postIds.isEmpty && _postSet.postCount > 0)) &&
           _postSet.id > 0) {
         try {
-          final fresh = await SetsAndPoolsApi(
-            apiClient,
-          ).fetchSetById(account: account, setId: _postSet.id, cancelToken: token);
+          final fresh = await SetsAndPoolsApi(apiClient).fetchSetById(
+            account: account,
+            setId: _postSet.id,
+            cancelToken: token,
+          );
           if (!mounted || token.isCancelled) return;
           _postSet = _fromPostSetDetail(fresh);
         } catch (_) {
@@ -3307,9 +3324,8 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
 
     setState(() => _isDeleting = true);
     try {
-      await SetsAndPoolsApi(
-        apiClient,
-      ).deleteSet(account: account, setId: _postSet.id);
+      await SetsAndPoolsApi(apiClient)
+          .deleteSet(account: account, setId: _postSet.id);
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(context)
         ?..clearSnackBars()
@@ -3447,6 +3463,7 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
               onRefresh: () =>
                   _loadSetPosts(_page, forceRefreshSet: !_isFiltering),
               child: CustomScrollView(
+                controller: primaryScrollController,
                 slivers: [
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
@@ -3469,7 +3486,9 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
                                     : AppStatusTone.tertiary,
                               ),
                               _TappablePill(
-                                key: const ValueKey('set_detail_shortname_pill'),
+                                key: const ValueKey(
+                                  'set_detail_shortname_pill',
+                                ),
                                 icon: Icons.copy_rounded,
                                 label: setTagQuery,
                                 tone: AppStatusTone.primary,
@@ -3485,7 +3504,9 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
                               ),
                               if (creatorLabel != null)
                                 _TappablePill(
-                                  key: const ValueKey('set_detail_creator_pill'),
+                                  key: const ValueKey(
+                                    'set_detail_creator_pill',
+                                  ),
                                   icon: Icons.person_outline_rounded,
                                   label: creatorLabel,
                                   tone:
@@ -3520,15 +3541,18 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
                                 child: DTextView(
                                   text: _postSet.description,
                                   baseHost: baseHost,
-                                  onOpenTagSearch: (query) => _searchAndPopToRoot(
-                                    context,
-                                    widget.onSearchTagQuery,
-                                    query,
-                                  ),
-                                  onOpenPostId:
-                                      canOpenPost ? _handleOpenPostId : null,
-                                  onOpenWiki:
-                                      canOpenWiki ? _handleOpenWiki : null,
+                                  onOpenTagSearch: (query) =>
+                                      _searchAndPopToRoot(
+                                        context,
+                                        widget.onSearchTagQuery,
+                                        query,
+                                      ),
+                                  onOpenPostId: canOpenPost
+                                      ? _handleOpenPostId
+                                      : null,
+                                  onOpenWiki: canOpenWiki
+                                      ? _handleOpenWiki
+                                      : null,
                                 ),
                               ),
                             ),
@@ -3589,116 +3613,66 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
                               crossAxisSpacing: 8,
                               childAspectRatio: 0.82,
                             ),
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final post = _posts[index];
-                          final url =
-                              post.preferredThumbnailUrl ??
-                              post.sampleUrl ??
-                              post.fileUrl;
-                          final ratingColors = ratingSolidBadgeColors(
-                            post.rating,
-                          );
-                          final normalizedRating = post.rating
-                              .trim()
-                              .toLowerCase();
-                          final ratingCode = normalizedRating.isEmpty
-                              ? '?'
-                              : normalizedRating[0].toUpperCase();
-                          final isGif = post.isAnimated && !post.isVideo;
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final post = _posts[index];
+                            final url =
+                                post.preferredThumbnailUrl ??
+                                post.sampleUrl ??
+                                post.fileUrl;
+                            final ratingColors = ratingSolidBadgeColors(
+                              post.rating,
+                            );
+                            final normalizedRating = post.rating
+                                .trim()
+                                .toLowerCase();
+                            final ratingCode = normalizedRating.isEmpty
+                                ? '?'
+                                : normalizedRating[0].toUpperCase();
+                            final isGif = post.isAnimated && !post.isVideo;
 
-                          return InkWell(
-                            key: ValueKey('set_post_${post.id}'),
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => _openPostAt(index),
-                            child: ClipRRect(
+                            return InkWell(
+                              key: ValueKey('set_post_${post.id}'),
                               borderRadius: BorderRadius.circular(12),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  if (url != null)
-                                    (!post.isVideo && !post.isSwf)
-                                        ? Hero(
-                                            tag:
-                                                '${_heroPrefix}_post_${post.id}',
-                                            createRectTween: (b, e) =>
-                                                MaterialRectArcTween(
-                                                  begin: b,
-                                                  end: e,
-                                                ),
-                                            child: CachedPostImage(
+                              onTap: () => _openPostAt(index),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (url != null)
+                                      (!post.isVideo && !post.isSwf)
+                                          ? Hero(
+                                              tag:
+                                                  '${_heroPrefix}_post_${post.id}',
+                                              createRectTween: (b, e) =>
+                                                  MaterialRectArcTween(
+                                                    begin: b,
+                                                    end: e,
+                                                  ),
+                                              child: CachedPostImage(
+                                                url: url,
+                                                fit: BoxFit.cover,
+                                                cacheWidth: gridThumbCacheWidth,
+                                                cacheService:
+                                                    widget.imageCacheService,
+                                              ),
+                                            )
+                                          : CachedPostImage(
                                               url: url,
                                               fit: BoxFit.cover,
                                               cacheWidth: gridThumbCacheWidth,
                                               cacheService:
                                                   widget.imageCacheService,
-                                            ),
-                                          )
-                                        : CachedPostImage(
-                                            url: url,
-                                            fit: BoxFit.cover,
-                                            cacheWidth: gridThumbCacheWidth,
-                                            cacheService:
-                                                widget.imageCacheService,
-                                          )
-                                  else
-                                    Container(
-                                      color: colors.surfaceContainerHighest,
-                                      child: const Icon(Icons.image_outlined),
-                                    ),
-                                  Positioned(
-                                    left: 8,
-                                    bottom: 8,
-                                    child: IgnorePointer(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: ratingColors.background,
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          ratingCode,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color: ratingColors.foreground,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
+                                            )
+                                    else
+                                      Container(
+                                        color: colors.surfaceContainerHighest,
+                                        child: const Icon(Icons.image_outlined),
                                       ),
-                                    ),
-                                  ),
-                                  if (post.isVideo)
                                     Positioned(
                                       left: 8,
-                                      top: 8,
-                                      child: IgnorePointer(
-                                        child: Container(
-                                          padding: const EdgeInsets.all(4),
-                                          decoration: BoxDecoration(
-                                            color: colors.inverseSurface
-                                                .withValues(alpha: 0.88),
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                          ),
-                                          child: Icon(
-                                            Icons.play_arrow_rounded,
-                                            size: 16,
-                                            color: colors.onInverseSurface,
-                                          ),
-                                        ),
-                                      ),
-                                    )
-                                  else if (isGif)
-                                    Positioned(
-                                      left: 8,
-                                      top: 8,
+                                      bottom: 8,
                                       child: IgnorePointer(
                                         child: Container(
                                           padding: const EdgeInsets.symmetric(
@@ -3706,76 +3680,134 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
                                             vertical: 4,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: colors.inverseSurface
-                                                .withValues(alpha: 0.88),
+                                            color: ratingColors.background,
                                             borderRadius: BorderRadius.circular(
                                               12,
                                             ),
                                           ),
                                           child: Text(
-                                            'GIF',
+                                            ratingCode,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: theme.textTheme.labelSmall
                                                 ?.copyWith(
                                                   color:
-                                                      colors.onInverseSurface,
+                                                      ratingColors.foreground,
                                                   fontWeight: FontWeight.w700,
                                                 ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  if (_canManage)
-                                    Positioned(
-                                      right: 0,
-                                      top: 0,
-                                      child: Material(
-                                        type: MaterialType.transparency,
-                                        child: InkWell(
-                                          key: ValueKey(
-                                            'set_remove_post_${post.id}',
+                                    if (post.isVideo)
+                                      Positioned(
+                                        left: 8,
+                                        top: 8,
+                                        child: IgnorePointer(
+                                          child: Container(
+                                            padding: const EdgeInsets.all(4),
+                                            decoration: BoxDecoration(
+                                              color: colors.inverseSurface
+                                                  .withValues(alpha: 0.88),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Icon(
+                                              Icons.play_arrow_rounded,
+                                              size: 16,
+                                              color: colors.onInverseSurface,
+                                            ),
                                           ),
-                                          customBorder: const CircleBorder(),
-                                          onTap:
-                                              _removingPostIds.contains(post.id)
-                                              ? null
-                                              : () => _removePostFromSet(post),
-                                          child: SizedBox(
-                                            width: 44,
-                                            height: 44,
-                                            child: Tooltip(
-                                              message: 'Remove from set',
-                                              child: Center(
-                                                child: DecoratedBox(
-                                                  decoration: BoxDecoration(
-                                                    color: colors.inverseSurface
-                                                        .withValues(
-                                                          alpha: 0.88,
-                                                        ),
-                                                    shape: BoxShape.circle,
+                                        ),
+                                      )
+                                    else if (isGif)
+                                      Positioned(
+                                        left: 8,
+                                        top: 8,
+                                        child: IgnorePointer(
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: colors.inverseSurface
+                                                  .withValues(alpha: 0.88),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Text(
+                                              'GIF',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        colors.onInverseSurface,
+                                                    fontWeight: FontWeight.w700,
                                                   ),
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.all(4),
-                                                    child:
-                                                        _removingPostIds
-                                                            .contains(post.id)
-                                                        ? SizedBox(
-                                                            width: 16,
-                                                            height: 16,
-                                                            child: CircularProgressIndicator(
-                                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (_canManage)
+                                      Positioned(
+                                        right: 0,
+                                        top: 0,
+                                        child: Material(
+                                          type: MaterialType.transparency,
+                                          child: InkWell(
+                                            key: ValueKey(
+                                              'set_remove_post_${post.id}',
+                                            ),
+                                            customBorder: const CircleBorder(),
+                                            onTap:
+                                                _removingPostIds.contains(
+                                                  post.id,
+                                                )
+                                                ? null
+                                                : () =>
+                                                      _removePostFromSet(post),
+                                            child: SizedBox(
+                                              width: 44,
+                                              height: 44,
+                                              child: Tooltip(
+                                                message: 'Remove from set',
+                                                child: Center(
+                                                  child: DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      color: colors
+                                                          .inverseSurface
+                                                          .withValues(
+                                                            alpha: 0.88,
+                                                          ),
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            4,
+                                                          ),
+                                                      child:
+                                                          _removingPostIds
+                                                              .contains(post.id)
+                                                          ? SizedBox(
+                                                              width: 16,
+                                                              height: 16,
+                                                              child: CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                                color: colors
+                                                                    .onInverseSurface,
+                                                              ),
+                                                            )
+                                                          : Icon(
+                                                              Icons
+                                                                  .close_rounded,
+                                                              size: 16,
                                                               color: colors
                                                                   .onInverseSurface,
                                                             ),
-                                                          )
-                                                        : Icon(
-                                                            Icons.close_rounded,
-                                                            size: 16,
-                                                            color: colors
-                                                                .onInverseSurface,
-                                                          ),
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -3783,12 +3815,14 @@ class _SetDetailScreenState extends State<SetDetailScreen> {
                                           ),
                                         ),
                                       ),
-                                    ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        }, childCount: _posts.length),
+                            );
+                          },
+                          childCount: _posts.length,
+                          addAutomaticKeepAlives: false,
+                        ),
                       ),
                     ),
                 ],

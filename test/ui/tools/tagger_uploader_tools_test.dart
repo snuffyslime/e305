@@ -455,8 +455,7 @@ class _MockToolsAdapter implements HttpClientAdapter {
 
     if (path.endsWith('/dtext_preview.json') && options.method == 'POST') {
       return _jsonResponse({
-        'html':
-            '<p><strong>Server Bold</strong> referencing <a href="/posts/90001">post #90001</a></p>',
+        'html': '<p><strong>Server Bold</strong> referencing <a href="/posts/90001">post #90001</a></p>',
         'posts': [
           {'id': 90001},
         ],
@@ -465,10 +464,10 @@ class _MockToolsAdapter implements HttpClientAdapter {
 
     if (path.endsWith('/uploads.json')) {
       if (return403ForUploads) {
-        return _jsonResponse(
-          {'success': false, 'message': 'Access Denied'},
-          statusCode: 403,
-        );
+        return _jsonResponse({
+          'success': false,
+          'message': 'Access Denied',
+        }, statusCode: 403);
       }
       final status = qp['search[status]'];
       final filtered = status == null || status.isEmpty
@@ -669,88 +668,85 @@ _buildDeps({bool signedIn = true, String host = 'https://e621.net'}) async {
 
 void main() {
   group('TaggerUploaderToolsApi unit tests', () {
-    test(
-      'parses tag corrections, post approvals, email blacklists, and creates takedowns',
-      () async {
-        final deps = await _buildDeps();
-        final account = deps.accountRepo.activeAccount!;
+    test('parses tag corrections, post approvals, email blacklists, and creates takedowns', () async {
+      final deps = await _buildDeps();
+      final account = deps.accountRepo.activeAccount!;
 
-        final correction = await deps.toolsApi.fetchTagCorrection(
-          account: account,
-          tagId: 88,
-        );
-        expect(correction.postCount, 100);
-        expect(correction.realPostCount, 104);
-        expect(correction.category, PostTagCategory.general);
-        expect(correction.categoryCache, PostTagCategory.species);
-        expect(correction.needsFix, isTrue);
+      final correction = await deps.toolsApi.fetchTagCorrection(
+        account: account,
+        tagId: 88,
+      );
+      expect(correction.postCount, 100);
+      expect(correction.realPostCount, 104);
+      expect(correction.category, PostTagCategory.general);
+      expect(correction.categoryCache, PostTagCategory.species);
+      expect(correction.needsFix, isTrue);
 
-        await deps.toolsApi.fixTagCorrection(account: account, tagId: 88);
-        final fixReq = deps.adapter.requests.last;
-        expect(fixReq.method, 'POST');
-        expect(fixReq.uri.path, '/tags/88/correction.json');
-        expect(fixReq.body, contains('commit=Fix'));
+      await deps.toolsApi.fixTagCorrection(account: account, tagId: 88);
+      final fixReq = deps.adapter.requests.last;
+      expect(fixReq.method, 'POST');
+      expect(fixReq.uri.path, '/tags/88/correction.json');
+      expect(fixReq.body, contains('commit=Fix'));
 
-        final approvals = await deps.toolsApi.fetchPostApprovals(
-          account: account,
-          postId: 90001,
-        );
-        expect(approvals, hasLength(1));
-        expect(approvals.first.userName, 'mod_wolf');
-        expect(approvals.first.postId, 90001);
+      final approvals = await deps.toolsApi.fetchPostApprovals(
+        account: account,
+        postId: 90001,
+      );
+      expect(approvals, hasLength(1));
+      expect(approvals.first.userName, 'mod_wolf');
+      expect(approvals.first.postId, 90001);
 
-        final blacklists = await deps.toolsApi.fetchEmailBlacklists(
-          account: account,
-          domain: 'throwaway.mail',
-        );
-        expect(blacklists, hasLength(1));
-        expect(blacklists.first.domain, 'throwaway.mail');
-        expect(blacklists.first.reason, 'Disposable email provider');
+      final blacklists = await deps.toolsApi.fetchEmailBlacklists(
+        account: account,
+        domain: 'throwaway.mail',
+      );
+      expect(blacklists, hasLength(1));
+      expect(blacklists.first.domain, 'throwaway.mail');
+      expect(blacklists.first.reason, 'Disposable email provider');
 
-        final created = await deps.toolsApi.createTakedown(
-          account: account,
-          email: 'artist@example.com',
-          reason: 'Unauthorized reupload',
-          source: 'https://artist.example',
-          instructions: 'Please remove both posts',
-          postIds: const [12345, 67890],
-          reasonHidden: true,
-        );
-        expect(created.id, 700);
-        expect(created.reasonHidden, isTrue);
-        final tdReq = deps.adapter.requests.last;
-        expect(tdReq.method, 'POST');
-        expect(tdReq.uri.path, '/takedowns.json');
-        expect(tdReq.body, contains('takedown%5Bemail%5D=artist%40example.com'));
-        expect(tdReq.body, contains('takedown%5Bpost_ids%5D%5B%5D=12345'));
-        expect(tdReq.body, contains('takedown%5Bpost_ids%5D%5B%5D=67890'));
-        expect(tdReq.body, contains('takedown%5Breason_hidden%5D=true'));
+      final created = await deps.toolsApi.createTakedown(
+        account: account,
+        email: 'artist@example.com',
+        reason: 'Unauthorized reupload',
+        source: 'https://artist.example',
+        instructions: 'Please remove both posts',
+        postIds: const [12345, 67890],
+        reasonHidden: true,
+      );
+      expect(created.id, 700);
+      expect(created.reasonHidden, isTrue);
+      final tdReq = deps.adapter.requests.last;
+      expect(tdReq.method, 'POST');
+      expect(tdReq.uri.path, '/takedowns.json');
+      expect(tdReq.body, contains('takedown%5Bemail%5D=artist%40example.com'));
+      expect(tdReq.body, contains('takedown%5Bpost_ids%5D%5B%5D=12345'));
+      expect(tdReq.body, contains('takedown%5Bpost_ids%5D%5B%5D=67890'));
+      expect(tdReq.body, contains('takedown%5Breason_hidden%5D=true'));
 
-        // Direct upload whitelist search wraps plain domain queries with *wildcards*.
-        final chanRules = await deps.toolsApi.fetchUploadWhitelists(
-          account: account,
-          domain: '4chan',
-        );
-        expect(
-          deps.adapter.requests.last.uri.queryParameters['search[domain]'],
-          '*4chan*',
-        );
-        expect(chanRules.map((e) => e.id), contains(4));
+      // Direct upload whitelist search wraps plain domain queries with *wildcards*.
+      final chanRules = await deps.toolsApi.fetchUploadWhitelists(
+        account: account,
+        domain: '4chan',
+      );
+      expect(
+        deps.adapter.requests.last.uri.queryParameters['search[domain]'],
+        '*4chan*',
+      );
+      expect(chanRules.map((e) => e.id), contains(4));
 
-        // Client-side matchesQuery matches regex-escaped domains, notes & reasons.
-        final allRules = await deps.toolsApi.fetchAllUploadWhitelists(
-          account: account,
-        );
-        expect(
-          allRules.where((e) => e.matchesQuery('4chan')).map((e) => e.id),
-          unorderedEquals([3, 4]),
-        );
-        expect(
-          allRules.where((e) => e.matchesQuery('i.4cdn.org')).map((e) => e.id),
-          equals([3]),
-        );
-      },
-    );
+      // Client-side matchesQuery matches regex-escaped domains, notes & reasons.
+      final allRules = await deps.toolsApi.fetchAllUploadWhitelists(
+        account: account,
+      );
+      expect(
+        allRules.where((e) => e.matchesQuery('4chan')).map((e) => e.id),
+        unorderedEquals([3, 4]),
+      );
+      expect(
+        allRules.where((e) => e.matchesQuery('i.4cdn.org')).map((e) => e.id),
+        equals([3]),
+      );
+    });
   });
 
   group('TagPreviewSheet & RelatedTagsSheet & TagTypeVersions', () {
@@ -977,6 +973,10 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
+            theme: ThemeData(
+              useMaterial3: true,
+              platform: TargetPlatform.linux,
+            ),
             home: MyUploadsHistoryScreen(
               apiClient: deps.apiClient,
               accountRepository: deps.accountRepo,
@@ -1134,6 +1134,10 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
+            theme: ThemeData(
+              useMaterial3: true,
+              platform: TargetPlatform.linux,
+            ),
             home: UploadWhitelistsBrowserScreen(
               apiClient: deps.apiClient,
               accountRepository: deps.accountRepo,
@@ -1198,7 +1202,10 @@ void main() {
           find.byKey(const ValueKey('whitelist_url_check_result')),
           findsOneWidget,
         );
-        expect(find.textContaining('Allowed (d.furaffinity.net)'), findsOneWidget);
+        expect(
+          find.textContaining('Allowed (d.furaffinity.net)'),
+          findsOneWidget,
+        );
       },
     );
   });
@@ -1245,7 +1252,9 @@ void main() {
         );
 
         // Close bottom sheet
-        Navigator.of(tester.element(find.text('Rule History: conditional_artist'))).pop();
+        Navigator.of(
+          tester.element(find.text('Rule History: conditional_artist')),
+        ).pop();
         await tester.pumpAndSettle();
 
         // Filter to Conditional DNP
@@ -1326,10 +1335,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(
-            of: find.byType(SearchBar),
-            matching: createBtn,
-          ),
+          find.descendant(of: find.byType(SearchBar), matching: createBtn),
           findsNothing,
         );
         expect(find.byTooltip('New Takedown'), findsOneWidget);
@@ -1451,25 +1457,29 @@ void main() {
                 key: ValueKey(label),
                 theme: theme,
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
                   child: child!,
                 ),
                 home: builder(),
               ),
             );
             await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull, reason: 'Overflow in $label');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Overflow in $label',
+            );
             expect(find.byType(ElevatedButton), findsNothing, reason: label);
             final actionPill = find.byType(AppActionPill);
             if (actionPill.evaluate().isNotEmpty) {
-              for (final element in find
-                  .descendant(
-                    of: actionPill,
-                    matching: find.byType(IconButton),
-                  )
-                  .evaluate()) {
+              for (final element
+                  in find
+                      .descendant(
+                        of: actionPill,
+                        matching: find.byType(IconButton),
+                      )
+                      .evaluate()) {
                 final btn = element.widget as IconButton;
                 expect(
                   btn.visualDensity,
@@ -1505,9 +1515,8 @@ void main() {
                 key: ValueKey(label),
                 theme: theme,
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: const TextScaler.linear(2.0)),
                   child: child!,
                 ),
                 home: Scaffold(
@@ -1548,7 +1557,11 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(find.text('Open'));
             await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull, reason: 'Overflow in $label');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Overflow in $label',
+            );
             expect(find.byType(ElevatedButton), findsNothing, reason: label);
           }
         }

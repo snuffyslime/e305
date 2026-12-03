@@ -39,7 +39,8 @@ class SavedSearchesScreen extends StatefulWidget {
   State<SavedSearchesScreen> createState() => _SavedSearchesScreenState();
 }
 
-class _SavedSearchesScreenState extends State<SavedSearchesScreen> {
+class _SavedSearchesScreenState extends State<SavedSearchesScreen>
+    with AppScrollToTopStateMixin {
   late final SiteListingsApi _api = SiteListingsApi(widget.apiClient);
   late final CommunityInteractionsApi _interactionsApi =
       CommunityInteractionsApi(widget.apiClient);
@@ -578,6 +579,7 @@ class _SavedSearchesScreenState extends State<SavedSearchesScreen> {
               child: RefreshIndicator(
                 onRefresh: _load,
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(
                     12,
                     8,
@@ -824,7 +826,8 @@ class PostEventsScreen extends StatefulWidget {
   State<PostEventsScreen> createState() => _PostEventsScreenState();
 }
 
-class _PostEventsScreenState extends State<PostEventsScreen> {
+class _PostEventsScreenState extends State<PostEventsScreen>
+    with AppScrollToTopStateMixin {
   static const int _pageSize = 40;
   static final RegExp _digitsOnly = RegExp(r'^\d+$');
 
@@ -1038,9 +1041,11 @@ class _PostEventsScreenState extends State<PostEventsScreen> {
             error: _error,
             emptyLabel: 'No post events found.',
             onRetry: () => _loadPage(_page, forceRefresh: true),
+            page: _page,
             child: RefreshIndicator(
               onRefresh: () => _loadPage(_page, forceRefresh: true),
               child: ListView.separated(
+                controller: primaryScrollController,
                 padding: EdgeInsets.fromLTRB(
                   12,
                   8,
@@ -1086,7 +1091,9 @@ class _PostEventsScreenState extends State<PostEventsScreen> {
                   final baseHost =
                       widget.accountRepository.activeAccount?.host ??
                       'https://e926.net';
-                  final rawReason = event.extraData['reason']?.toString().trim();
+                  final rawReason = event.extraData['reason']
+                      ?.toString()
+                      .trim();
 
                   return Card(
                     key: ValueKey('post_event_${event.id}'),
@@ -1199,7 +1206,9 @@ class _PostEventsScreenState extends State<PostEventsScreen> {
                                     i++
                                   ) ...[
                                     if (i > 0) const SizedBox(height: 4),
-                                    if (extraEntries[i].startsWith('Reason: ') &&
+                                    if (extraEntries[i].startsWith(
+                                          'Reason: ',
+                                        ) &&
                                         rawReason != null &&
                                         rawReason.isNotEmpty)
                                       DTextView(
@@ -1315,7 +1324,8 @@ class NotesScreen extends StatefulWidget {
   State<NotesScreen> createState() => _NotesScreenState();
 }
 
-class _NotesScreenState extends State<NotesScreen> {
+class _NotesScreenState extends State<NotesScreen>
+    with AppScrollToTopStateMixin {
   static const int _pageSize = 40;
   static final RegExp _digitsOnly = RegExp(r'^\d+$');
 
@@ -1518,9 +1528,11 @@ class _NotesScreenState extends State<NotesScreen> {
               error: _error,
               emptyLabel: 'No notes found.',
               onRetry: () => _loadPage(_page, forceRefresh: true),
+              page: _page,
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page, forceRefresh: true),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(
                     12,
                     8,
@@ -1729,7 +1741,7 @@ class BansScreen extends StatefulWidget {
   State<BansScreen> createState() => _BansScreenState();
 }
 
-class _BansScreenState extends State<BansScreen> {
+class _BansScreenState extends State<BansScreen> with AppScrollToTopStateMixin {
   static const int _pageSize = 40;
 
   static const Map<String, String> _sortLabels = {
@@ -2013,6 +2025,7 @@ class _BansScreenState extends State<BansScreen> {
                 setState(() => _statusFilter = value);
                 _loadPage(1);
               },
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
@@ -2024,9 +2037,11 @@ class _BansScreenState extends State<BansScreen> {
                   error: _error,
                   emptyLabel: 'No bans found.',
                   onRetry: () => _loadPage(_page, forceRefresh: true),
+                  page: _page,
                   child: RefreshIndicator(
                     onRefresh: () => _loadPage(_page, forceRefresh: true),
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(
                         12,
                         8,
@@ -2449,20 +2464,12 @@ class _NoteHeaderPill extends StatelessWidget {
                   child: labelWidget,
                 ),
               )
-            : Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: labelWidget,
-              ),
+            : Center(widthFactor: 1, heightFactor: 1, child: labelWidget),
       ),
     );
 
     if (onTap == null) return visualPill;
 
-    return Semantics(
-      button: true,
-      label: label,
-      child: visualPill,
-    );
+    return Semantics(button: true, label: label, child: visualPill);
   }
 }

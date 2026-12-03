@@ -15,6 +15,7 @@ import '../post_viewer/post_video_player.dart';
 import '../post_viewer/tag_category_colors.dart';
 import '../widgets/cached_post_image.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/glow_shimmer.dart';
 
 /// Coordinates active muted grid video decoders so scrolling through video-heavy
 /// feeds stays smooth and never exhausts mobile hardware video decoders.
@@ -68,6 +69,7 @@ class PostGridTile extends StatefulWidget {
     this.forceSquare = false,
     this.isBlurredByBlacklist = false,
     this.isDimmedViewed = false,
+    this.showNewBadge = false,
     this.animateVideo = false,
     this.borderRadius = 6.0,
     this.badgeDensity = TileBadgeDensity.standard,
@@ -88,6 +90,7 @@ class PostGridTile extends StatefulWidget {
   final bool forceSquare;
   final bool isBlurredByBlacklist;
   final bool isDimmedViewed;
+  final bool showNewBadge;
   final bool animateVideo;
   final double borderRadius;
   final TileBadgeDensity badgeDensity;
@@ -176,7 +179,11 @@ class _PostGridTileState extends State<PostGridTile> {
         colorBlendMode: widget.isDimmedViewed ? BlendMode.modulate : null,
         frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
           if (wasSynchronouslyLoaded) return child;
-          if (frame == null) return const SizedBox.shrink();
+          if (frame == null) {
+            return ExpressiveImageGlowPlaceholder(
+              phaseOffset: (post.id % 11) * 0.08,
+            );
+          }
           return _TileFadeIn(child: child);
         },
         errorBuilder: (_, _, _) => _PlaceholderArt(isSwf: post.isSwf),
@@ -265,10 +272,11 @@ class _PostGridTileState extends State<PostGridTile> {
               final isCompactHeight =
                   tileConstraints.maxHeight < 88.0 * badgeTextScale;
               final isMediaPost = post.isAnimated || post.isSwf;
+              final hasTopRightBadge = isMediaPost || widget.showNewBadge;
               final reserveBottomRightBlacklist =
                   !isUltraShort &&
                   widget.isBlurredByBlacklist &&
-                  isMediaPost &&
+                  hasTopRightBadge &&
                   isCompactHeight;
               final hasFeedMore =
                   !isUltraShort &&
@@ -282,13 +290,38 @@ class _PostGridTileState extends State<PostGridTile> {
                 0.0,
                 tileConstraints.maxWidth - 4.0 - statsRightInset,
               );
+              final showUltraShortNew =
+                  widget.showNewBadge && !widget.isBlurredByBlacklist;
+              final showUltraShortMedia =
+                  isMediaPost &&
+                  !widget.isBlurredByBlacklist &&
+                  (!showUltraShortNew || tileConstraints.maxWidth >= 156.0);
               final ultraShortStatsWidth = math.max(
                 0.0,
                 tileConstraints.maxWidth -
                     8.0 -
                     (widget.isSelectionMode ? 28.0 : 0.0) -
-                    (isMediaPost ? 68.0 : 0.0),
+                    (showUltraShortNew ? 48.0 : 0.0) -
+                    (showUltraShortMedia ? 68.0 : 0.0),
               );
+              final Widget? mediaPill = isMediaPost
+                  ? _OverlayPill(
+                      key: ValueKey('post_tile_media_badge_${post.id}'),
+                      label: _mediaBadgeLabel(post),
+                      icon: post.isVideo
+                          ? Icons.play_arrow_rounded
+                          : post.isSwf
+                          ? Icons.bolt_rounded
+                          : Icons.gif,
+                      density: widget.badgeDensity,
+                    )
+                  : null;
+              final Widget? newPill = widget.showNewBadge
+                  ? _NewPostPill(
+                      postId: post.id,
+                      density: widget.badgeDensity,
+                    )
+                  : null;
               return MediaQuery.withClampedTextScaling(
                 minScaleFactor: 1.0,
                 maxScaleFactor: 1.25,
@@ -313,7 +346,7 @@ class _PostGridTileState extends State<PostGridTile> {
                             ? null
                             : (isCompactHeight
                                   ? Align(
-                                      alignment: isMediaPost
+                                      alignment: hasTopRightBadge
                                           ? Alignment.bottomRight
                                           : Alignment.topRight,
                                       child: Padding(
@@ -372,21 +405,17 @@ class _PostGridTileState extends State<PostGridTile> {
                                   ),
                                 ),
                               ),
-                              if (isMediaPost) ...[
+                              if (showUltraShortNew) ...[
+                                const SizedBox(width: 4),
+                                newPill!,
+                              ],
+                              if (showUltraShortMedia) ...[
                                 const SizedBox(width: 4),
                                 ConstrainedBox(
                                   constraints: const BoxConstraints(
                                     maxWidth: 64,
                                   ),
-                                  child: _OverlayPill(
-                                    label: _mediaBadgeLabel(post),
-                                    icon: post.isVideo
-                                        ? Icons.play_arrow_rounded
-                                        : post.isSwf
-                                        ? Icons.bolt_rounded
-                                        : Icons.gif,
-                                    density: widget.badgeDensity,
-                                  ),
+                                  child: mediaPill!,
                                 ),
                               ],
                             ] else ...[
@@ -404,22 +433,32 @@ class _PostGridTileState extends State<PostGridTile> {
                         left: 4,
                         child: _buildSelectBadge(post.id, colors),
                       ),
-                    if (isMediaPost)
+                    if (hasTopRightBadge)
                       Positioned(
                         top: 4,
                         left: widget.isSelectionMode ? 32 : 4,
                         right: 4,
                         child: Align(
                           alignment: Alignment.topRight,
-                          child: _OverlayPill(
-                            label: _mediaBadgeLabel(post),
-                            icon: post.isVideo
-                                ? Icons.play_arrow_rounded
-                                : post.isSwf
-                                ? Icons.bolt_rounded
-                                : Icons.gif,
-                            density: widget.badgeDensity,
-                          ),
+                          child: (newPill != null && mediaPill != null)
+                              ? (isCompactHeight
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(child: mediaPill),
+                                          const SizedBox(width: 4),
+                                          newPill,
+                                        ],
+                                      )
+                                    : Wrap(
+                                        alignment: WrapAlignment.end,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 4,
+                                        runSpacing: 4,
+                                        children: [newPill, mediaPill],
+                                      ))
+                              : (newPill ?? mediaPill!),
                         ),
                       ),
                     Positioned(
@@ -617,8 +656,53 @@ String _formatCompactTileStat(int count, TileBadgeDensity density) {
   return '$count';
 }
 
+class _NewPostPill extends StatelessWidget {
+  const _NewPostPill({
+    required this.postId,
+    required this.density,
+  });
+
+  final int postId;
+  final TileBadgeDensity density;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final padding = density == TileBadgeDensity.standard
+        ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+        : const EdgeInsets.symmetric(horizontal: 4, vertical: 4);
+
+    return DecoratedBox(
+      key: ValueKey('post_tile_new_badge_$postId'),
+      decoration: ShapeDecoration(
+        color: colors.primary,
+        shape: StadiumBorder(
+          side: BorderSide(color: colors.onPrimary.withValues(alpha: 0.2)),
+        ),
+      ),
+      child: Padding(
+        padding: padding,
+        child: Text(
+          'NEW',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          softWrap: false,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onPrimary,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+            height: 1.1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _OverlayPill extends StatelessWidget {
   const _OverlayPill({
+    super.key,
     required this.label,
     required this.icon,
     required this.density,

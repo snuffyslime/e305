@@ -31,30 +31,26 @@ const List<PostFlagReasonOption> kStandardPostFlagReasons = [
   PostFlagReasonOption(
     reasonName: 'inferior',
     title: 'Inferior / Duplicate',
-    description:
-        'A superior (larger, less compressed, or artist-fixed) version already exists. Requires the superior parent post ID.',
+    description: 'A superior (larger, less compressed, or artist-fixed) version already exists. Requires the superior parent post ID.',
     icon: Icons.filter_none_rounded,
     requiresParentId: true,
   ),
   PostFlagReasonOption(
     reasonName: 'uploading_guidelines',
     title: 'Uploading Guidelines / Artistic Standards',
-    description:
-        'Fails site uploading guidelines, artistic standards, quality, or relevancy. Personal dislike is not a valid reason.',
+    description: 'Fails site uploading guidelines, artistic standards, quality, or relevancy. Personal dislike is not a valid reason.',
     icon: Icons.rule_rounded,
   ),
   PostFlagReasonOption(
     reasonName: 'dnp_artist',
     title: 'Do Not Post Artist',
-    description:
-        'The artist is on the Avoid Posting (DNP) list. Check conditional DNP rules for exceptions.',
+    description: 'The artist is on the Avoid Posting (DNP) list. Check conditional DNP rules for exceptions.',
     icon: Icons.block_rounded,
   ),
   PostFlagReasonOption(
     reasonName: 'pay_content',
     title: 'Paywalled Content',
-    description:
-        'Patreon leaks, commercial packs, or subscription-only content (excludes artist-published promos).',
+    description: 'Patreon leaks, commercial packs, or subscription-only content (excludes artist-published promos).',
     icon: Icons.paid_outlined,
   ),
   PostFlagReasonOption(
@@ -66,7 +62,8 @@ const List<PostFlagReasonOption> kStandardPostFlagReasons = [
   PostFlagReasonOption(
     reasonName: 'previously_deleted',
     title: 'Previously Deleted',
-    description: 'Reupload of a post that was previously deleted from the site.',
+    description:
+        'Reupload of a post that was previously deleted from the site.',
     icon: Icons.delete_sweep_outlined,
   ),
   PostFlagReasonOption(
@@ -102,6 +99,7 @@ class PostFlagBanner extends StatefulWidget {
     required this.account,
     required this.postId,
     this.api,
+    this.autoLoad = true,
     this.onOpenAppeals,
     this.onOpenPostId,
     this.onOpenUser,
@@ -111,6 +109,7 @@ class PostFlagBanner extends StatefulWidget {
   final SiteAccount account;
   final int postId;
   final PostHistoryFlagReplacementApi? api;
+  final bool autoLoad;
   final VoidCallback? onOpenAppeals;
   final void Function(int postId)? onOpenPostId;
   final void Function(String username)? onOpenUser;
@@ -124,13 +123,15 @@ class _PostFlagBannerState extends State<PostFlagBanner> {
   CancelToken? _cancelToken;
   List<PostFlagItem> _flags = const [];
   bool _isLoading = true;
+  bool _hasLoaded = false;
+  bool _isFetching = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _api = widget.api ?? PostHistoryFlagReplacementApi(widget.apiClient);
-    if (!_hydrateFromCache()) {
+    if (!_hydrateFromCache() && widget.autoLoad) {
       _loadFlags();
     }
   }
@@ -138,11 +139,31 @@ class _PostFlagBannerState extends State<PostFlagBanner> {
   @override
   void didUpdateWidget(covariant PostFlagBanner oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.postId != widget.postId ||
-        oldWidget.account.id != widget.account.id) {
+    final postOrAccountChanged =
+        oldWidget.postId != widget.postId ||
+        oldWidget.account.id != widget.account.id;
+    if (postOrAccountChanged) {
+      _hasLoaded = false;
+      _isFetching = false;
+      _flags = const [];
+      _error = null;
+      _isLoading = true;
       if (!_hydrateFromCache()) {
+        if (widget.autoLoad) {
+          _loadFlags();
+        } else {
+          _cancelToken?.cancel('Inactive');
+        }
+      }
+      return;
+    }
+    if (!oldWidget.autoLoad && widget.autoLoad) {
+      if (!_hasLoaded && !_isFetching && !_hydrateFromCache()) {
         _loadFlags();
       }
+    } else if (oldWidget.autoLoad && !widget.autoLoad && _isFetching) {
+      _cancelToken?.cancel('Inactive');
+      _isFetching = false;
     }
   }
 
@@ -156,6 +177,8 @@ class _PostFlagBannerState extends State<PostFlagBanner> {
     _cancelToken?.cancel('CacheHit');
     _flags = cached;
     _isLoading = false;
+    _hasLoaded = true;
+    _isFetching = false;
     _error = null;
     return true;
   }
@@ -170,6 +193,7 @@ class _PostFlagBannerState extends State<PostFlagBanner> {
     _cancelToken?.cancel('Reload');
     final token = CancelToken();
     _cancelToken = token;
+    _isFetching = true;
 
     setState(() {
       _isLoading = true;
@@ -188,18 +212,22 @@ class _PostFlagBannerState extends State<PostFlagBanner> {
         PostViewCache.instance.putFlags(widget.account, widget.postId, active);
       }
       if (!mounted || token.isCancelled) return;
+      _isFetching = false;
+      _hasLoaded = true;
       setState(() {
         _flags = active;
         _isLoading = false;
       });
     } on ApiException catch (error) {
       if (!mounted || token.isCancelled) return;
+      _isFetching = false;
       setState(() {
         _error = error.message;
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted || token.isCancelled) return;
+      _isFetching = false;
       setState(() {
         _error = '$error';
         _isLoading = false;
@@ -272,7 +300,11 @@ class _PostFlagBannerState extends State<PostFlagBanner> {
                 IconButton(
                   tooltip: 'Retry loading flag reason',
                   onPressed: _loadFlags,
-                  icon: Icon(Icons.refresh_rounded, size: 18, color: accentColor),
+                  icon: Icon(
+                    Icons.refresh_rounded,
+                    size: 18,
+                    color: accentColor,
+                  ),
                 ),
               ],
             ),
@@ -447,9 +479,7 @@ class _FlagPostSheetBodyState extends State<_FlagPostSheetBody> {
         return;
       }
       if (parentId == widget.postId) {
-        setState(
-          () => _error = 'Parent Post ID must be a different post.',
-        );
+        setState(() => _error = 'Parent Post ID must be a different post.');
         return;
       }
     }
@@ -549,10 +579,7 @@ class _FlagPostSheetBodyState extends State<_FlagPostSheetBody> {
                     curve: Curves.easeOutCubic,
                     child: requiresParent
                         ? Padding(
-                            padding: const EdgeInsets.only(
-                              top: 4,
-                              bottom: 12,
-                            ),
+                            padding: const EdgeInsets.only(top: 4, bottom: 12),
                             child: TextField(
                               key: const ValueKey('flag_post_parent_id_field'),
                               controller: _parentIdController,
@@ -561,8 +588,7 @@ class _FlagPostSheetBodyState extends State<_FlagPostSheetBody> {
                               decoration: const InputDecoration(
                                 labelText: 'Parent Post ID (required)',
                                 hintText: 'e.g. 123456',
-                                helperText:
-                                    'ID of the superior or original post so favorites transfer cleanly.',
+                                helperText: 'ID of the superior or original post so favorites transfer cleanly.',
                                 prefixIcon: Icon(Icons.account_tree_outlined),
                                 border: OutlineInputBorder(),
                               ),
@@ -579,8 +605,7 @@ class _FlagPostSheetBodyState extends State<_FlagPostSheetBody> {
                     maxLines: 4,
                     decoration: const InputDecoration(
                       labelText: 'Additional note (optional)',
-                      hintText:
-                          'Extra context for approvers (source link, details, etc.)',
+                      hintText: 'Extra context for approvers (source link, details, etc.)',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -734,7 +759,8 @@ class AppealsScreen extends StatefulWidget {
   State<AppealsScreen> createState() => _AppealsScreenState();
 }
 
-class _AppealsScreenState extends State<AppealsScreen> {
+class _AppealsScreenState extends State<AppealsScreen>
+    with AppScrollToTopStateMixin {
   static const List<String> _statusOptions = [
     'pending',
     'partial',
@@ -883,6 +909,8 @@ class _AppealsScreenState extends State<AppealsScreen> {
                           if (_selectedStatus != null) {
                             setState(() => _selectedStatus = null);
                             _loadPage(1);
+                          } else {
+                            scrollToTop();
                           }
                         },
                       ),
@@ -894,8 +922,7 @@ class _AppealsScreenState extends State<AppealsScreen> {
                           selected: _selectedStatus == status,
                           onSelected: (selected) {
                             setState(
-                              () =>
-                                  _selectedStatus = selected ? status : null,
+                              () => _selectedStatus = selected ? status : null,
                             );
                             _loadPage(1);
                           },
@@ -904,10 +931,7 @@ class _AppealsScreenState extends State<AppealsScreen> {
                         FilterChip(
                           key: const ValueKey('appeals_filter_only_mine'),
                           backgroundColor: colors.surfaceContainerHigh,
-                          avatar: const Icon(
-                            Icons.person_outline,
-                            size: 16,
-                          ),
+                          avatar: const Icon(Icons.person_outline, size: 16),
                           label: const Text('Mine only'),
                           selected: _onlyMine,
                           onSelected: (selected) {
@@ -934,6 +958,7 @@ class _AppealsScreenState extends State<AppealsScreen> {
                         child: RefreshIndicator(
                           onRefresh: () => _loadPage(_page),
                           child: ListView.separated(
+                            controller: primaryScrollController,
                             padding: EdgeInsets.fromLTRB(
                               16,
                               8,
@@ -1237,7 +1262,9 @@ class _AppealDetailSheetState extends State<_AppealDetailSheet> {
             ),
             const SizedBox(height: 4),
             DTextView(
-              text: _appeal.reason.isEmpty ? '(No reason provided)' : _appeal.reason,
+              text: _appeal.reason.isEmpty
+                  ? '(No reason provided)'
+                  : _appeal.reason,
               baseHost: widget.account.host,
               onOpenPostId: widget.onOpenPostId,
             ),

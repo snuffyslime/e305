@@ -190,11 +190,10 @@ const double kBottomChromeElevation = 3;
 
 /// Whether the visible `[ ‹ Page N › ]` page switcher pill should be shown.
 ///
-/// Desktop platforms (`Linux`, `Windows`, `macOS`) display the pager pill for
-/// mouse/pointer interaction; phone/mobile platforms (`Android`, `iOS`) hide
-/// the page switcher everywhere and use horizontal swipe gestures instead.
-bool shouldShowPageSwitcher(BuildContext context) =>
-    isDesktopPlatform(Theme.of(context).platform);
+/// The page switcher pill is disabled everywhere across both desktop and mobile
+/// platforms; users switch pages via horizontal swipe gestures or keyboard
+/// shortcuts (`Ctrl+←/→`, `Alt+←/→`, `PageUp/PageDown`, `Ctrl+G`).
+bool shouldShowPageSwitcher(BuildContext context) => false;
 
 OverlayEntry? _activeTransientPageOverlay;
 

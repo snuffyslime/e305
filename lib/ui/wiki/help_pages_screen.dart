@@ -46,7 +46,8 @@ class HelpPagesScreen extends StatefulWidget {
   State<HelpPagesScreen> createState() => _HelpPagesScreenState();
 }
 
-class _HelpPagesScreenState extends State<HelpPagesScreen> {
+class _HelpPagesScreenState extends State<HelpPagesScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   CancelToken? _cancelToken;
 
@@ -209,6 +210,7 @@ class _HelpPagesScreenState extends State<HelpPagesScreen> {
                   child: RefreshIndicator(
                     onRefresh: _loadHelpPages,
                     child: ListView(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(
                         12,
                         4,
@@ -216,7 +218,7 @@ class _HelpPagesScreenState extends State<HelpPagesScreen> {
                         listingBottomDockClearanceFor(
                           context,
                           hasSearchBar: true,
-                          hasTopRow: false,
+                          hasTopRow: true,
                         ),
                       ),
                       children: [
@@ -266,7 +268,9 @@ class _HelpPagesScreenState extends State<HelpPagesScreen> {
                                                     fontFamily: 'monospace',
                                                   ),
                                             ),
-                                            if (page.relatedSlugs.isNotEmpty) ...[
+                                            if (page
+                                                .relatedSlugs
+                                                .isNotEmpty) ...[
                                               const SizedBox(height: 8),
                                               AppStatusPill(
                                                 label:
@@ -495,8 +499,7 @@ class _NativeHelpPageSheetBodyState extends State<_NativeHelpPageSheetBody> {
     final help = _helpPage;
     final wiki = _wikiPage;
     final heading =
-        help?.displayTitle ??
-        '$_currentIdOrName'.replaceAll('_', ' ');
+        help?.displayTitle ?? '$_currentIdOrName'.replaceAll('_', ' ');
 
     return Column(
       key: const ValueKey('native_help_page_sheet'),
@@ -584,10 +587,7 @@ class _NativeHelpPageSheetBodyState extends State<_NativeHelpPageSheetBody> {
                       for (final slug in help.relatedSlugs)
                         ActionChip(
                           key: ValueKey('help_related_chip_$slug'),
-                          avatar: const Icon(
-                            Icons.article_outlined,
-                            size: 16,
-                          ),
+                          avatar: const Icon(Icons.article_outlined, size: 16),
                           label: Text(
                             _formatSlugLabel(slug),
                             maxLines: 1,

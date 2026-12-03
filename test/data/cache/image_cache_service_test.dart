@@ -568,4 +568,289 @@ void main() {
       expect(cache2.hasDiskEntry(url2), isTrue);
     },
   );
+
+  group('ImageCacheService priority-aware download scheduler', () {
+    test(
+      'high-priority visible fetches run immediately ahead of queued low-priority preloads and pause new low dispatches while active',
+      () async {
+        const low1 = 'https://static1.e621.net/data/preview/low1.jpg';
+        const low2 = 'https://static1.e621.net/data/preview/low2.jpg';
+        const low3 = 'https://static1.e621.net/data/preview/low3.jpg';
+        const high1 = 'https://static1.e621.net/data/sample/high1.jpg';
+        const high2 = 'https://static1.e621.net/data/sample/high2.jpg';
+
+        final startedOrder = <String>[];
+        final gates = <String, Completer<void>>{
+          low1: Completer<void>(),
+          low2: Completer<void>(),
+          low3: Completer<void>(),
+          high1: Completer<void>(),
+          high2: Completer<void>(),
+        };
+
+        final cache = ImageCacheService(
+          maxHighPriorityConcurrency: 2,
+          maxLowPriorityConcurrency: 1,
+          fetcher: (url, headers, onProgress) async {
+            startedOrder.add(url);
+            await gates[url]!.future;
+            return _kTinyPng;
+          },
+        );
+        addTearDown(cache.dispose);
+
+        // Enqueue 3 low-priority preloads: low1 starts (1 slot), low2 & low3 queue.
+        final fLow1 = cache.getImageBytes(low1, priority: ImageFetchPriority.low);
+        final fLow2 = cache.getImageBytes(low2, priority: ImageFetchPriority.low);
+        final fLow3 = cache.getImageBytes(low3, priority: ImageFetchPriority.low);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(startedOrder, [low1]);
+        expect(cache.debugActiveLowCount, 1);
+        expect(cache.debugQueuedLowCount, 2);
+
+        // Two visible high-priority images arrive: they start IMMEDIATELY
+        // without waiting for low1, using dedicated high-priority slots.
+        final fHigh1 = cache.getImageBytes(
+          high1,
+          priority: ImageFetchPriority.high,
+        );
+        final fHigh2 = cache.getImageBytes(
+          high2,
+          priority: ImageFetchPriority.high,
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(startedOrder, [low1, high1, high2]);
+        expect(cache.debugActiveHighCount, 2);
+
+        // Finishing low1 while high1 & high2 are still active MUST NOT dispatch
+        // low2 or low3 yet (low-priority dispatching stays paused!).
+        gates[low1]!.complete();
+        await fLow1;
+        await Future<void>.delayed(Duration.zero);
+
+        expect(startedOrder, [low1, high1, high2]);
+        expect(cache.debugActiveLowCount, 0);
+        expect(cache.debugQueuedLowCount, 2);
+
+        // Finish high1 (high2 still active) -> low preloads stay paused.
+        gates[high1]!.complete();
+        await fHigh1;
+        await Future<void>.delayed(Duration.zero);
+        expect(startedOrder, [low1, high1, high2]);
+
+        // Finish high2 -> high queue & active count reach 0 -> low2 resumes!
+        gates[high2]!.complete();
+        await fHigh2;
+        await Future<void>.delayed(Duration.zero);
+        expect(startedOrder, [low1, high1, high2, low2]);
+        expect(cache.debugActiveLowCount, 1);
+        expect(cache.debugQueuedLowCount, 1);
+
+        gates[low2]!.complete();
+        await fLow2;
+        await Future<void>.delayed(Duration.zero);
+        expect(startedOrder, [low1, high1, high2, low2, low3]);
+
+        gates[low3]!.complete();
+        await fLow3;
+        expect(cache.debugActiveHighCount, 0);
+        expect(cache.debugActiveLowCount, 0);
+        expect(cache.debugQueuedHighCount, 0);
+        expect(cache.debugQueuedLowCount, 0);
+      },
+    );
+
+    test(
+      'requesting a queued low-priority URL at high priority promotes it immediately and deduplicates the fetch',
+      () async {
+        const low1 = 'https://static1.e621.net/data/preview/p_low1.jpg';
+        const low2 = 'https://static1.e621.net/data/preview/p_low2.jpg';
+        const promotedUrl =
+            'https://static1.e621.net/data/preview/p_promoted.jpg';
+
+        final startedOrder = <String>[];
+        final requestCounts = <String, int>{};
+        final gates = <String, Completer<void>>{
+          low1: Completer<void>(),
+          low2: Completer<void>(),
+          promotedUrl: Completer<void>(),
+        };
+
+        final cache = ImageCacheService(
+          maxHighPriorityConcurrency: 2,
+          maxLowPriorityConcurrency: 1,
+          fetcher: (url, headers, onProgress) async {
+            startedOrder.add(url);
+            requestCounts[url] = (requestCounts[url] ?? 0) + 1;
+            await gates[url]!.future;
+            return _kTinyPng;
+          },
+        );
+        addTearDown(cache.dispose);
+
+        // low1 occupies the single low slot; low2 and promotedUrl are queued behind it.
+        final fLow1 = cache.getImageBytes(low1, priority: ImageFetchPriority.low);
+        final fLow2 = cache.getImageBytes(low2, priority: ImageFetchPriority.low);
+        final fLowPromoted = cache.getImageBytes(
+          promotedUrl,
+          priority: ImageFetchPriority.low,
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(startedOrder, [low1]);
+        expect(cache.debugQueuedLowCount, 2);
+
+        // User scrolls / swipes onto promotedUrl -> high-priority request promotes
+        // it out of _lowQueue and dispatches it immediately ahead of low2!
+        final fHighPromoted = cache.getImageBytes(
+          promotedUrl,
+          priority: ImageFetchPriority.high,
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(startedOrder, [low1, promotedUrl]);
+        expect(cache.debugActiveHighCount, 1);
+        expect(cache.debugQueuedLowCount, 1);
+
+        gates[promotedUrl]!.complete();
+        final results = await Future.wait([fLowPromoted, fHighPromoted]);
+        expect(results[0], equals(_kTinyPng));
+        expect(results[1], equals(_kTinyPng));
+        expect(requestCounts[promotedUrl], 1);
+
+        // Complete remaining low-priority fetches cleanly.
+        gates[low1]!.complete();
+        await fLow1;
+        await Future<void>.delayed(Duration.zero);
+        expect(startedOrder, [low1, promotedUrl, low2]);
+        gates[low2]!.complete();
+        await fLow2;
+      },
+    );
+
+    test(
+      'CachedPostImageProvider preserves identical ImageCache keys across priorities and promotes queued low URLs via obtainKey',
+      () async {
+        const low1 = 'https://static1.e621.net/data/sample/key_low1.jpg';
+        const target = 'https://static1.e621.net/data/sample/key_target.jpg';
+
+        final started = <String>[];
+        final gates = <String, Completer<void>>{
+          low1: Completer<void>(),
+          target: Completer<void>(),
+        };
+
+        final cache = ImageCacheService(
+          maxHighPriorityConcurrency: 2,
+          maxLowPriorityConcurrency: 1,
+          fetcher: (url, headers, onProgress) async {
+            started.add(url);
+            await gates[url]!.future;
+            return _kTinyPng;
+          },
+        );
+        addTearDown(cache.dispose);
+
+        final lowProvider = CachedPostImageProvider(
+          target,
+          cacheService: cache,
+          priority: ImageFetchPriority.low,
+        );
+        final highProvider = CachedPostImageProvider(
+          target,
+          cacheService: cache,
+          priority: ImageFetchPriority.high,
+        );
+
+        // Identical Flutter ImageCache keys regardless of priority.
+        expect(lowProvider == highProvider, isTrue);
+        expect(lowProvider.hashCode, equals(highProvider.hashCode));
+
+        // Queue target behind low1 at low priority.
+        final f1 = cache.getImageBytes(low1, priority: ImageFetchPriority.low);
+        final f2 = cache.getImageBytes(
+          target,
+          priority: ImageFetchPriority.low,
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(started, [low1]);
+
+        // Resolving highProvider promotes target immediately even if ImageCache
+        // already holds an in-flight stream from lowProvider!
+        await highProvider.obtainKey(ImageConfiguration.empty);
+        await Future<void>.delayed(Duration.zero);
+        expect(started, [low1, target]);
+
+        gates[target]!.complete();
+        gates[low1]!.complete();
+        await Future.wait([f1, f2]);
+      },
+    );
+
+    test(
+      'preloadUrls runs at low priority and skips cancelled queued items without dropping promoted high-priority URLs',
+      () async {
+        const activeHigh = 'https://static1.e621.net/data/sample/vis.jpg';
+        const preA = 'https://static1.e621.net/data/preview/pre_a.jpg';
+        const preB = 'https://static1.e621.net/data/preview/pre_b.jpg';
+
+        final started = <String>[];
+        final gates = <String, Completer<void>>{
+          activeHigh: Completer<void>(),
+          preA: Completer<void>(),
+          preB: Completer<void>(),
+        };
+
+        final cache = ImageCacheService(
+          maxHighPriorityConcurrency: 2,
+          maxLowPriorityConcurrency: 2,
+          fetcher: (url, headers, onProgress) async {
+            started.add(url);
+            await gates[url]!.future;
+            return _kTinyPng;
+          },
+        );
+        addTearDown(cache.dispose);
+
+        // Start a visible high-priority download first.
+        final fHigh = cache.getImageBytes(
+          activeHigh,
+          priority: ImageFetchPriority.high,
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(started, [activeHigh]);
+
+        // Launch preloadUrls while activeHigh is downloading -> stays queued.
+        var cancelled = false;
+        final preloadFuture = cache.preloadUrls(
+          const [preA, preB],
+          maxConcurrency: 2,
+          isCancelled: () => cancelled,
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(started, [activeHigh]);
+        expect(cache.debugQueuedLowCount, 2);
+
+        // Promote preA to high (visible on screen) and cancel preload batch.
+        final fPromotedA = cache.getImageBytes(
+          preA,
+          priority: ImageFetchPriority.high,
+        );
+        cancelled = true;
+        await Future<void>.delayed(Duration.zero);
+
+        // preA dispatched immediately at high priority; preB stays queued.
+        expect(started, [activeHigh, preA]);
+
+        gates[activeHigh]!.complete();
+        gates[preA]!.complete();
+        await Future.wait([fHigh, fPromotedA, preloadFuture]);
+
+        // Cancelled preB was never fetched from the network!
+        expect(started, [activeHigh, preA]);
+      },
+    );
+  });
 }

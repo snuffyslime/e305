@@ -3,11 +3,16 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../system/completion_notification_service.dart';
+
 /// Bridge to Android's `DownloadForegroundService` notification channel
 /// (`org.snuffyslime.e305/background_downloads`).
 ///
-/// Safe no-op on non-Android platforms and in unit/widget tests without native
-/// plugin bindings — never throws `MissingPluginException`.
+/// On iOS, macOS, Linux, and Windows, [finishJob] posts a lightweight OS
+/// completion notification through [CompletionNotificationService]
+/// (`UNUserNotificationCenter`, freedesktop D-Bus, Windows tray balloon)
+/// instead. Safe no-op in unit/widget tests (`FLUTTER_TEST`) and without
+/// native plugin bindings — never throws `MissingPluginException`.
 abstract class BackgroundDownloadNotifier {
   static const String channelName = 'org.snuffyslime.e305/background_downloads';
 
@@ -84,12 +89,17 @@ class MethodChannelBackgroundDownloadNotifier
     this.updateThrottle = const Duration(milliseconds: 350),
     DateTime Function()? clock,
     this.isAndroidOverride,
+    this._completionNotifications,
   }) : _channel =
            channel ??
            const MethodChannel(BackgroundDownloadNotifier.channelName),
        _clock = clock ?? DateTime.now;
 
   final MethodChannel _channel;
+  final CompletionNotificationService? _completionNotifications;
+
+  CompletionNotificationService get _effectiveCompletionNotifications =>
+      _completionNotifications ?? CompletionNotificationService.instance;
   final Duration updateThrottle;
   final DateTime Function() _clock;
   final bool? isAndroidOverride;
@@ -276,7 +286,21 @@ class MethodChannelBackgroundDownloadNotifier
     bool showResult = true,
   }) async {
     _lastUpdateAt.remove(jobId);
-    if (!_isAndroid) return;
+    if (!_isAndroid) {
+      if (showResult) {
+        try {
+          await _effectiveCompletionNotifications.notifyDownloadFinished(
+            jobId: jobId,
+            title: title,
+            subtitle: subtitle,
+            success: success,
+          );
+        } catch (_) {
+          // Non-fatal: completion notifications are best-effort.
+        }
+      }
+      return;
+    }
     _ensureMethodCallHandler();
     await _invokeSafe('finishJob', <String, dynamic>{
       'jobId': jobId,

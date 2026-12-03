@@ -100,15 +100,22 @@ void main() {
   group('NetworkSecurity.parseLaunchableHttpUrl & isSameOrigin', () {
     test('only permits http/https URLs with non-empty host', () {
       expect(
-        NetworkSecurity.parseLaunchableHttpUrl('https://e621.net/posts/1')?.host,
+        NetworkSecurity.parseLaunchableHttpUrl('https://e621.net/posts/1')
+            ?.host,
         'e621.net',
       );
       expect(
         NetworkSecurity.parseLaunchableHttpUrl('http://localhost:3000')?.port,
         3000,
       );
-      expect(NetworkSecurity.parseLaunchableHttpUrl('javascript:alert(1)'), isNull);
-      expect(NetworkSecurity.parseLaunchableHttpUrl('file:///etc/passwd'), isNull);
+      expect(
+        NetworkSecurity.parseLaunchableHttpUrl('javascript:alert(1)'),
+        isNull,
+      );
+      expect(
+        NetworkSecurity.parseLaunchableHttpUrl('file:///etc/passwd'),
+        isNull,
+      );
       expect(NetworkSecurity.parseLaunchableHttpUrl('intent://open'), isNull);
       expect(NetworkSecurity.parseLaunchableHttpUrl('tel:+123456'), isNull);
       expect(NetworkSecurity.parseLaunchableHttpUrl('https://'), isNull);
@@ -165,76 +172,144 @@ void main() {
       expect(sanitized, isNot(contains('hf_secretTokenValue123')));
     });
 
-    test('summarizes DioException without leaking request URL or query params', () {
-      final err = DioException(
-        requestOptions: RequestOptions(
-          path: 'https://generativelanguage.googleapis.com/v1beta?key=AIzaSecret123',
-        ),
-        response: Response(
-          requestOptions: RequestOptions(path: '/v1beta'),
-          statusCode: 401,
-        ),
-        type: DioExceptionType.badResponse,
-        message:
-            'The request returned an invalid status code of 401 for https://generativelanguage.googleapis.com/v1beta?key=AIzaSecret123',
-      );
-      final msg = NetworkSecurity.sanitizeErrorMessage(err);
-      expect(msg, 'HTTP 401 (bad response).');
-      expect(msg, isNot(contains('AIzaSecret123')));
-      expect(msg, isNot(contains('?key=')));
-    });
+    test(
+      'summarizes DioException without leaking request URL or query params',
+      () {
+        final err = DioException(
+          requestOptions: RequestOptions(
+            path: 'https://generativelanguage.googleapis.com/v1beta?key=AIzaSecret123',
+          ),
+          response: Response(
+            requestOptions: RequestOptions(path: '/v1beta'),
+            statusCode: 401,
+          ),
+          type: DioExceptionType.badResponse,
+          message: 'The request returned an invalid status code of 401 for https://generativelanguage.googleapis.com/v1beta?key=AIzaSecret123',
+        );
+        final msg = NetworkSecurity.sanitizeErrorMessage(err);
+        expect(msg, 'HTTP 401 (bad response).');
+        expect(msg, isNot(contains('AIzaSecret123')));
+        expect(msg, isNot(contains('?key=')));
+      },
+    );
   });
 
   group('NetworkSecurity SHA-256 and path containment', () {
-    test('sha256BytesHex and sha256FileHex match FIPS 180-4 test vectors', () async {
-      expect(
-        NetworkSecurity.sha256BytesHex(utf8.encode('')),
-        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-      );
-      expect(
-        NetworkSecurity.sha256BytesHex(utf8.encode('abc')),
-        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-      );
+    test(
+      'sha256BytesHex and sha256FileHex match FIPS 180-4 test vectors',
+      () async {
+        expect(
+          NetworkSecurity.sha256BytesHex(utf8.encode('')),
+          'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        );
+        expect(
+          NetworkSecurity.sha256BytesHex(utf8.encode('abc')),
+          'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+        );
 
-      final tmpDir = Directory.systemTemp.createTempSync('e305_sha_test_');
-      addTearDown(() => tmpDir.deleteSync(recursive: true));
-      final f = File('${tmpDir.path}/sample.txt')..writeAsStringSync('abc');
-      expect(
-        await NetworkSecurity.sha256FileHex(f),
-        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-      );
-    });
+        final tmpDir = Directory.systemTemp.createTempSync('e305_sha_test_');
+        addTearDown(() => tmpDir.deleteSync(recursive: true));
+        final f = File('${tmpDir.path}/sample.txt')..writeAsStringSync('abc');
+        expect(
+          await NetworkSecurity.sha256FileHex(f),
+          'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+        );
+      },
+    );
 
-    test('isPathWithinDirectory blocks parent traversal and symlink escapes', () {
-      final tmpDir = Directory.systemTemp.createTempSync('e305_path_test_');
-      addTearDown(() => tmpDir.deleteSync(recursive: true));
+    test(
+      'isPathWithinDirectory blocks parent traversal and symlink escapes',
+      () {
+        final tmpDir = Directory.systemTemp.createTempSync('e305_path_test_');
+        addTearDown(() => tmpDir.deleteSync(recursive: true));
 
-      final root = Directory('${tmpDir.path}/root')..createSync();
-      final outside = Directory('${tmpDir.path}/outside')..createSync();
-      final outsideFile = File('${outside.path}/secret.txt')
-        ..writeAsStringSync('secret');
+        final root = Directory('${tmpDir.path}/root')..createSync();
+        final outside = Directory('${tmpDir.path}/outside')..createSync();
+        final outsideFile = File('${outside.path}/secret.txt')
+          ..writeAsStringSync('secret');
 
-      expect(
-        NetworkSecurity.isPathWithinDirectory(
-          '${root.path}/sub/image.png',
-          root.path,
-        ),
-        isTrue,
-      );
-      expect(
-        NetworkSecurity.isPathWithinDirectory(
-          '${outside.path}/secret.txt',
-          root.path,
-        ),
-        isFalse,
-      );
+        expect(
+          NetworkSecurity.isPathWithinDirectory(
+            '${root.path}/sub/image.png',
+            root.path,
+          ),
+          isTrue,
+        );
+        expect(
+          NetworkSecurity.isPathWithinDirectory(
+            '${outside.path}/secret.txt',
+            root.path,
+          ),
+          isFalse,
+        );
 
-      final symlinkFile = Link('${root.path}/escape_link.txt')
-        ..createSync(outsideFile.path);
-      expect(
-        NetworkSecurity.isPathWithinDirectory(symlinkFile.path, root.path),
-        isFalse,
-      );
-    });
+        final symlinkFile = Link('${root.path}/escape_link.txt')
+          ..createSync(outsideFile.path);
+        expect(
+          NetworkSecurity.isPathWithinDirectory(symlinkFile.path, root.path),
+          isFalse,
+        );
+
+        // Non-existent intermediate directory followed by `..` traversal must be rejected.
+        expect(
+          NetworkSecurity.isPathWithinDirectory(
+            '${root.path}/nonexistent/../../outside/secret.txt',
+            root.path,
+          ),
+          isFalse,
+        );
+        expect(
+          NetworkSecurity.isPathWithinDirectory(
+            '${root.path}/../outside/new_file.txt',
+            root.path,
+          ),
+          isFalse,
+        );
+        expect(
+          NetworkSecurity.isPathWithinDirectory(
+            '${root.path}/nonexistent/./image.png',
+            root.path,
+          ),
+          isFalse,
+        );
+        expect(
+          NetworkSecurity.isPathWithinDirectory(
+            '${root.path}/nonexistent/..',
+            root.path,
+          ),
+          isFalse,
+        );
+        expect(
+          NetworkSecurity.isPathWithinDirectory(root.path, root.path),
+          isFalse,
+        );
+        expect(
+          NetworkSecurity.isPathWithinDirectory(
+            '${root.path}_evil/image.png',
+            root.path,
+          ),
+          isFalse,
+        );
+
+        // Broken symlink pointing outside must be rejected.
+        final brokenLink = Link('${root.path}/broken_link.txt')
+          ..createSync('${outside.path}/does_not_exist.txt');
+        expect(
+          NetworkSecurity.isPathWithinDirectory(brokenLink.path, root.path),
+          isFalse,
+        );
+
+        // Ancestor directory symlink escaping root must be rejected for non-existent child.
+        final dirLink = Link('${root.path}/dir_escape')
+          ..createSync(outside.path);
+        expect(
+          NetworkSecurity.isPathWithinDirectory(
+            '${dirLink.path}/new_file.txt',
+            root.path,
+          ),
+          isFalse,
+        );
+      },
+    );
   });
 }

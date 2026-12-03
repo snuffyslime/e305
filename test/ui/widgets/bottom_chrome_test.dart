@@ -46,7 +46,10 @@ void main() {
                       tooltip: 'More',
                       icon: const Icon(Icons.more_vert_rounded),
                       itemBuilder: (_) => const [
-                        PopupMenuItem<String>(value: 'a', child: Text('Option A')),
+                        PopupMenuItem<String>(
+                          value: 'a',
+                          child: Text('Option A'),
+                        ),
                       ],
                     ),
                     ListingSortMenuButton<String>(
@@ -72,9 +75,9 @@ void main() {
 
         expect(tester.takeException(), isNull);
         final pillSize = tester.getSize(find.byType(AppActionPill));
-        expect(pillSize.width, greaterThanOrEqualTo(kBottomChromePillHeight));
+        expect(pillSize.height, greaterThanOrEqualTo(kBottomChromePillHeight));
         expect(
-          pillSize.height,
+          pillSize.width,
           greaterThanOrEqualTo(kBottomChromeIconButtonSize * 5),
         );
 
@@ -84,7 +87,7 @@ void main() {
         );
         expect(iconButtons, findsNWidgets(5));
 
-        double? prevTop;
+        double? prevLeft;
         for (final element in iconButtons.evaluate()) {
           final rect = tester.getRect(find.byWidget(element.widget));
           expect(
@@ -92,14 +95,16 @@ void main() {
             const Size.square(kBottomChromeIconButtonSize),
             reason: 'Expected 44x44 uniform slot for ${element.widget}',
           );
-          if (prevTop != null) {
+          if (prevLeft != null) {
             expect(
-              rect.top,
-              greaterThanOrEqualTo(prevTop + kBottomChromeIconButtonSize - 0.5),
-              reason: 'AppActionPill buttons should stack vertically',
+              rect.left,
+              greaterThanOrEqualTo(
+                prevLeft + kBottomChromeIconButtonSize - 0.5,
+              ),
+              reason: 'AppActionPill buttons should lay out horizontally by default',
             );
           }
-          prevTop = rect.top;
+          prevLeft = rect.left;
         }
       },
     );
@@ -174,9 +179,9 @@ void main() {
             expect(side, isNot(BorderSide.none));
             expect(side!.width, greaterThan(0));
 
-            final focusedSide = barWidget.side?.resolve(
-              const {WidgetState.focused},
-            );
+            final focusedSide = barWidget.side?.resolve(const {
+              WidgetState.focused,
+            });
             expect(
               focusedSide,
               side,
@@ -191,7 +196,8 @@ void main() {
             expect(
               focusedSide?.color,
               isNot(_themeFor(themeName).colorScheme.primary),
-              reason: 'AppBottomSearchBar must not draw a primary blue focus ring',
+              reason:
+                  'AppBottomSearchBar must not draw a primary blue focus ring',
             );
           }
         }
@@ -199,7 +205,7 @@ void main() {
     );
 
     testWidgets(
-      'AppBottomSearchBar does not render a 2dp primary focus ring when tapped and focused',
+      'AppBottomSearchBar keeps its surface unchanged when tapped and focused',
       (tester) async {
         final controller = TextEditingController();
         final focusNode = FocusNode();
@@ -228,12 +234,20 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          await tester.tap(find.byKey(ValueKey('focus_check_bar_$themeName')));
+          final search = find.byKey(ValueKey('focus_check_bar_$themeName'));
+          final size = tester.getSize(search);
+          await tester.tap(search);
           await tester.pumpAndSettle();
           expect(focusNode.hasFocus, isTrue);
+          expect(tester.getSize(search), size);
 
-          final bar = tester.widget<SearchBar>(
-            find.byKey(ValueKey('focus_check_bar_$themeName')),
+          final bar = tester.widget<SearchBar>(search);
+          final ink = tester.widget<InkWell>(
+            find.descendant(of: search, matching: find.byType(InkWell)).first,
+          );
+          expect(
+            ink.overlayColor?.resolve(const {WidgetState.focused}),
+            Colors.transparent,
           );
           final unfocusedSide = bar.side?.resolve(const {});
           final focusedSide = bar.side?.resolve(const {WidgetState.focused});
@@ -341,7 +355,10 @@ void main() {
 
         final mirroredPagerRect = tester.getRect(find.byType(AppPagerPill));
         final mirroredActionRect = tester.getRect(find.byType(AppActionPill));
-        expect(mirroredActionRect.center.dx, lessThan(mirroredPagerRect.center.dx));
+        expect(
+          mirroredActionRect.center.dx,
+          lessThan(mirroredPagerRect.center.dx),
+        );
       },
     );
 
@@ -392,7 +409,9 @@ void main() {
                                   ),
                                   IconButton(
                                     onPressed: () {},
-                                    icon: const Icon(Icons.bookmark_add_rounded),
+                                    icon: const Icon(
+                                      Icons.bookmark_add_rounded,
+                                    ),
                                   ),
                                   ListingCreateButton(
                                     label: 'Create',
@@ -431,38 +450,27 @@ void main() {
               pagerRect.overlaps(actionRect),
               isFalse,
               reason:
-                  'Vertical AppActionPill should never collide with AppPagerPill ($themeName mirrored=$mirrored)',
+                  'Horizontal AppActionPill should never collide with AppPagerPill ($themeName mirrored=$mirrored)',
             );
             expect(
-              actionRect.height,
-              greaterThan(actionRect.width),
-              reason: 'AppActionPill with 3 actions should be vertical',
+              actionRect.width,
+              greaterThan(actionRect.height),
+              reason: 'AppActionPill with 3 actions should be horizontal',
             );
-            if (mirrored) {
-              expect(
-                actionRect.right,
-                lessThanOrEqualTo(pagerRect.left + 0.5),
-                reason: 'Left-handed mode puts vertical action pill on the left',
-              );
-            } else {
-              expect(
-                pagerRect.right,
-                lessThanOrEqualTo(actionRect.left + 0.5),
-                reason: 'Right-handed mode puts vertical action pill on the right',
-              );
-            }
             expect(
-              (pagerRect.bottom - actionRect.bottom).abs(),
-              lessThanOrEqualTo(1.0),
-              reason: 'Pager and vertical action pill align along bottom edge',
+              pagerRect.bottom,
+              lessThanOrEqualTo(actionRect.top + 0.5),
+              reason: 'Narrow 320dp utility row stacks pager above horizontal action pill',
             );
 
             if (themeName == 'amoled') {
               final pillMaterial = tester.widget<Material>(
-                find.descendant(
-                  of: find.byType(AppActionPill),
-                  matching: find.byType(Material),
-                ).first,
+                find
+                    .descendant(
+                      of: find.byType(AppActionPill),
+                      matching: find.byType(Material),
+                    )
+                    .first,
               );
               final side = (pillMaterial.shape! as StadiumBorder).side;
               expect(side.width, greaterThan(0));
@@ -473,14 +481,15 @@ void main() {
     );
 
     testWidgets(
-      'AppLeftHandedModeScope automatically mirrors ListingBottomSearchDock vertical action pill to the left',
+      'AppLeftHandedModeScope automatically mirrors ListingBottomSearchDock action pill to the left',
       (tester) async {
         final controller = TextEditingController();
         addTearDown(controller.dispose);
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark),
+            theme: buildAppTheme(brightness: Brightness.dark)
+                .copyWith(platform: TargetPlatform.linux),
             home: AppLeftHandedModeScope(
               leftHandedMode: true,
               child: Scaffold(
@@ -523,8 +532,8 @@ void main() {
 
         final actionRect = tester.getRect(find.byType(AppActionPill));
         final pagerRect = tester.getRect(find.byType(AppPagerPill));
-        expect(actionRect.width, closeTo(kBottomChromePillHeight, 0.5));
-        expect(actionRect.height, greaterThan(actionRect.width));
+        expect(actionRect.height, closeTo(kBottomChromePillHeight, 0.5));
+        expect(actionRect.width, greaterThan(actionRect.height));
         expect(actionRect.right, lessThanOrEqualTo(pagerRect.left + 0.5));
       },
     );
@@ -940,9 +949,8 @@ void main() {
           await tester.pumpWidget(
             MaterialApp(
               key: ValueKey('desktop_pill_$platform'),
-              theme: buildAppTheme(
-                brightness: Brightness.dark,
-              ).copyWith(platform: platform),
+              theme: buildAppTheme(brightness: Brightness.dark)
+                  .copyWith(platform: platform),
               home: Scaffold(
                 body: Center(child: AppActionPill(actions: buildActions())),
               ),
@@ -982,7 +990,9 @@ void main() {
             if (prevLeft != null) {
               expect(
                 rect.left,
-                greaterThanOrEqualTo(prevLeft + kBottomChromeIconButtonSize - 0.5),
+                greaterThanOrEqualTo(
+                  prevLeft + kBottomChromeIconButtonSize - 0.5,
+                ),
               );
             }
             prevLeft = rect.left;
@@ -996,9 +1006,8 @@ void main() {
           await tester.pumpWidget(
             MaterialApp(
               key: ValueKey('mobile_pill_$platform'),
-              theme: buildAppTheme(
-                brightness: Brightness.dark,
-              ).copyWith(platform: platform),
+              theme: buildAppTheme(brightness: Brightness.dark)
+                  .copyWith(platform: platform),
               home: Scaffold(
                 body: Center(child: AppActionPill(actions: buildActions())),
               ),
@@ -1009,19 +1018,19 @@ void main() {
 
           final pillSize = tester.getSize(find.byType(AppActionPill));
           expect(
-            pillSize.width,
+            pillSize.height,
             closeTo(kBottomChromePillHeight, 1.0),
-            reason: '$platform AppActionPill should be 48dp wide',
+            reason: '$platform AppActionPill should be 48dp tall',
           );
           expect(
-            pillSize.height,
+            pillSize.width,
             greaterThanOrEqualTo(kBottomChromeIconButtonSize * 3),
-            reason: '$platform AppActionPill should stack vertically',
+            reason: '$platform AppActionPill should lay out horizontally',
           );
           expect(
             find.descendant(
               of: find.byType(AppActionPill),
-              matching: find.byType(Column),
+              matching: find.byType(Row),
             ),
             findsOneWidget,
           );
@@ -1030,9 +1039,8 @@ void main() {
         // Explicit axis override wins over platform default.
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(
-              brightness: Brightness.light,
-            ).copyWith(platform: TargetPlatform.linux),
+            theme: buildAppTheme(brightness: Brightness.light)
+                .copyWith(platform: TargetPlatform.linux),
             home: Scaffold(
               body: Center(
                 child: AppActionPill(
@@ -1049,9 +1057,8 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(
-              brightness: Brightness.light,
-            ).copyWith(platform: TargetPlatform.android),
+            theme: buildAppTheme(brightness: Brightness.light)
+                .copyWith(platform: TargetPlatform.android),
             home: Scaffold(
               body: Center(
                 child: AppActionPill(
@@ -1076,11 +1083,7 @@ void main() {
         final controller = TextEditingController(text: 'fox');
         addTearDown(controller.dispose);
 
-        const viewports = [
-          Size(320, 640),
-          Size(412, 800),
-          Size(1280, 800),
-        ];
+        const viewports = [Size(320, 640), Size(412, 800), Size(1280, 800)];
 
         for (final themeName in const ['light', 'dark', 'amoled']) {
           for (final viewport in viewports) {
@@ -1094,9 +1097,8 @@ void main() {
                     key: ValueKey(
                       'desktop_matrix_${themeName}_${viewport.width}_${textScale}_$mirrored',
                     ),
-                    theme: _themeFor(
-                      themeName,
-                    ).copyWith(platform: TargetPlatform.linux),
+                    theme: _themeFor(themeName)
+                        .copyWith(platform: TargetPlatform.linux),
                     home: MediaQuery(
                       data: MediaQueryData(
                         size: viewport,
@@ -1175,17 +1177,22 @@ void main() {
                     lessThanOrEqualTo(1.0),
                   );
                   if (mirrored) {
-                    expect(actionRect.right, lessThanOrEqualTo(pagerRect.left + 0.5));
+                    expect(
+                      actionRect.right,
+                      lessThanOrEqualTo(pagerRect.left + 0.5),
+                    );
                   } else {
-                    expect(pagerRect.right, lessThanOrEqualTo(actionRect.left + 0.5));
+                    expect(
+                      pagerRect.right,
+                      lessThanOrEqualTo(actionRect.left + 0.5),
+                    );
                   }
                 } else if (viewport.width <= 320) {
                   // Narrow desktop: stacks onto two rows cleanly above search bar.
                   expect(
                     pagerRect.bottom,
                     lessThanOrEqualTo(actionRect.top + 0.5),
-                    reason:
-                        'Narrow desktop window should stack pager above horizontal action pill',
+                    reason: 'Narrow desktop window should stack pager above horizontal action pill',
                   );
                 }
               }
@@ -1195,42 +1202,39 @@ void main() {
       },
     );
 
-    test(
-      'buildAppTheme configures crisp M3 keyboard focus highlights across Light, Dark, and AMOLED',
-      () {
-        for (final themeName in const ['light', 'dark', 'amoled']) {
-          final theme = _themeFor(themeName);
-          final primary = theme.colorScheme.primary;
+    test('buildAppTheme configures crisp M3 keyboard focus highlights across Light, Dark, and AMOLED', () {
+      for (final themeName in const ['light', 'dark', 'amoled']) {
+        final theme = _themeFor(themeName);
+        final primary = theme.colorScheme.primary;
 
-          expect(theme.focusColor.r, closeTo(primary.r, 0.01));
-          expect(theme.focusColor.g, closeTo(primary.g, 0.01));
-          expect(theme.focusColor.b, closeTo(primary.b, 0.01));
-          expect(theme.focusColor.a, greaterThanOrEqualTo(0.14));
+        expect(theme.focusColor.r, closeTo(primary.r, 0.01));
+        expect(theme.focusColor.g, closeTo(primary.g, 0.01));
+        expect(theme.focusColor.b, closeTo(primary.b, 0.01));
+        expect(theme.focusColor.a, greaterThanOrEqualTo(0.14));
 
-          final unfocusedSearchSide = theme.searchBarTheme.side?.resolve(
-            const {},
-          );
-          final focusedSearchSide = theme.searchBarTheme.side?.resolve(
-            const {WidgetState.focused},
-          );
-          expect(focusedSearchSide, unfocusedSearchSide);
-          expect(focusedSearchSide?.color, isNot(primary));
-          expect(focusedSearchSide?.width, 1.0);
+        final unfocusedSearchSide = theme.searchBarTheme.side?.resolve(
+          const {},
+        );
+        final focusedSearchSide = theme.searchBarTheme.side?.resolve(const {
+          WidgetState.focused,
+        });
+        expect(focusedSearchSide, unfocusedSearchSide);
+        expect(focusedSearchSide?.color, isNot(primary));
+        expect(focusedSearchSide?.width, 1.0);
 
-          final focusedIconSide = theme.iconButtonTheme.style?.side?.resolve(
-            const {WidgetState.focused},
-          );
-          expect(focusedIconSide?.color, primary);
-          expect(focusedIconSide?.width, 2);
+        final focusedIconSide = theme.iconButtonTheme.style?.side?.resolve(
+          const {WidgetState.focused},
+        );
+        expect(focusedIconSide?.color, primary);
+        expect(focusedIconSide?.width, 2);
 
-          final focusedChipSide = WidgetStateProperty.resolveAs<BorderSide?>(
-            theme.chipTheme.side,
-            const {WidgetState.focused},
-          );
-          expect(focusedChipSide?.color, primary);
-          expect(focusedChipSide?.width, 2);
-        }
-      },
-    );
+        final focusedChipSide = WidgetStateProperty.resolveAs<BorderSide?>(
+          theme.chipTheme.side,
+          const {WidgetState.focused},
+        );
+        expect(focusedChipSide?.color, primary);
+        expect(focusedChipSide?.width, 2);
+      }
+    });
   });
 }

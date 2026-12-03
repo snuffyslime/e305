@@ -17,6 +17,7 @@ import '../../data/history/view_history_repository.dart';
 import '../../data/posts/post_detail.dart';
 import '../../data/posts/post_summary.dart';
 import '../../data/posts/search_filters.dart';
+import '../../data/posts/search_fork_sessions.dart';
 import '../../data/settings/app_settings.dart';
 import '../tags/tag_autocomplete.dart';
 
@@ -75,7 +76,7 @@ class PostSearchController extends ChangeNotifier {
     _accountRepository.addListener(_onAccountRepositoryChanged);
   }
 
-  static const int maxNumericPage = 750;
+  static const int maxNumericPage = SearchForkBranchSnapshot.maxNumericPage;
   static const int defaultPrefetchPageCount = 3;
   static const int maxCachedPages = 12;
   static const int _maxChainedInfiniteFetches = 2;
@@ -137,10 +138,12 @@ class PostSearchController extends ChangeNotifier {
   CancelToken? _loadMoreCancelToken;
   Future<List<PostSummary>>? _inFlightLoadMoreFuture;
   bool _isSilentInitialSectionLoad = false;
+  bool _isSearchFork = false;
   String? _errorMessage;
   String? _warningMessage;
 
-  String? _lastAccountSnapshot;
+  _SearchAccountIdentity? _lastAccountSnapshot;
+  _ForkPostRequests? _forkPostRequests;
   CancelToken? _feedCancelToken;
   CancelToken? _preloadCancelToken;
   CancelToken? _autocompleteCancelToken;
@@ -151,6 +154,120 @@ class PostSearchController extends ChangeNotifier {
 
   List<PostSummary> get posts => List.unmodifiable(_posts);
   int get postCount => _posts.length;
+
+  bool get canForkSearch =>
+      _section == SearchSection.search &&
+      !_isLoading &&
+      _errorMessage == null &&
+      _posts.isNotEmpty;
+
+  /// Starts an independent browsing branch from the current search results.
+  /// The branch retains only its own visited pages and makes no search signals.
+  PostSearchController forkSearch() {
+    assert(canForkSearch);
+    final fork = _newSearchFork()
+      .._rawQuery = _rawQuery
+      .._filters = _filters
+      .._activeRandomSeed = _activeRandomSeed
+      .._currentPage = _currentPage
+      .._posts.addAll(_posts);
+    if (_isInfiniteViewMode) {
+      fork._seedInfiniteStateFromPosts(
+        _posts,
+        page: _infiniteLoadedPage,
+        hasMoreOverride: _infiniteHasMore,
+      );
+      fork._infiniteKeysetLowestId = _infiniteKeysetLowestId;
+      for (final entry in _pageCache.entries) {
+        fork._cachePage(
+          entry.key,
+          List<PostSummary>.of(entry.value),
+          _pageRequestParams[entry.key] ?? '${entry.key}',
+        );
+      }
+    } else {
+      fork._cachePage(
+        _currentPage,
+        List<PostSummary>.of(_posts),
+        _pageRequestParams[_currentPage] ?? '$_currentPage',
+      );
+    }
+    return fork;
+  }
+
+  PostSearchController _newSearchFork() =>
+      PostSearchController(
+          accountRepository: _accountRepository,
+          apiClient: _apiClient,
+          shouldUseLowDataThumbnailMode: _shouldUseLowDataThumbnailMode,
+          infiniteViewMode: _isInfiniteViewMode,
+          pageSize: _pageSize,
+        )
+        .._isSearchFork = true
+        .._forkPostRequests = _forkPostRequests ??= _ForkPostRequests(
+          _apiClient,
+        );
+
+  /// Starts with the saved query but lets the active account load fresh posts.
+  PostSearchController prepareSavedSearchFork(
+    SearchForkBranchSnapshot snapshot,
+  ) => _newSearchFork()
+    .._rawQuery = snapshot.query
+    .._filters = snapshot.filters
+    .._activeRandomSeed = snapshot.randomSeed;
+
+  Future<void> loadSavedForkPage(SearchForkBranchSnapshot snapshot) async {
+    assert(_isSearchFork);
+    final load = _fetchFirstPage(
+      targetPage: snapshot.page,
+      pageParam: snapshot.pageParam,
+    );
+    final request = _feedCancelToken;
+    await load;
+    if (snapshot.pageParam != '1' &&
+        request != null &&
+        identical(request, _feedCancelToken) &&
+        !request.isCancelled &&
+        !_disposed &&
+        _errorMessage == null &&
+        _posts.isEmpty) {
+      await _fetchFirstPage();
+    }
+  }
+
+  SearchForkBranchSnapshot snapshotSearchFork({int? anchorPostId}) {
+    assert(_isSearchFork);
+    var page = _errorMessage == null ? _currentPage : 1;
+    final anchor = _errorMessage == null ? anchorPostId : null;
+    if (_isInfiniteViewMode && anchor != null) {
+      for (final entry in _pageCache.entries) {
+        if (entry.value.any((post) => post.id == anchor)) {
+          page = entry.key;
+          break;
+        }
+      }
+    }
+    return SearchForkBranchSnapshot(
+      query: _rawQuery,
+      filters: _filters,
+      page: page,
+      pageParam: _errorMessage == null
+          ? (_pageRequestParams[page] ?? '$page')
+          : '1',
+      anchorPostId: anchor,
+      randomSeed: isRandomOrderActive ? _activeRandomSeed : null,
+    );
+  }
+
+  /// Results retained in this fork's current stream or visited page cache.
+  List<PostSummary> get loadedForkPosts {
+    assert(_isSearchFork);
+    if (_isInfiniteViewMode) return posts;
+    return {
+      for (final page in _pageCache.values)
+        for (final post in page) post.id: post,
+    }.values.toList(growable: false);
+  }
 
   int indexOfPost(int postId, {required int preferredIndex}) {
     if (preferredIndex >= 0 &&
@@ -189,6 +306,7 @@ class PostSearchController extends ChangeNotifier {
   int get currentPage => _currentPage;
   bool get isInfiniteViewMode => _isInfiniteViewMode;
   bool get isLoading => _isLoading;
+  bool get isInitialSectionLoading => _isSilentInitialSectionLoad;
   bool get isLoadingMore => _isLoadingMore;
   bool get hasMore => _isInfiniteViewMode ? _infiniteHasMore : canGoNext;
   int get infiniteLoadedPage => _infiniteLoadedPage;
@@ -198,7 +316,9 @@ class PostSearchController extends ChangeNotifier {
     if (_isLoading || _isSilentInitialSectionLoad) {
       return false;
     }
-    if (_posts.isEmpty && (!isFeedSection || _errorMessage != null)) return false;
+    if (_posts.isEmpty && (!isFeedSection || _errorMessage != null)) {
+      return false;
+    }
     if (_isLocalFeed && _posts.length < _pageSize) return false;
     if (_usesNumericPaging && _currentPage >= maxNumericPage) return false;
     final cachedNext = _pageCache[_currentPage + 1];
@@ -266,11 +386,8 @@ class PostSearchController extends ChangeNotifier {
 
   bool get _isLocalFeed => _isLocalFollowedFeed || isHistorySection;
 
-  String? _snapshotFor(SiteAccount? account) {
-    if (account == null) return null;
-    final keyHash = Object.hash(account.apiKey, account.apiKey?.length ?? 0);
-    return '${account.id}|${account.host}|${account.username ?? ''}|$keyHash';
-  }
+  _SearchAccountIdentity? _snapshotFor(SiteAccount? account) =>
+      account == null ? null : _searchAccountIdentity(account);
 
   void _onAccountRepositoryChanged() {
     final nextSnapshot = _snapshotFor(_accountRepository.activeAccount);
@@ -303,7 +420,7 @@ class PostSearchController extends ChangeNotifier {
     _warningMessage = null;
     notifyListeners();
 
-    if (nextSnapshot != null) {
+    if (nextSnapshot != null && !_isSearchFork) {
       unawaited(loadInitial());
     }
   }
@@ -405,7 +522,9 @@ class PostSearchController extends ChangeNotifier {
   Future<List<PostSummary>> loadMoreInfinite({
     required int currentVisibleIndex,
   }) async {
-    if (_disposed || !_isInfiniteViewMode || (_posts.isEmpty && !isFeedSection)) {
+    if (_disposed ||
+        !_isInfiniteViewMode ||
+        (_posts.isEmpty && !isFeedSection)) {
       return const [];
     }
     final clampedIndex = currentVisibleIndex.clamp(0, _posts.length);
@@ -432,7 +551,10 @@ class PostSearchController extends ChangeNotifier {
     required int chainDepth,
   }) async {
     final account = _accountRepository.activeAccount;
-    if (account == null || _disposed || !_isInfiniteViewMode || !_infiniteHasMore) {
+    if (account == null ||
+        _disposed ||
+        !_isInfiniteViewMode ||
+        !_infiniteHasMore) {
       return const [];
     }
     final query = _buildQuery(_rawQuery, _filters);
@@ -541,6 +663,7 @@ class PostSearchController extends ChangeNotifier {
         }
         final advanced = _infiniteLoadedPage == targetPage;
         if (advanced &&
+            !_isSearchFork &&
             _isInfiniteViewMode &&
             _infiniteHasMore &&
             !_isLoading &&
@@ -616,7 +739,10 @@ class PostSearchController extends ChangeNotifier {
   }
 
   void _preloadInfiniteAheadThumbnails(int currentVisibleIndex) {
-    if (_disposed || !_isInfiniteViewMode || !_shouldPreload() || _posts.isEmpty) {
+    if (_disposed ||
+        !_isInfiniteViewMode ||
+        !_shouldPreload() ||
+        _posts.isEmpty) {
       return;
     }
     final start = currentVisibleIndex.clamp(0, _posts.length);
@@ -643,7 +769,9 @@ class PostSearchController extends ChangeNotifier {
 
     if (_infinitePreloadedUrls.length > _maxTrackedPreloadedUrls) {
       final excess = _infinitePreloadedUrls.length - _maxTrackedPreloadedUrls;
-      final toRemove = _infinitePreloadedUrls.take(excess).toList(growable: false);
+      final toRemove = _infinitePreloadedUrls
+          .take(excess)
+          .toList(growable: false);
       _infinitePreloadedUrls.removeAll(toRemove);
     }
 
@@ -657,6 +785,7 @@ class PostSearchController extends ChangeNotifier {
       if (newGridUrls.isNotEmpty) {
         await _imageCacheService.preloadUrls(
           newGridUrls,
+          priority: ImageFetchPriority.low,
           isCancelled: isCancelled,
         );
         if (isCancelled()) return;
@@ -673,6 +802,7 @@ class PostSearchController extends ChangeNotifier {
         await _imageCacheService.preloadUrls(
           newViewerUrls,
           maxConcurrency: 4,
+          priority: ImageFetchPriority.low,
           isCancelled: () => isCancelled() || !_shouldPreloadViewerImages(),
         );
       }
@@ -681,11 +811,7 @@ class PostSearchController extends ChangeNotifier {
 
   void _saveCurrentSectionState() {
     if (_pageCache.isEmpty) return;
-    final keepPages = <int>{
-      _currentPage - 1,
-      _currentPage,
-      _currentPage + 1,
-    };
+    final keepPages = <int>{_currentPage - 1, _currentPage, _currentPage + 1};
     final trimmedCache = <int, List<PostSummary>>{};
     final trimmedParams = <int, String>{};
     for (final page in keepPages) {
@@ -786,10 +912,11 @@ class PostSearchController extends ChangeNotifier {
         _feedActiveTasteTags = List<FeedTopTag>.from(saved.feedActiveTasteTags);
       }
     } else {
-      // Keep currently displayed posts on screen until the new section's
-      // first page arrives silently so users never hit a blocking loading view.
-      // Guard `canGoNext` until page 1 of this new section arrives so previous
-      // section posts cannot trigger phantom page-2 cursors.
+      // Clear stale posts from the previous section and enter loading state
+      // immediately so the UI paints static loading placeholders on the very
+      // first frame of switching menus (zero delay before async init/fetch).
+      _posts.clear();
+      _isLoading = true;
       _isSilentInitialSectionLoad = true;
       _resetInfiniteStreamState(cancelInFlight: false);
       _pageCache.clear();
@@ -843,7 +970,9 @@ class PostSearchController extends ChangeNotifier {
       }
     }
     for (final state in _sectionStates.values) {
-      final savedIndex = state.posts.indexWhere((post) => post.id == updated.id);
+      final savedIndex = state.posts.indexWhere(
+        (post) => post.id == updated.id,
+      );
       if (savedIndex >= 0) {
         state.posts[savedIndex] = updated;
       }
@@ -872,8 +1001,8 @@ class PostSearchController extends ChangeNotifier {
           if (entry.key != PostTagCategory.meta &&
               entry.key != PostTagCategory.invalid)
             ...entry.value
-      else
-        ...feedReasonTagsForPost(post.id),
+          else
+            ...feedReasonTagsForPost(post.id),
     ];
 
     _feedSeenPostIds.add(post.id);
@@ -1049,7 +1178,10 @@ class PostSearchController extends ChangeNotifier {
     final targetPage = _currentPage - 1;
     if (_restoreCachedPage(targetPage)) return;
 
-    if (!_isLocalFeed && !_usesNumericPaging && targetPage > maxNumericPage && _posts.isNotEmpty) {
+    if (!_isLocalFeed &&
+        !_usesNumericPaging &&
+        targetPage > maxNumericPage &&
+        _posts.isNotEmpty) {
       var highestId = _posts.first.id;
       for (final post in _posts) {
         if (post.id > highestId) highestId = post.id;
@@ -1205,7 +1337,9 @@ class PostSearchController extends ChangeNotifier {
 
   bool _hasRandomOrderTokenInQuery(String rawText) {
     for (final token in rawText.trim().split(RegExp(r'\s+'))) {
-      final normalized = token.replaceFirst(RegExp(r'^[~-]+'), '').toLowerCase();
+      final normalized = token
+          .replaceFirst(RegExp(r'^[~-]+'), '')
+          .toLowerCase();
       if (normalized == 'order:random') return true;
     }
     return false;
@@ -1213,7 +1347,9 @@ class PostSearchController extends ChangeNotifier {
 
   bool _hasRandseedTokenInQuery(String rawText) {
     for (final token in rawText.trim().split(RegExp(r'\s+'))) {
-      final normalized = token.replaceFirst(RegExp(r'^[~-]+'), '').toLowerCase();
+      final normalized = token
+          .replaceFirst(RegExp(r'^[~-]+'), '')
+          .toLowerCase();
       if (normalized.startsWith('randseed:')) return true;
     }
     return false;
@@ -1223,7 +1359,9 @@ class PostSearchController extends ChangeNotifier {
     final trimmed = rawText.trim();
     if (trimmed.isEmpty) return false;
     for (final token in trimmed.split(RegExp(r'\s+'))) {
-      final normalized = token.replaceFirst(RegExp(r'^[~-]+'), '').toLowerCase();
+      final normalized = token
+          .replaceFirst(RegExp(r'^[~-]+'), '')
+          .toLowerCase();
       if (normalized.startsWith('order:')) {
         return true;
       }
@@ -1235,7 +1373,9 @@ class PostSearchController extends ChangeNotifier {
     final trimmed = rawText.trim();
     if (trimmed.isEmpty) return false;
     for (final token in trimmed.split(RegExp(r'\s+'))) {
-      final normalized = token.replaceFirst(RegExp(r'^[~-]+'), '').toLowerCase();
+      final normalized = token
+          .replaceFirst(RegExp(r'^[~-]+'), '')
+          .toLowerCase();
       if (normalized.startsWith('status:')) {
         return true;
       }
@@ -1393,18 +1533,25 @@ class PostSearchController extends ChangeNotifier {
     }
 
     final query = _buildQuery(_rawQuery, _filters);
-    final posts = await _apiClient.fetchPosts(
+    final tags = _remoteTagsForQuery(query);
+    final thumbnail = _shouldUseLowDataThumbnailMode();
+    final forkRequests = _isSearchFork ? _forkPostRequests : null;
+    final fetchPosts = forkRequests?.fetchPosts ?? _apiClient.fetchPosts;
+    final posts = await fetchPosts(
       account: account,
-      tags: _remoteTagsForQuery(query),
+      tags: tags,
       page: pageParam,
       limit: _pageSize,
-      lowDataThumbnailMode: _shouldUseLowDataThumbnailMode(),
+      lowDataThumbnailMode: thumbnail,
       cancelToken: cancelToken,
     );
     return _filterApprovedIfNeeded(posts);
   }
 
-  Future<void> _fetchFirstPage() async {
+  Future<void> _fetchFirstPage({
+    int targetPage = 1,
+    String pageParam = '1',
+  }) async {
     final account = _accountRepository.activeAccount;
     if (account == null) return;
 
@@ -1433,7 +1580,7 @@ class PostSearchController extends ChangeNotifier {
     _isSilentInitialSectionLoad = false;
     _errorMessage = null;
     _warningMessage = null;
-    _currentPage = 1;
+    _currentPage = targetPage;
     _pageCache.clear();
     _pageRequestParams.clear();
     notifyListeners();
@@ -1442,8 +1589,8 @@ class PostSearchController extends ChangeNotifier {
     try {
       final fetched = await _loadPostsForPage(
         account: account,
-        targetPage: 1,
-        pageParam: '1',
+        targetPage: targetPage,
+        pageParam: pageParam,
         cancelToken: cancelToken,
       );
       if (cancelToken.isCancelled || _disposed) return;
@@ -1451,8 +1598,8 @@ class PostSearchController extends ChangeNotifier {
       _posts
         ..clear()
         ..addAll(fetched);
-      _cachePage(1, List<PostSummary>.from(fetched), '1');
-      _seedInfiniteStateFromPosts(fetched, page: 1);
+      _cachePage(targetPage, List<PostSummary>.from(fetched), pageParam);
+      _seedInfiniteStateFromPosts(fetched, page: targetPage);
       succeeded = true;
     } on ApiException catch (error) {
       if (error.isCancelled || cancelToken.isCancelled || _disposed) return;
@@ -1482,7 +1629,8 @@ class PostSearchController extends ChangeNotifier {
         if (succeeded) {
           if (_isInfiniteViewMode) {
             _preloadInfiniteAheadThumbnails(0);
-            if (_infiniteHasMore &&
+            if (!_isSearchFork &&
+                _infiniteHasMore &&
                 _posts.length <= _pageSize &&
                 !_shouldUseLowDataThumbnailMode()) {
               unawaited(loadMoreInfinite(currentVisibleIndex: 0));
@@ -1557,10 +1705,26 @@ class PostSearchController extends ChangeNotifier {
     }
 
     final account = _accountRepository.activeAccount;
-    if (account == null) return;
+    if (account == null) {
+      if (!hasExistingSectionPosts &&
+          (_isLoading || _isSilentInitialSectionLoad)) {
+        _isLoading = false;
+        _isSilentInitialSectionLoad = false;
+        notifyListeners();
+      }
+      return;
+    }
 
     final query = _buildQuery(_rawQuery, _filters);
-    if (!_isLocalFeed && query.exceedsTagLimit) return;
+    if (!_isLocalFeed && query.exceedsTagLimit) {
+      if (!hasExistingSectionPosts &&
+          (_isLoading || _isSilentInitialSectionLoad)) {
+        _isLoading = false;
+        _isSilentInitialSectionLoad = false;
+        notifyListeners();
+      }
+      return;
+    }
 
     _cancelBackgroundPreload();
     _feedCancelToken?.cancel('Superseded by silent section refresh');
@@ -1593,6 +1757,7 @@ class PostSearchController extends ChangeNotifier {
           previousCached.length != fetched.length ||
           !_samePostIds(previousCached, fetched);
 
+      _isLoading = false;
       _isSilentInitialSectionLoad = false;
       _posts
         ..clear()
@@ -1620,6 +1785,7 @@ class PostSearchController extends ChangeNotifier {
       }
     } on ApiException catch (error) {
       if (error.isCancelled || cancelToken.isCancelled || _disposed) return;
+      _isLoading = false;
       _isSilentInitialSectionLoad = false;
       if (!hasExistingSectionPosts) {
         _posts.clear();
@@ -1627,7 +1793,11 @@ class PostSearchController extends ChangeNotifier {
         notifyListeners();
       }
     } finally {
-      if (!cancelToken.isCancelled && !_disposed && _isSilentInitialSectionLoad) {
+      if (!cancelToken.isCancelled &&
+          !_disposed &&
+          (_isSilentInitialSectionLoad ||
+              (!hasExistingSectionPosts && _isLoading))) {
+        _isLoading = false;
         _isSilentInitialSectionLoad = false;
         notifyListeners();
       }
@@ -1724,7 +1894,11 @@ class PostSearchController extends ChangeNotifier {
     // 2. Stream the currently viewed page in top-to-bottom waves so visible
     //    top images always finish before lower ones start.
     final currentGridUrls = _thumbnailUrlsFor(currentPagePosts);
-    for (var start = 0; start < currentGridUrls.length; start += preloadWaveSize) {
+    for (
+      var start = 0;
+      start < currentGridUrls.length;
+      start += preloadWaveSize
+    ) {
       if (isCancelled()) return;
       final end = (start + preloadWaveSize < currentGridUrls.length)
           ? start + preloadWaveSize
@@ -1732,6 +1906,7 @@ class PostSearchController extends ChangeNotifier {
       final wave = currentGridUrls.sublist(start, end);
       await _imageCacheService.preloadUrls(
         wave,
+        priority: ImageFetchPriority.low,
         isCancelled: isCancelled,
       );
       if (isCancelled()) return;
@@ -1750,6 +1925,7 @@ class PostSearchController extends ChangeNotifier {
         await _imageCacheService.preloadUrls(
           viewerUrls,
           maxConcurrency: 4,
+          priority: ImageFetchPriority.low,
           isCancelled: () => isCancelled() || !_shouldPreloadViewerImages(),
         );
         if (isCancelled()) return;
@@ -1766,6 +1942,7 @@ class PostSearchController extends ChangeNotifier {
       if (pagePosts.isEmpty) continue;
       await _imageCacheService.preloadUrls(
         _thumbnailUrlsFor(pagePosts),
+        priority: ImageFetchPriority.low,
         isCancelled: isCancelled,
       );
       if (isCancelled()) return;
@@ -1776,6 +1953,7 @@ class PostSearchController extends ChangeNotifier {
           await _imageCacheService.preloadUrls(
             viewerUrls,
             maxConcurrency: 4,
+            priority: ImageFetchPriority.low,
             isCancelled: () => isCancelled() || !_shouldPreloadViewerImages(),
           );
         }
@@ -1798,9 +1976,7 @@ class PostSearchController extends ChangeNotifier {
 
       if (prevPosts.isEmpty) break;
       if (_isLocalFeed && prevPosts.length < _pageSize) break;
-      if (!_isLocalFeed &&
-          _usesNumericPaging &&
-          targetPage > maxNumericPage) {
+      if (!_isLocalFeed && _usesNumericPaging && targetPage > maxNumericPage) {
         break;
       }
 
@@ -1993,6 +2169,101 @@ class PostSearchController extends ChangeNotifier {
     suggestionsNotifier.dispose();
     super.dispose();
   }
+}
+
+typedef _SearchAccountIdentity = (
+  String id,
+  String host,
+  String? username,
+  String? apiKey,
+);
+
+_SearchAccountIdentity _searchAccountIdentity(SiteAccount account) =>
+    (account.id, account.host, account.username, account.apiKey);
+
+typedef _ForkPostsKey = (
+  _SearchAccountIdentity,
+  String tags,
+  String page,
+  int limit,
+  bool thumbnail,
+);
+
+/// Shares transport only. Each controller still owns cancellation and results.
+class _ForkPostRequests {
+  _ForkPostRequests(this._apiClient);
+
+  static const _cancelled = ApiException(
+    'Search request cancelled.',
+    isCancelled: true,
+  );
+
+  final E621ApiClient _apiClient;
+  final _inFlight = <_ForkPostsKey, _ForkPostRequest>{};
+
+  Future<List<PostSummary>> fetchPosts({
+    required SiteAccount account,
+    required String tags,
+    required String page,
+    required int limit,
+    required bool lowDataThumbnailMode,
+    required CancelToken cancelToken,
+  }) async {
+    if (cancelToken.isCancelled) throw _cancelled;
+    final key = (
+      _searchAccountIdentity(account),
+      tags,
+      page,
+      limit,
+      lowDataThumbnailMode,
+    );
+    var request = _inFlight[key];
+    if (request != null && !request.hasLiveReader) {
+      _release(key, request);
+      request = null;
+    }
+    if (request == null) {
+      final pending = _ForkPostRequest();
+      _inFlight[key] = pending;
+      pending.result = _apiClient
+          .fetchPosts(
+            account: account,
+            tags: tags,
+            page: page,
+            limit: limit,
+            lowDataThumbnailMode: lowDataThumbnailMode,
+            cancelToken: pending.token,
+          )
+          .whenComplete(() {
+            if (identical(_inFlight[key], pending)) _inFlight.remove(key);
+          });
+      request = pending;
+    }
+    request.readers.add(cancelToken);
+    try {
+      return await Future.any([
+        request.result,
+        cancelToken.whenCancel.then<List<PostSummary>>((_) => throw _cancelled),
+      ]);
+    } finally {
+      request.readers.remove(cancelToken);
+      if (!request.hasLiveReader) _release(key, request);
+    }
+  }
+
+  void _release(_ForkPostsKey key, _ForkPostRequest request) {
+    if (!identical(_inFlight[key], request)) return;
+    _inFlight.remove(key);
+    request.token.cancel();
+  }
+}
+
+class _ForkPostRequest {
+  final token = CancelToken();
+  final readers = <CancelToken>{};
+  late final Future<List<PostSummary>> result;
+
+  bool get hasLiveReader => readers.any((reader) => !reader.isCancelled);
 }
 
 class _SectionFeedState {

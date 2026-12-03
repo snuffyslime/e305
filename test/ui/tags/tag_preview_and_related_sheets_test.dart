@@ -121,7 +121,11 @@ void main() {
   }
 
   void expectDesignClean(WidgetTester tester, String label) {
-    expect(find.byType(ElevatedButton), findsNothing, reason: '$label: ElevatedButton');
+    expect(
+      find.byType(ElevatedButton),
+      findsNothing,
+      reason: '$label: ElevatedButton',
+    );
     for (final element in find.byType(ListTile).evaluate()) {
       final tile = element.widget as ListTile;
       expect(tile.dense, isNot(true), reason: '$label: dense ListTile');
@@ -152,7 +156,10 @@ void main() {
       final themes = [
         ('Light', buildAppTheme(brightness: Brightness.light)),
         ('Dark', buildAppTheme(brightness: Brightness.dark)),
-        ('AMOLED', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+        (
+          'AMOLED',
+          buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+        ),
       ];
 
       for (final (themeName, theme) in themes) {
@@ -165,9 +172,8 @@ void main() {
           MaterialApp(
             theme: theme,
             builder: (ctx, child) => MediaQuery(
-              data: MediaQuery.of(ctx).copyWith(
-                textScaler: const TextScaler.linear(2.0),
-              ),
+              data: MediaQuery.of(ctx)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
               child: child!,
             ),
             home: TagTypeVersionsScreen(
@@ -183,9 +189,10 @@ void main() {
 
         // Verify AppActionPill 44x44 & SearchBar allowlist
         final pill = find.byType(AppActionPill).last;
-        for (final element in find
-            .descendant(of: pill, matching: find.byType(IconButton))
-            .evaluate()) {
+        for (final element
+            in find
+                .descendant(of: pill, matching: find.byType(IconButton))
+                .evaluate()) {
           final btn = element.widget as IconButton;
           final box = element.renderObject! as RenderBox;
           expect(btn.visualDensity, isNot(VisualDensity.compact));
@@ -194,9 +201,10 @@ void main() {
         }
         final bar = find.byKey(const ValueKey('tag_type_versions_tag_field'));
         expect(bar, findsOneWidget);
-        for (final element in find
-            .descendant(of: bar, matching: find.byType(IconButton))
-            .evaluate()) {
+        for (final element
+            in find
+                .descendant(of: bar, matching: find.byType(IconButton))
+                .evaluate()) {
           final btn = element.widget as IconButton;
           expect(btn.visualDensity, isNot(VisualDensity.compact));
           final icon = btn.icon;
@@ -204,8 +212,9 @@ void main() {
               btn.key == const ValueKey('listing_search_menu_button') ||
               btn.tooltip == 'Open navigation menu';
           final isRefresh = icon is Icon && icon.icon == Icons.refresh_rounded;
+          final isSend = icon is Icon && icon.icon == Icons.send_rounded;
           final isClear = btn.tooltip == 'Clear search';
-          expect(isMenu || isRefresh || isClear, isTrue);
+          expect(isMenu || isRefresh || isSend || isClear, isTrue);
         }
 
         // Open editor filter sheet & apply editor filter -> verifies activeEditor InputChip
@@ -233,7 +242,10 @@ void main() {
       final themes = [
         ('Light', buildAppTheme(brightness: Brightness.light)),
         ('Dark', buildAppTheme(brightness: Brightness.dark)),
-        ('AMOLED', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+        (
+          'AMOLED',
+          buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+        ),
       ];
       final viewports = [
         (const Size(320, 568), 2.0, '320x568@2.0x'),
@@ -254,9 +266,8 @@ void main() {
               key: ValueKey('preview_$label'),
               theme: theme,
               builder: (ctx, child) => MediaQuery(
-                data: MediaQuery.of(ctx).copyWith(
-                  textScaler: TextScaler.linear(scale),
-                ),
+                data: MediaQuery.of(ctx)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
                 child: child!,
               ),
               home: Scaffold(
@@ -291,9 +302,8 @@ void main() {
               key: ValueKey('related_$label'),
               theme: theme,
               builder: (ctx, child) => MediaQuery(
-                data: MediaQuery.of(ctx).copyWith(
-                  textScaler: TextScaler.linear(scale),
-                ),
+                data: MediaQuery.of(ctx)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
                 child: child!,
               ),
               home: Scaffold(
@@ -334,9 +344,8 @@ void main() {
               key: ValueKey('versions_$label'),
               theme: theme,
               builder: (ctx, child) => MediaQuery(
-                data: MediaQuery.of(ctx).copyWith(
-                  textScaler: TextScaler.linear(scale),
-                ),
+                data: MediaQuery.of(ctx)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
                 child: child!,
               ),
               home: Scaffold(
@@ -357,11 +366,14 @@ void main() {
           );
           await tester.tap(find.text('History'));
           await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull, reason: 'VersionsSheet $label');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'VersionsSheet $label',
+          );
           expectDesignClean(tester, 'VersionsSheet $label');
-          Navigator.of(
-            tester.element(find.text('Category History: red_fox')),
-          ).pop();
+          Navigator.of(tester.element(find.text('Category History: red_fox')))
+              .pop();
           await tester.pumpAndSettle();
         }
       }

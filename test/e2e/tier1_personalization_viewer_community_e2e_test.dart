@@ -92,8 +92,9 @@ void main() {
         final subFeedReqs = h.server
             .requestsFor('/posts.json', method: 'GET')
             .where(
-              (r) => (r.queryParameters['tags'] ?? '')
-                  .contains('search:subscriptions'),
+              (r) => (r.queryParameters['tags'] ?? '').contains(
+                'search:subscriptions',
+              ),
             );
         expect(subFeedReqs, isNotEmpty);
         // Posts 203 and 201 have species tag 'fox'
@@ -150,6 +151,7 @@ void main() {
 
     testWidgets(
       'T1-D4: Multi-part Followed Tags feed merges official + saved search rules and paginates Page 2',
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         for (var id = 301; id <= 306; id++) {
@@ -273,7 +275,10 @@ void main() {
 
         await h.searchTags(tester, 'nonexistent_tag');
         expect(find.byType(PostGridTile), findsNothing);
-        expect(find.text('No viewed posts matched this search.'), findsOneWidget);
+        expect(
+          find.text('No viewed posts matched this search.'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -370,7 +375,9 @@ void main() {
         expect(find.byType(PostGridTile), findsNWidgets(3));
 
         // Re-hide and switch to Blur mode -> all 3 tiles stay in grid, 2 blurred.
-        await tester.tap(find.byKey(const ValueKey('blacklist_bar_toggle_all')));
+        await tester.tap(
+          find.byKey(const ValueKey('blacklist_bar_toggle_all')),
+        );
         await tester.pumpAndSettle();
         await h.blacklistRepository.setDisplayMode(BlacklistDisplayMode.blur);
         await tester.pumpAndSettle();
@@ -393,7 +400,9 @@ void main() {
         await h.launchSearchScreen(tester);
 
         await h.openSettings(tester);
-        await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+        await tester.tap(
+          find.byKey(const ValueKey('settings_category_browsing')),
+        );
         await tester.pumpAndSettle();
         final blTile = find.byKey(const ValueKey('settings_blacklist_tile'));
         await tester.ensureVisible(blTile);
@@ -416,7 +425,9 @@ void main() {
 
         // Toggle localOnly=true and save another rule -> no extra PATCH fired.
         await h.openSettings(tester);
-        await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+        await tester.tap(
+          find.byKey(const ValueKey('settings_category_browsing')),
+        );
         await tester.pumpAndSettle();
         final blTile2 = find.byKey(const ValueKey('settings_blacklist_tile'));
         await tester.ensureVisible(blTile2);
@@ -495,7 +506,10 @@ void main() {
         await tester.pump(kDoubleTapTimeout);
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('note_reader_counter')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('note_reader_counter')),
+          findsOneWidget,
+        );
         expect(find.textContaining('Hello'), findsWidgets);
       },
     );
@@ -537,7 +551,10 @@ void main() {
         await tester.tap(toggleHeader);
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('post_comment_card_1')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('post_comment_card_1')),
+          findsOneWidget,
+        );
 
         // Upvote comment #1
         final upvoteBtn = find.byKey(const ValueKey('comment_upvote_1'));
@@ -597,9 +614,7 @@ void main() {
         await h.tapGridPostAt(tester, 0);
 
         // Tap inline media to open FullscreenImageViewer.
-        final mediaFinder = find.byKey(
-          const ValueKey('post_image_tap_target'),
-        );
+        final mediaFinder = find.byKey(const ValueKey('post_image_tap_target'));
         await tester.ensureVisible(mediaFinder);
         await tester.tap(mediaFinder);
         await tester.pump(kDoubleTapTimeout);
@@ -667,7 +682,10 @@ void main() {
         await tester.tap(saveEditorBtn);
         await tester.pumpAndSettle();
 
-        final patchReqs = h.server.requestsFor('/posts/203.json', method: 'PATCH');
+        final patchReqs = h.server.requestsFor(
+          '/posts/203.json',
+          method: 'PATCH',
+        );
         expect(patchReqs, hasLength(1));
         final editedTagChip = find.byKey(
           const ValueKey('tag_chip_edited_new_tag'),
@@ -1153,7 +1171,10 @@ void main() {
         );
         await tester.tap(find.text('Post'));
         await tester.pumpAndSettle();
-        expect(h.server.requestsFor('/blips.json', method: 'POST'), hasLength(1));
+        expect(
+          h.server.requestsFor('/blips.json', method: 'POST'),
+          hasLength(1),
+        );
 
         // 2. ReverseImageSearchScreen (URL mode)
         await h.launchScreen(
@@ -1204,8 +1225,14 @@ void main() {
             apiClient: h.apiClient,
           ),
         );
-        expect(find.byKey(const ValueKey('stats_card_ratings')), findsOneWidget);
-        expect(find.byKey(const ValueKey('stats_card_formats')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('stats_card_ratings')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('stats_card_formats')),
+          findsOneWidget,
+        );
         final tagsCard = find.byKey(const ValueKey('stats_card_tags'));
         await tester.scrollUntilVisible(
           tagsCard,
@@ -1221,10 +1248,7 @@ void main() {
             apiClient: h.apiClient,
           ),
         );
-        expect(
-          h.server.requestsFor('/status.json', method: 'GET'),
-          isNotEmpty,
-        );
+        expect(h.server.requestsFor('/status.json', method: 'GET'), isNotEmpty);
         expect(
           find.byKey(const ValueKey('server_diagnostics_status_pill')),
           findsOneWidget,

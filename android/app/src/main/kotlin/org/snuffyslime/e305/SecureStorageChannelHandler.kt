@@ -196,15 +196,24 @@ class SecureStorageChannelHandler(
         val ciphertext = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
         val encoded =
             "${Base64.encodeToString(iv, Base64.NO_WRAP)}:${Base64.encodeToString(ciphertext, Base64.NO_WRAP)}"
-        prefs().edit().putString(key, encoded).commit()
+        val committed = prefs().edit().putString(key, encoded).commit()
+        if (!committed) {
+            throw IllegalStateException("Failed to persist encrypted secret.")
+        }
     }
 
     private fun deleteSecret(key: String) {
-        prefs().edit().remove(key).commit()
+        val committed = prefs().edit().remove(key).commit()
+        if (!committed) {
+            throw IllegalStateException("Failed to delete encrypted secret.")
+        }
     }
 
     private fun deleteAllSecrets() {
-        prefs().edit().clear().commit()
+        val committed = prefs().edit().clear().commit()
+        if (!committed) {
+            throw IllegalStateException("Failed to clear encrypted secrets.")
+        }
     }
 
     companion object {
@@ -231,7 +240,7 @@ class SecureStorageChannelHandler(
         }
 
         internal fun isValidCipherPayload(iv: ByteArray, ciphertext: ByteArray): Boolean {
-            return iv.size == GCM_IV_LENGTH_BYTES && ciphertext.size > GCM_TAG_LENGTH_BYTES
+            return iv.size == GCM_IV_LENGTH_BYTES && ciphertext.size >= GCM_TAG_LENGTH_BYTES
         }
     }
 }

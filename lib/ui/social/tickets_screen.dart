@@ -54,7 +54,8 @@ class TicketsScreen extends StatefulWidget {
   State<TicketsScreen> createState() => _TicketsScreenState();
 }
 
-class _TicketsScreenState extends State<TicketsScreen> {
+class _TicketsScreenState extends State<TicketsScreen>
+    with AppScrollToTopStateMixin {
   final _preloader =
       ListingPagePreloader<
         ({List<TicketItem> tickets, String? staffFallbackNotice})
@@ -261,7 +262,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
           final fallbackNotice =
               'Showing your own tickets — Staff+ permissions on '
               '${account.displayHost} are required to browse the full staff '
-              'ticket queue (Staff Preview Mode only unlocks the UI).';
+              'ticket queue.';
           final hasNextPage = ownTickets.length >= _pageSize;
           _preloader.put(
             page,
@@ -291,8 +292,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
           setState(() {
             _error = fallbackError.statusCode == 403
                 ? 'Access denied (403): Staff+ permissions are required to view '
-                      'the staff ticket queue. Staff Preview Mode lets you browse '
-                      'the UI without server permissions.'
+                      'the staff ticket queue.'
                 : fallbackError.message;
             _isLoading = false;
           });
@@ -527,8 +527,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
       body: ListingSignInGate(
         accountRepository: widget.accountRepository,
         sectionTitle: 'Tickets & Reports',
-        description:
-            'Sign in with your e621 or e926 account to track your submitted reports and staff responses.',
+        description: 'Sign in with your e621 or e926 account to track your submitted reports and staff responses.',
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         signedInChild: Column(
           children: [
@@ -540,7 +539,8 @@ class _TicketsScreenState extends State<TicketsScreen> {
                     isLoading: _isLoading,
                     isEmpty: _tickets.isEmpty && _staffFallbackNotice == null,
                     error: _tickets.isEmpty ? _error : null,
-                    emptyLabel: _selectedStatus != null || _selectedQtype != null
+                    emptyLabel:
+                        _selectedStatus != null || _selectedQtype != null
                         ? 'No tickets match these filters.'
                         : 'No tickets submitted yet.',
                     onRetry: () => _loadPage(_page, forceRefresh: true),
@@ -548,6 +548,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
                       onRefresh: () => _loadPage(_page, forceRefresh: true),
                       child: _tickets.isEmpty && _staffFallbackNotice != null
                           ? ListView(
+                              controller: primaryScrollController,
                               padding: EdgeInsets.fromLTRB(
                                 12,
                                 8,
@@ -573,7 +574,8 @@ class _TicketsScreenState extends State<TicketsScreen> {
                                 else
                                   ExpressiveEmptyState(
                                     icon: Icons.inbox_outlined,
-                                    title: _selectedStatus != null ||
+                                    title:
+                                        _selectedStatus != null ||
                                             _selectedQtype != null
                                         ? 'No tickets match these filters.'
                                         : 'No tickets submitted yet.',
@@ -581,6 +583,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
                               ],
                             )
                           : ListView.separated(
+                              controller: primaryScrollController,
                               padding: EdgeInsets.fromLTRB(
                                 12,
                                 8,
@@ -627,9 +630,12 @@ class _TicketsScreenState extends State<TicketsScreen> {
                     ),
                   ),
                   Positioned(
-                    left: 0,
+                    left: shouldDockFloatingActionsTopRight(context) ? null : 0,
                     right: 0,
-                    bottom: 0,
+                    top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+                    bottom: shouldDockFloatingActionsTopRight(context)
+                        ? null
+                        : 0,
                     child: ListingFloatingBottomActions(
                       pager: (_page > 1 || _hasNextPage)
                           ? ListingPagerBar(
@@ -1141,8 +1147,7 @@ class _ReportHelperSheetState extends State<_ReportHelperSheet> {
           const ExpressiveHeaderBar(
             icon: Icons.help_outline_rounded,
             title: 'How to report vs. flag',
-            subtitle:
-                'Choose the right moderation tool so staff can review your issue quickly.',
+            subtitle: 'Choose the right moderation tool so staff can review your issue quickly.',
             padding: EdgeInsets.zero,
           ),
           const SizedBox(height: 16),
@@ -1174,8 +1179,7 @@ class _ReportHelperSheetState extends State<_ReportHelperSheet> {
             icon: Icons.copyright_rounded,
             tone: ExpressiveBannerTone.info,
             title: 'Are you the artist or copyright holder?',
-            message:
-                'Submit an official Takedown Request for permanent removal instead of flagging.',
+            message: 'Submit an official Takedown Request for permanent removal instead of flagging.',
             action: TextButton(
               key: const ValueKey('report_helper_takedown_button'),
               onPressed: () => _launch(

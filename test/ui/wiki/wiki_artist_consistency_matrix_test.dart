@@ -45,10 +45,7 @@ void _assertDesignInvariants(WidgetTester tester, {required String label}) {
   for (final element in find.byType(FittedBox).evaluate()) {
     final box = element.widget as FittedBox;
     final hasText = find
-        .descendant(
-          of: find.byWidget(box),
-          matching: find.byType(Text),
-        )
+        .descendant(of: find.byWidget(box), matching: find.byType(Text))
         .evaluate()
         .isNotEmpty;
     if (hasText) {
@@ -80,10 +77,7 @@ void _assertHelpBottomChromeUniformity(
   final actionPills = find.byType(AppActionPill);
   for (final element
       in find
-          .descendant(
-            of: actionPills,
-            matching: find.byType(IconButton),
-          )
+          .descendant(of: actionPills, matching: find.byType(IconButton))
           .evaluate()) {
     final btn = element.widget as IconButton;
     expect(btn.visualDensity, isNot(VisualDensity.compact), reason: label);
@@ -98,10 +92,7 @@ void _assertHelpBottomChromeUniformity(
   expect(searchBar, findsOneWidget, reason: label);
   for (final element
       in find
-          .descendant(
-            of: searchBar,
-            matching: find.byType(IconButton),
-          )
+          .descendant(of: searchBar, matching: find.byType(IconButton))
           .evaluate()) {
     final btn = element.widget as IconButton;
     final tooltip = (btn.tooltip ?? '').toLowerCase();
@@ -906,7 +897,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             key: ValueKey('paginated_versions_${t.name}'),
-            theme: t.theme,
+            theme: t.theme.copyWith(platform: TargetPlatform.linux),
             home: MediaQuery(
               data: const MediaQueryData(
                 size: Size(320, 568),

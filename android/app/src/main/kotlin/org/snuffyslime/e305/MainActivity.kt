@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.view.Display
 import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -39,6 +40,11 @@ class MainActivity : FlutterActivity() {
     private var shareInChannel: MethodChannel? = null
     private var backgroundDownloadsChannel: MethodChannel? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var lastNotifiedNetworkType: String? = null
+    private var previousRefreshRate: Float? = null
+    private var appliedRefreshRate: Float? = null
+    private var isActivityResumed: Boolean = false
     private var pendingOpenSection: String? = null
     private var pendingSharedImagePath: String? = null
     private var shareInConsumedInitial = false
@@ -293,13 +299,12 @@ class MainActivity : FlutterActivity() {
                     val mimeType = call.argument<String>("mimeType")
                     val subject = call.argument<String>("subject")
                     val text = call.argument<String>("text")
-                    result.success(
-                        launchShareFile(
-                            filePath = filePath,
-                            mimeType = mimeType,
-                            subject = subject,
-                            text = text,
-                        ),
+                    launchShareFileAsync(
+                        filePath = filePath,
+                        mimeType = mimeType,
+                        subject = subject,
+                        text = text,
+                        result = result,
                     )
                 }
 
@@ -442,6 +447,31 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        isActivityResumed = true
+        updatePreferredRefreshRate()
+    }
+
+    override fun onPause() {
+        isActivityResumed = false
+        restorePreferredRefreshRate()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && isActivityResumed) {
+            updatePreferredRefreshRate()
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        unregisterNetworkObserver()
+        clearPlatformChannels()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
@@ -454,18 +484,90 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        isActivityResumed = false
+        restorePreferredRefreshRate()
         DownloadForegroundService.setCancelCallback(null)
         DownloadForegroundService.setTimeoutCallback(null)
-        if (!isChangingConfigurations) {
+        if (!isChangingConfigurations && !DownloadForegroundService.hasActiveJobs()) {
             DownloadForegroundService.cancelAllAndStop(this)
         }
-        backgroundDownloadsChannel = null
+        clearPlatformChannels()
         pendingNotificationPermissionResults.clear()
         unregisterNetworkObserver()
         aiTaggerHandler?.close()
         aiTaggerHandler = null
         storageExecutor.shutdown()
         super.onDestroy()
+    }
+
+    private fun clearPlatformChannels() {
+        followedSchedulerChannel?.setMethodCallHandler(null)
+        followedSchedulerChannel = null
+        networkStatusChannel?.setMethodCallHandler(null)
+        networkStatusChannel = null
+        shareInChannel?.setMethodCallHandler(null)
+        shareInChannel = null
+        backgroundDownloadsChannel?.setMethodCallHandler(null)
+        backgroundDownloadsChannel = null
+    }
+
+    private fun updatePreferredRefreshRate() {
+        if (!isActivityResumed || isFinishing || isDestroyed ||
+            isInMultiWindowMode || isInPictureInPictureMode
+        ) {
+            restorePreferredRefreshRate()
+            return
+        }
+        val highestRate = highestSupportedRefreshRate()
+        if (highestRate == null) {
+            restorePreferredRefreshRate()
+            return
+        }
+        val attributes = window.attributes
+        if (attributes.preferredDisplayModeId != 0) {
+            restorePreferredRefreshRate()
+            return
+        }
+        if (attributes.preferredRefreshRate == highestRate) return
+        if (appliedRefreshRate != attributes.preferredRefreshRate) {
+            previousRefreshRate = attributes.preferredRefreshRate
+        }
+        attributes.preferredRefreshRate = highestRate
+        window.attributes = attributes
+        appliedRefreshRate = highestRate
+    }
+
+    private fun restorePreferredRefreshRate() {
+        val previous = previousRefreshRate ?: return
+        val applied = appliedRefreshRate
+        previousRefreshRate = null
+        appliedRefreshRate = null
+        val attributes = window.attributes
+        if (attributes.preferredRefreshRate != applied) return
+        attributes.preferredRefreshRate = previous
+        window.attributes = attributes
+    }
+
+    @Suppress("DEPRECATION")
+    private fun highestSupportedRefreshRate(): Float? {
+        if (isFinishing || isDestroyed) return null
+        val display: Display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            this.display ?: return null
+        } else {
+            windowManager.defaultDisplay ?: return null
+        }
+        val current = display.mode
+        val rates = display.supportedModes.asSequence()
+            .filter {
+                it.physicalWidth == current.physicalWidth &&
+                    it.physicalHeight == current.physicalHeight
+            }
+            .map { it.refreshRate }
+            .filter { it in 10f..1000f }
+            .toList()
+        val low = rates.minOrNull() ?: return null
+        val high = rates.maxOrNull() ?: return null
+        return if (high - low >= 0.5f) high else null
     }
 
     private fun runStorageAsync(result: MethodChannel.Result, block: () -> Any?) {
@@ -1130,6 +1232,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         try {
+            lastNotifiedNetworkType = currentNetworkType()
             cm.registerDefaultNetworkCallback(callback)
             networkCallback = callback
         } catch (_: Throwable) {
@@ -1140,6 +1243,7 @@ class MainActivity : FlutterActivity() {
     private fun unregisterNetworkObserver() {
         val callback = networkCallback ?: return
         networkCallback = null
+        lastNotifiedNetworkType = null
         val cm = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE)
             as? ConnectivityManager ?: return
         try {
@@ -1151,8 +1255,11 @@ class MainActivity : FlutterActivity() {
 
     private fun notifyNetworkChanged() {
         val type = currentNetworkType()
+        if (type == lastNotifiedNetworkType) return
+        lastNotifiedNetworkType = type
         runOnUiThread {
-            networkStatusChannel?.invokeMethod("networkChanged", type)
+            val channel = networkStatusChannel ?: return@runOnUiThread
+            channel.invokeMethod("networkChanged", type)
         }
     }
 
@@ -1290,49 +1397,85 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun launchShareFile(
+    private fun launchShareFileAsync(
         filePath: String?,
         mimeType: String?,
         subject: String?,
         text: String?,
-    ): Boolean {
+        result: MethodChannel.Result,
+    ) {
         val cleanPath = filePath?.trim()
-        val contentUri: Uri? = if (!cleanPath.isNullOrEmpty()) {
-            if (cleanPath.startsWith("content://")) {
-                try {
-                    val parsed = Uri.parse(cleanPath)
-                    if (isAllowedShareContentUri(parsed)) parsed else null
-                } catch (_: Throwable) {
-                    null
-                }
-            } else {
-                val staged = stageFileForShare(File(cleanPath))
-                if (staged != null) {
-                    try {
-                        FileProvider.getUriForFile(
-                            this,
-                            "$packageName.fileprovider",
-                            staged,
-                        )
-                    } catch (_: Throwable) {
-                        null
+        try {
+            storageExecutor.execute {
+                val contentUri: Uri? = if (!cleanPath.isNullOrEmpty()) {
+                    if (cleanPath.startsWith("content://")) {
+                        try {
+                            val parsed = Uri.parse(cleanPath)
+                            if (isAllowedShareContentUri(parsed)) parsed else null
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    } else {
+                        val staged = stageFileForShare(File(cleanPath))
+                        if (staged != null) {
+                            try {
+                                FileProvider.getUriForFile(
+                                    applicationContext,
+                                    "$packageName.fileprovider",
+                                    staged,
+                                )
+                            } catch (_: Throwable) {
+                                null
+                            }
+                        } else {
+                            null
+                        }
                     }
                 } else {
                     null
                 }
-            }
-        } else {
-            null
-        }
 
-        if (contentUri != null) {
-            val resolvedMime = mimeType?.takeIf { it.isNotBlank() }
-                ?: try {
-                    contentResolver.getType(contentUri)
-                } catch (_: Throwable) {
-                    null
+                val resolvedMime = if (contentUri != null) {
+                    mimeType?.takeIf { it.isNotBlank() }
+                        ?: try {
+                            contentResolver.getType(contentUri)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        ?: "*/*"
+                } else {
+                    "*/*"
                 }
-                ?: "*/*"
+
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) {
+                        result.success(false)
+                        return@runOnUiThread
+                    }
+                    result.success(
+                        presentShareChooser(
+                            contentUri = contentUri,
+                            resolvedMime = resolvedMime,
+                            subject = subject,
+                            text = text,
+                        ),
+                    )
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            result.success(false)
+        } catch (_: Throwable) {
+            result.success(false)
+        }
+    }
+
+    private fun presentShareChooser(
+        contentUri: Uri?,
+        resolvedMime: String,
+        subject: String?,
+        text: String?,
+    ): Boolean {
+        if (contentUri != null) {
             try {
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                     type = resolvedMime

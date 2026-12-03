@@ -51,6 +51,7 @@ void main() {
         );
         expect(nextBtn.onPressed, isNull);
       },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
     );
 
     testWidgets(
@@ -84,6 +85,7 @@ void main() {
 
     testWidgets(
       'T2-A3: Jump-to-page rejects >750 client-side and handles 410 Gone gracefully',
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         await h.seedActiveAccount(host: 'https://e926.net');
@@ -112,7 +114,8 @@ void main() {
           'GET /posts.json',
           const FakeHttpFault(
             statusCode: 410,
-            body: '{"success":false,"message":"You cannot go beyond page 750."}',
+            body:
+                '{"success":false,"message":"You cannot go beyond page 750."}',
           ),
         );
         await tester.tap(find.byKey(const ValueKey('refresh_posts_button')));
@@ -333,33 +336,32 @@ void main() {
       },
     );
 
-    testWidgets(
-      'T2-B5: Custom drawer order persists across Settings reload',
-      (tester) async {
-        final h = await E2EAppHarness.create(tester);
-        await h.seedActiveAccount(host: 'https://e926.net');
-        await h.settingsRepository.load();
-        await h.settingsRepository.setDrawerSectionOrder([
-          'pools',
-          'search',
-          'hot',
-          'favorites',
-          'followed_tags',
-          'history',
-          'forums',
-          'reverse_search',
-          'upload_post',
-          'settings',
-          'support',
-        ]);
-        await h.launchApp(tester);
+    testWidgets('T2-B5: Custom drawer order persists across Settings reload', (
+      tester,
+    ) async {
+      final h = await E2EAppHarness.create(tester);
+      await h.seedActiveAccount(host: 'https://e926.net');
+      await h.settingsRepository.load();
+      await h.settingsRepository.setDrawerSectionOrder([
+        'pools',
+        'search',
+        'hot',
+        'favorites',
+        'followed_tags',
+        'history',
+        'forums',
+        'reverse_search',
+        'upload_post',
+        'settings',
+        'support',
+      ]);
+      await h.launchApp(tester);
 
-        await h.openDrawer(tester);
-        final poolsY = tester.getTopLeft(h.findDrawerItem('pools')).dy;
-        final searchY = tester.getTopLeft(h.findDrawerItem('search')).dy;
-        expect(poolsY, lessThan(searchY));
-      },
-    );
+      await h.openDrawer(tester);
+      final poolsY = tester.getTopLeft(h.findDrawerItem('pools')).dy;
+      final searchY = tester.getTopLeft(h.findDrawerItem('search')).dy;
+      expect(poolsY, lessThan(searchY));
+    });
   });
 
   group('Tier 2 — Area C: Favorites & Votes Boundaries', () {
@@ -378,7 +380,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 40));
         await tester.tap(tile);
         await tester.pumpAndSettle();
-        expect(h.server.requestsFor('/favorites.json', method: 'POST'), isEmpty);
+        expect(
+          h.server.requestsFor('/favorites.json', method: 'POST'),
+          isEmpty,
+        );
 
         // Open viewer and tap upvote -> zero vote POST requests.
         await h.tapGridPostAt(tester, 0);
@@ -441,7 +446,9 @@ void main() {
         expect(h.server.requestsFor('/favorites.json', method: 'GET'), isEmpty);
         final favQueryReqs = h.server
             .requestsFor('/posts.json', method: 'GET')
-            .where((r) => (r.queryParameters['tags'] ?? '').contains('fav:alice'));
+            .where(
+              (r) => (r.queryParameters['tags'] ?? '').contains('fav:alice'),
+            );
         expect(favQueryReqs, isNotEmpty);
         expect(find.byType(PostGridTile), findsOneWidget);
       },
@@ -522,10 +529,7 @@ void main() {
           find.byKey(const ValueKey('followed_anonymous_banner')),
           findsOneWidget,
         );
-        expect(
-          h.server.requestsFor('/tag_subscriptions.json'),
-          isEmpty,
-        );
+        expect(h.server.requestsFor('/tag_subscriptions.json'), isEmpty);
       },
     );
 
@@ -666,7 +670,9 @@ void main() {
         expect(find.byType(PostGridTile), findsNothing);
         expect(find.text('3 hidden by blacklist'), findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('blacklist_bar_toggle_all')));
+        await tester.tap(
+          find.byKey(const ValueKey('blacklist_bar_toggle_all')),
+        );
         await tester.pumpAndSettle();
         expect(find.byType(PostGridTile), findsNWidgets(3));
       },
@@ -694,14 +700,8 @@ void main() {
 
         final patchReqs = h.server.requests.where((r) => r.method == 'PATCH');
         expect(patchReqs, isNotEmpty);
-        expect(
-          patchReqs.any((r) => r.path == '/users/0.json'),
-          isFalse,
-        );
-        expect(
-          h.server.e621.usersByName['alice']?['blacklisted_tags'],
-          'gore',
-        );
+        expect(patchReqs.any((r) => r.path == '/users/0.json'), isFalse);
+        expect(h.server.e621.usersByName['alice']?['blacklisted_tags'], 'gore');
       },
     );
 
@@ -723,25 +723,25 @@ userid:99
           FakeFixtures.extendedPost(id: 1, speciesTags: ['fox']),
         );
         final wildcardPost = PostSummary.fromJson(
-          FakeFixtures.extendedPost(
-            id: 2,
-            speciesTags: ['african_wild_dog'],
-          ),
+          FakeFixtures.extendedPost(id: 2, speciesTags: ['african_wild_dog']),
         );
         final wolfDragonPost = PostSummary.fromJson(
-          FakeFixtures.extendedPost(
-            id: 3,
-            speciesTags: ['wolf', 'dragon'],
-          ),
+          FakeFixtures.extendedPost(id: 3, speciesTags: ['wolf', 'dragon']),
         );
         final swfPost = PostSummary.fromJson(
-          FakeFixtures.extendedPost(id: 4, fileExt: 'swf', speciesTags: ['deer']),
+          FakeFixtures.extendedPost(
+            id: 4,
+            fileExt: 'swf',
+            speciesTags: ['deer'],
+          ),
         );
 
-        final eval = BlacklistEngine.evaluatePosts(
-          [foxPost, wildcardPost, wolfDragonPost, swfPost],
-          rules,
-        );
+        final eval = BlacklistEngine.evaluatePosts([
+          foxPost,
+          wildcardPost,
+          wolfDragonPost,
+          swfPost,
+        ], rules);
         expect(eval.hiddenPostIds, containsAll([1, 2, 4]));
         expect(eval.hiddenPostIds.contains(3), isFalse);
       },
@@ -830,9 +830,7 @@ userid:99
         await h.launchScreen(
           tester,
           PostViewerScreen(
-            posts: [
-              PostSummary.fromJson(h.server.e926.posts[500]!),
-            ],
+            posts: [PostSummary.fromJson(h.server.e926.posts[500]!)],
             initialIndex: 0,
             accountRepository: h.accountRepository,
             settingsRepository: h.settingsRepository,
@@ -862,11 +860,7 @@ userid:99
         final h = await E2EAppHarness.create(tester);
         await h.seedActiveAccount(host: 'https://e926.net');
         final swfSummary = PostSummary.fromJson(
-          FakeFixtures.extendedPost(
-            id: 601,
-            fileExt: 'swf',
-            nullMedia: true,
-          ),
+          FakeFixtures.extendedPost(id: 601, fileExt: 'swf', nullMedia: true),
         );
 
         await h.launchScreen(
@@ -987,10 +981,7 @@ userid:99
         await tester.tap(find.byKey(const ValueKey('editor_save_button')));
         await tester.pumpAndSettle();
         expect(find.textContaining('Invalid tag'), findsWidgets);
-        expect(
-          find.byKey(const ValueKey('editor_tags_field')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('editor_tags_field')), findsOneWidget);
       },
     );
   });
@@ -1123,7 +1114,7 @@ userid:99
           tester,
           SupportE305Screen(settingsRepository: h.settingsRepository),
         );
-        expect(find.textContaining('GitHub Sponsors'), findsWidgets);
+        expect(find.textContaining('GitHub Sponsors'), findsNothing);
         expect(find.textContaining('Patreon'), findsWidgets);
         expect(find.textContaining('Ko-fi'), findsNothing);
       },
@@ -1592,7 +1583,10 @@ userid:99
             apiClient: h.apiClient,
           ),
         );
-        expect(find.byKey(const ValueKey('stats_card_ratings')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('stats_card_ratings')),
+          findsOneWidget,
+        );
 
         h.server.queueFault(
           'GET /status.json',

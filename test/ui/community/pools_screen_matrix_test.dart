@@ -40,10 +40,7 @@ void _assertDesignInvariants(WidgetTester tester, {required String label}) {
   for (final element in find.byType(FittedBox).evaluate()) {
     final box = element.widget as FittedBox;
     final hasText = find
-        .descendant(
-          of: find.byWidget(box),
-          matching: find.byType(Text),
-        )
+        .descendant(of: find.byWidget(box), matching: find.byType(Text))
         .evaluate()
         .isNotEmpty;
     if (hasText) {
@@ -78,10 +75,7 @@ void _assertBottomChromeUniformity(
 
   for (final element
       in find
-          .descendant(
-            of: actionPills,
-            matching: find.byType(IconButton),
-          )
+          .descendant(of: actionPills, matching: find.byType(IconButton))
           .evaluate()) {
     final btn = element.widget as IconButton;
     expect(
@@ -116,10 +110,7 @@ void _assertBottomChromeUniformity(
     expect(searchBars, findsOneWidget, reason: 'Expected SearchBar in $label');
     for (final element
         in find
-            .descendant(
-              of: searchBars,
-              matching: find.byType(IconButton),
-            )
+            .descendant(of: searchBars, matching: find.byType(IconButton))
             .evaluate()) {
       final btn = element.widget as IconButton;
       final tooltip = (btn.tooltip ?? '').toLowerCase();
@@ -211,7 +202,10 @@ class _PoolsMatrixAdapter implements HttpClientAdapter {
             'fav_count': 8,
             'is_favorited': false,
             'rating': 's',
-            'tags': {'general': ['fox'], 'artist': ['a']},
+            'tags': {
+              'general': ['fox'],
+              'artist': ['a'],
+            },
             'relationships': {
               'parent_id': null,
               'has_children': false,
@@ -239,7 +233,10 @@ class _PoolsMatrixAdapter implements HttpClientAdapter {
             'fav_count': 3,
             'is_favorited': false,
             'rating': 's',
-            'tags': {'general': ['fox'], 'artist': ['a']},
+            'tags': {
+              'general': ['fox'],
+              'artist': ['a'],
+            },
             'relationships': {
               'parent_id': null,
               'has_children': false,
@@ -425,7 +422,7 @@ void main() {
         tester.view.physicalSize = const Size(412, 915);
         await tester.pumpWidget(
           MaterialApp(
-            theme: t.theme,
+            theme: t.theme.copyWith(platform: TargetPlatform.linux),
             home: MediaQuery(
               data: const MediaQueryData(size: Size(412, 915)),
               child: Scaffold(
@@ -479,7 +476,8 @@ void main() {
         expect(
           actionRect.center.dx,
           lessThan(pagerRect.center.dx),
-          reason: 'mirrored=true places AppActionPill left of AppPagerPill (${t.name})',
+          reason:
+              'mirrored=true places AppActionPill left of AppPagerPill (${t.name})',
         );
         _assertDesignInvariants(
           tester,

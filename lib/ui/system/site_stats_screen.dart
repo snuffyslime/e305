@@ -32,7 +32,8 @@ class SiteStatsScreen extends StatefulWidget {
   State<SiteStatsScreen> createState() => _SiteStatsScreenState();
 }
 
-class _SiteStatsScreenState extends State<SiteStatsScreen> {
+class _SiteStatsScreenState extends State<SiteStatsScreen>
+    with AppScrollToTopStateMixin {
   late final SystemDiagnosticsApi _api;
   CancelToken? _cancelToken;
   SiteStatsSnapshot? _stats;
@@ -141,9 +142,10 @@ class _SiteStatsScreenState extends State<SiteStatsScreen> {
         children: [
           _buildBody(context),
           Positioned(
-            left: 0,
+            left: shouldDockFloatingActionsTopRight(context) ? null : 0,
             right: 0,
-            bottom: 0,
+            top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+            bottom: shouldDockFloatingActionsTopRight(context) ? null : 0,
             child: ListingFloatingBottomActions(
               actions: [
                 IconButton(
@@ -171,6 +173,7 @@ class _SiteStatsScreenState extends State<SiteStatsScreen> {
     if (_error != null && _stats == null) {
       return Center(
         child: SingleChildScrollView(
+          controller: primaryScrollController,
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
@@ -193,6 +196,7 @@ class _SiteStatsScreenState extends State<SiteStatsScreen> {
       onRefresh: _loadStats,
       child: ListView(
         key: const ValueKey('site_stats_scroll_view'),
+        controller: primaryScrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           12,
@@ -562,11 +566,7 @@ class _SiteStatsScreenState extends State<SiteStatsScreen> {
         count: stats.totalDmails,
         color: Color.lerp(colors.primary, colors.tertiary, 0.5)!,
       ),
-      _BarSegment(
-        label: 'Pools',
-        count: stats.totalPools,
-        color: colors.error,
-      ),
+      _BarSegment(label: 'Pools', count: stats.totalPools, color: colors.error),
       _BarSegment(
         label: 'Sets',
         count: stats.totalSets,
@@ -805,11 +805,7 @@ class _ProportionalBarCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AppSectionHeader(
-              icon: icon,
-              title: title,
-              subtitle: subtitle,
-            ),
+            AppSectionHeader(icon: icon, title: title, subtitle: subtitle),
             const SizedBox(height: 12),
             _StackedProportionalBar(segments: segments),
             const SizedBox(height: 12),

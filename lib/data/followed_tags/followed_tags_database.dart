@@ -73,8 +73,9 @@ class FollowedTagsDatabase {
       FollowedTagsDatabase(inMemory: true);
 
   static const String fileName = 'followed_tags.sqlite';
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const int maxCachedPostsPerAccount = 2000;
+  static const int maxNewPostsPerAccount = 2000;
   static final RegExp _whitespaceRe = RegExp(r'\s+');
 
   final Future<Directory> Function() _baseDirectoryProvider;
@@ -227,11 +228,25 @@ class FollowedTagsDatabase {
         PRIMARY KEY (account_id, kind, item_key)
       );
     ''');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS followed_new_posts (
+        account_id TEXT NOT NULL,
+        post_id INTEGER NOT NULL,
+        discovered_at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, post_id)
+      );
+    ''');
+    db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_followed_new_posts_account
+      ON followed_new_posts (account_id, post_id DESC);
+    ''');
 
     final versionRow = db.select('PRAGMA user_version;').first;
     final userVersion = (versionRow['user_version'] as int?) ?? 0;
-    if (addedAnyColumn || userVersion < schemaVersion) {
+    if (addedAnyColumn || userVersion < 2) {
       _backfillNormalizedColumns(db);
+    }
+    if (userVersion < schemaVersion) {
       db.execute('PRAGMA user_version = $schemaVersion;');
     }
   }
@@ -507,6 +522,24 @@ class FollowedTagsDatabase {
     );
   }
 
+  /// Commits completed sync progress and newly discovered posts together.
+  void saveSyncResult(
+    String accountId, {
+    required int lastSeenPostId,
+    required DateTime lastSyncedAt,
+    required Iterable<int> newPostIds,
+  }) {
+    final ids = newPostIds.toSet();
+    _writeTransaction(() {
+      saveSyncMeta(
+        accountId,
+        lastSeenPostId: lastSeenPostId,
+        lastSyncedAt: lastSyncedAt,
+      );
+      _writeNewPostIds(accountId, ids, lastSyncedAt);
+    });
+  }
+
   /// Inserts or replaces synced posts in [accountId]'s local cache and trims
   /// older entries beyond [maxCachedPostsPerAccount].
   void upsertCachedPosts(String accountId, List<SyncedPost> posts) {
@@ -723,6 +756,7 @@ class FollowedTagsDatabase {
         db.execute('DELETE FROM local_followed_tags');
         db.execute('DELETE FROM cached_followed_posts');
         db.execute('DELETE FROM followed_sync_meta');
+        db.execute('DELETE FROM followed_new_posts');
       }
 
       final rawTags = data['local_followed_tags'];
@@ -812,6 +846,138 @@ class FollowedTagsDatabase {
       [accountId],
     );
     return (rows.first['cnt'] as int?) ?? 0;
+  }
+
+  /// Returns all cached followed post summaries stored for [accountId], ordered
+  /// newest first (`post_id DESC`).
+  List<PostSummary> getAllCachedPosts(
+    String accountId, {
+    int limit = maxCachedPostsPerAccount,
+  }) {
+    if (limit <= 0) return const [];
+    final rows = _requireDb.select(
+      '''
+      SELECT summary_json
+      FROM cached_followed_posts
+      WHERE account_id = ?
+      ORDER BY post_id DESC
+      LIMIT ?
+      ''',
+      [accountId, limit],
+    );
+    return [
+      for (final row in rows)
+        PostSummary.fromJson(
+          jsonDecode(row['summary_json'] as String) as Map<String, dynamic>,
+        ),
+    ];
+  }
+
+  /// Returns all post IDs currently marked as newly discovered for [accountId].
+  Set<int> getNewPostIds(String accountId) {
+    final rows = _requireDb.select(
+      'SELECT post_id FROM followed_new_posts WHERE account_id = ?',
+      [accountId],
+    );
+    return {for (final row in rows) row['post_id'] as int};
+  }
+
+  /// Persists [postIds] as newly discovered posts for [accountId], pruning
+  /// older entries beyond [maxNewPostsPerAccount].
+  void markPostsNew(
+    String accountId,
+    Iterable<int> postIds, {
+    DateTime? discoveredAt,
+  }) {
+    final ids = postIds.toSet();
+    if (ids.isEmpty) return;
+    _writeTransaction(() {
+      _writeNewPostIds(accountId, ids, discoveredAt ?? DateTime.now().toUtc());
+    });
+  }
+
+  void _writeTransaction(void Function() write) {
+    final db = _requireDb;
+    db.execute('BEGIN TRANSACTION');
+    try {
+      write();
+      db.execute('COMMIT');
+    } catch (_) {
+      if (!db.autocommit) db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  void _writeNewPostIds(String accountId, Set<int> ids, DateTime discoveredAt) {
+    if (ids.isEmpty) return;
+    final db = _requireDb;
+    final ts = discoveredAt.millisecondsSinceEpoch;
+    final stmt = db.prepare('''
+      INSERT OR IGNORE INTO followed_new_posts (account_id, post_id, discovered_at)
+      VALUES (?, ?, ?)
+    ''');
+    try {
+      for (final postId in ids) {
+        stmt.execute([accountId, postId, ts]);
+      }
+      final cntRows = db.select(
+        'SELECT COUNT(*) AS cnt FROM followed_new_posts WHERE account_id = ?',
+        [accountId],
+      );
+      final total = (cntRows.first['cnt'] as int?) ?? 0;
+      if (total > maxNewPostsPerAccount) {
+        final cutoffRows = db.select(
+          '''
+          SELECT post_id
+          FROM followed_new_posts
+          WHERE account_id = ?
+          ORDER BY post_id DESC
+          LIMIT 1 OFFSET ?
+          ''',
+          [accountId, maxNewPostsPerAccount - 1],
+        );
+        if (cutoffRows.isNotEmpty) {
+          final cutoffId = cutoffRows.first['post_id'] as int;
+          db.execute(
+            'DELETE FROM followed_new_posts WHERE account_id = ? AND post_id < ?',
+            [accountId, cutoffId],
+          );
+        }
+      }
+    } finally {
+      stmt.dispose();
+    }
+  }
+
+  /// Clears the `NEW` flag for [postIds] under [accountId].
+  void clearNewPostIds(String accountId, Iterable<int> postIds) {
+    final ids = postIds.toSet().toList(growable: false);
+    if (ids.isEmpty) return;
+    final db = _requireDb;
+    db.execute('BEGIN TRANSACTION');
+    try {
+      const chunkSize = 500;
+      for (var i = 0; i < ids.length; i += chunkSize) {
+        final chunk = ids.sublist(i, (i + chunkSize).clamp(0, ids.length));
+        final placeholders = List.filled(chunk.length, '?').join(', ');
+        db.execute(
+          'DELETE FROM followed_new_posts WHERE account_id = ? AND post_id IN ($placeholders)',
+          [accountId, ...chunk],
+        );
+      }
+      db.execute('COMMIT');
+    } catch (_) {
+      db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// Clears all `NEW` flags for [accountId].
+  void clearAllNewPostIds(String accountId) {
+    _requireDb.execute(
+      'DELETE FROM followed_new_posts WHERE account_id = ?',
+      [accountId],
+    );
   }
 
   /// Persists the last-known server-synced tags and managed saved searches for

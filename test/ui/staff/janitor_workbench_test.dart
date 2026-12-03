@@ -185,7 +185,10 @@ class _StaffMockAdapter implements HttpClientAdapter {
     // Replacements
     if (method == 'GET' && path == '/post_replacements.json') {
       if (forbidReplacements) {
-        return jsonResp({'success': false, 'message': 'Access Denied'}, status: 403);
+        return jsonResp({
+          'success': false,
+          'message': 'Access Denied',
+        }, status: 403);
       }
       final statusFilter = qp['search[status]'];
       final filtered = statusFilter == null
@@ -203,7 +206,9 @@ class _StaffMockAdapter implements HttpClientAdapter {
     }
     if (method == 'POST' &&
         RegExp(r'^/post_replacements/\d+/promote\.json$').hasMatch(path)) {
-      return jsonResp({'post': {'id': 9999}}, status: 201);
+      return jsonResp({
+        'post': {'id': 9999},
+      }, status: 201);
     }
     if (method == 'PUT' &&
         RegExp(r'^/post_replacements/\d+/toggle_penalize\.json$')
@@ -260,7 +265,8 @@ class _StaffMockAdapter implements HttpClientAdapter {
     }
 
     // Flags & Advanced Post Staff Actions
-    if (method == 'DELETE' && RegExp(r'^/posts/\d+/flag\.json$').hasMatch(path)) {
+    if (method == 'DELETE' &&
+        RegExp(r'^/posts/\d+/flag\.json$').hasMatch(path)) {
       return jsonResp({'id': 9001, 'is_flagged': false});
     }
     if (method == 'POST' &&
@@ -275,7 +281,9 @@ class _StaffMockAdapter implements HttpClientAdapter {
     if (method == 'POST' &&
         RegExp(r'^/staff/post/posts/\d+/regenerate_thumbnails\.json$')
             .hasMatch(path)) {
-      return jsonResp({'post': {'id': 9001}}, status: 201);
+      return jsonResp({
+        'post': {'id': 9001},
+      }, status: 201);
     }
     if (method == 'POST' &&
         RegExp(r'^/staff/post/posts/\d+/regenerate_videos\.json$')
@@ -392,7 +400,11 @@ class _StaffMockAdapter implements HttpClientAdapter {
     }
     if (method == 'POST' &&
         RegExp(r'^/forum_topics/\d+/unhide\.json$').hasMatch(path)) {
-      return jsonResp({'id': 5, 'title': 'Topic', 'category_id': 1}, status: 201);
+      return jsonResp({
+        'id': 5,
+        'title': 'Topic',
+        'category_id': 1,
+      }, status: 201);
     }
     if (method == 'POST' &&
         RegExp(r'^/forum_posts/\d+/unhide\.json$').hasMatch(path)) {
@@ -453,7 +465,13 @@ class _StaffMockAdapter implements HttpClientAdapter {
     // Staff Wikis / Refs / Versions
     if (method == 'GET' && path == '/staff/wikis.json') {
       return jsonResp([
-        {'id': 1, 'creator_id': 7, 'updater_id': 7, 'title': 'Guide', 'body': 'Body'},
+        {
+          'id': 1,
+          'creator_id': 7,
+          'updater_id': 7,
+          'title': 'Guide',
+          'body': 'Body',
+        },
       ]);
     }
     if (method == 'POST' && path == '/staff/wikis.json') {
@@ -525,7 +543,12 @@ class _StaffMockAdapter implements HttpClientAdapter {
     if (method == 'GET' && path == '/staff/vote_trends.json') {
       return jsonResp([
         {'name': 'fox', 'post_count': 42, 'category': 5},
-        {'name': 'uploader:artist', 'post_count': 12, 'uploader_id': 99, 'uploader': {'name': 'artist'}},
+        {
+          'name': 'uploader:artist',
+          'post_count': 12,
+          'uploader_id': 99,
+          'uploader': {'name': 'artist'},
+        },
         [1001, 1002],
       ]);
     }
@@ -535,7 +558,10 @@ class _StaffMockAdapter implements HttpClientAdapter {
       return emptyResp(204);
     }
     if (RegExp(r'^/takedowns/\d+/add_by_(ids|tags)\.json$').hasMatch(path)) {
-      return jsonResp({'added_count': 2, 'added_post_ids': [101, 102]});
+      return jsonResp({
+        'added_count': 2,
+        'added_post_ids': [101, 102],
+      });
     }
     if (RegExp(r'^/takedowns/\d+/count_matching_posts\.json$').hasMatch(path)) {
       return jsonResp({'matched_post_count': 17});
@@ -552,7 +578,12 @@ class _StaffMockAdapter implements HttpClientAdapter {
         (path == '/staff/automod_dmails.json' ||
             RegExp(r'^/staff/users/\d+/dmails\.json$').hasMatch(path))) {
       return jsonResp([
-        {'id': 900, 'title': 'Automated Notice', 'body': 'Info', 'from_name': 'AutoMod'},
+        {
+          'id': 900,
+          'title': 'Automated Notice',
+          'body': 'Info',
+          'from_name': 'AutoMod',
+        },
       ]);
     }
 
@@ -609,14 +640,23 @@ class _StaffMockAdapter implements HttpClientAdapter {
       ]);
     }
     if (method == 'POST' && path == '/ip_bans.json') {
-      return jsonResp({'id': 72, 'creator_id': 1, 'reason': 'Abuse'}, status: 201);
+      return jsonResp({
+        'id': 72,
+        'creator_id': 1,
+        'reason': 'Abuse',
+      }, status: 201);
     }
     if (method == 'DELETE' && RegExp(r'^/ip_bans/\d+\.json$').hasMatch(path)) {
       return emptyResp(204);
     }
     if (method == 'GET' && path == '/email_blacklists.json') {
       return jsonResp([
-        {'id': 81, 'domain': 'spam.invalid', 'creator_id': 1, 'reason': 'Disposable'},
+        {
+          'id': 81,
+          'domain': 'spam.invalid',
+          'creator_id': 1,
+          'reason': 'Disposable',
+        },
       ]);
     }
     if (method == 'POST' && path == '/email_blacklists.json') {
@@ -661,7 +701,12 @@ class _StaffMockAdapter implements HttpClientAdapter {
     }
     if (method == 'GET' && path == '/search_trend_hourlies.json') {
       return jsonResp([
-        {'tag': 'fox', 'count': 312, 'hour': '2026-11-21T08:00:00Z', 'processed': true},
+        {
+          'tag': 'fox',
+          'count': 312,
+          'hour': '2026-11-21T08:00:00Z',
+          'processed': true,
+        },
       ]);
     }
 
@@ -694,7 +739,8 @@ class _StaffMockAdapter implements HttpClientAdapter {
         [10, 20, 30],
       ]);
     }
-    if ((method == 'PATCH' && RegExp(r'^/staff/users/\d+\.json$').hasMatch(path)) ||
+    if ((method == 'PATCH' &&
+            RegExp(r'^/staff/users/\d+\.json$').hasMatch(path)) ||
         (method == 'POST' &&
             RegExp(r'^/staff/users/\d+/update_blacklist$').hasMatch(path))) {
       return emptyResp(302);
@@ -707,11 +753,15 @@ class _StaffMockAdapter implements HttpClientAdapter {
       }, status: 201);
     }
     if (RegExp(r'^/news_updates/\d+\.json$').hasMatch(path) ||
-        (method == 'DELETE' && RegExp(r'^/mascots/\d+\.json$').hasMatch(path))) {
+        (method == 'DELETE' &&
+            RegExp(r'^/mascots/\d+\.json$').hasMatch(path))) {
       return emptyResp(204);
     }
 
-    return jsonResp({'success': false, 'reason': 'unhandled $method $path'}, status: 404);
+    return jsonResp({
+      'success': false,
+      'reason': 'unhandled $method $path',
+    }, status: 404);
   }
 
   @override
@@ -791,133 +841,163 @@ void main() {
 
   group('StaffModerationApi payloads', () {
     setUp(initDeps);
-    test('Janitor & Approver endpoints send exact paths, methods, and fields', () async {
-      final replacements = await staffApi.fetchPostReplacements(
-        account: staffAccount,
-        status: 'pending',
-      );
-      expect(replacements, hasLength(1));
-      expect(replacements.first.id, 301);
+    test(
+      'Janitor & Approver endpoints send exact paths, methods, and fields',
+      () async {
+        final replacements = await staffApi.fetchPostReplacements(
+          account: staffAccount,
+          status: 'pending',
+        );
+        expect(replacements, hasLength(1));
+        expect(replacements.first.id, 301);
 
-      await staffApi.approveReplacement(account: staffAccount, replacementId: 301);
-      await staffApi.rejectReplacement(account: staffAccount, replacementId: 301);
-      final promoted = await staffApi.promoteReplacement(
-        account: staffAccount,
-        replacementId: 301,
-      );
-      expect(promoted?['post'], isA<Map>());
-      await staffApi.toggleReplacementPenalty(
-        account: staffAccount,
-        replacementId: 301,
-      );
-      await staffApi.transferReplacement(
-        account: staffAccount,
-        replacementId: 301,
-        newPostId: 54321,
-      );
-      expect(adapter.requests.last.formFields['new_post_id'], '54321');
-      await staffApi.deleteReplacement(account: staffAccount, replacementId: 301);
+        await staffApi.approveReplacement(
+          account: staffAccount,
+          replacementId: 301,
+        );
+        await staffApi.rejectReplacement(
+          account: staffAccount,
+          replacementId: 301,
+        );
+        final promoted = await staffApi.promoteReplacement(
+          account: staffAccount,
+          replacementId: 301,
+        );
+        expect(promoted?['post'], isA<Map>());
+        await staffApi.toggleReplacementPenalty(
+          account: staffAccount,
+          replacementId: 301,
+        );
+        await staffApi.transferReplacement(
+          account: staffAccount,
+          replacementId: 301,
+          newPostId: 54321,
+        );
+        expect(adapter.requests.last.formFields['new_post_id'], '54321');
+        await staffApi.deleteReplacement(
+          account: staffAccount,
+          replacementId: 301,
+        );
 
-      await staffApi.unflagPost(
-        account: staffAccount,
-        postId: 9001,
-        approval: 'approve',
-      );
-      expect(adapter.requests.last.method, 'DELETE');
-      expect(adapter.requests.last.uri.path, '/posts/9001/flag.json');
-      expect(adapter.requests.last.formFields['approval'], 'approve');
+        await staffApi.unflagPost(
+          account: staffAccount,
+          postId: 9001,
+          approval: 'approve',
+        );
+        expect(adapter.requests.last.method, 'DELETE');
+        expect(adapter.requests.last.uri.path, '/posts/9001/flag.json');
+        expect(adapter.requests.last.formFields['approval'], 'approve');
 
-      await staffApi.clearFlagNote(account: staffAccount, flagId: 55);
-      final appeals = await staffApi.fetchAppeals(account: staffAccount);
-      expect(appeals, hasLength(2));
-      final singleAppeal = await staffApi.fetchAppealById(
-        account: staffAccount,
-        appealId: 401,
-      );
-      expect(singleAppeal.id, 401);
-      await staffApi.claimAppeal(account: staffAccount, appealId: 401);
-      await staffApi.unclaimAppeal(account: staffAccount, appealId: 402);
-      await staffApi.updateAppeal(
-        account: staffAccount,
-        appealId: 401,
-        status: 'approved',
-        response: 'Restored per artist confirmation.',
-        sendUpdateDmail: true,
-      );
-      expect(adapter.requests.last.formFields['appeal[status]'], 'approved');
-      expect(
-        adapter.requests.last.formFields['appeal[response]'],
-        'Restored per artist confirmation.',
-      );
-      expect(
-        adapter.requests.last.formFields['appeal[send_update_dmail]'],
-        'true',
-      );
+        await staffApi.clearFlagNote(account: staffAccount, flagId: 55);
+        final appeals = await staffApi.fetchAppeals(account: staffAccount);
+        expect(appeals, hasLength(2));
+        final singleAppeal = await staffApi.fetchAppealById(
+          account: staffAccount,
+          appealId: 401,
+        );
+        expect(singleAppeal.id, 401);
+        await staffApi.claimAppeal(account: staffAccount, appealId: 401);
+        await staffApi.unclaimAppeal(account: staffAccount, appealId: 402);
+        await staffApi.updateAppeal(
+          account: staffAccount,
+          appealId: 401,
+          status: 'approved',
+          response: 'Restored per artist confirmation.',
+          sendUpdateDmail: true,
+        );
+        expect(adapter.requests.last.formFields['appeal[status]'], 'approved');
+        expect(
+          adapter.requests.last.formFields['appeal[response]'],
+          'Restored per artist confirmation.',
+        );
+        expect(
+          adapter.requests.last.formFields['appeal[send_update_dmail]'],
+          'true',
+        );
 
-      final disapprovals = await staffApi.fetchDisapprovals(
-        account: staffAccount,
-        postId: 9001,
-      );
-      expect(disapprovals, hasLength(2));
-      expect(disapprovals.first.reasonLabel, 'Borderline quality');
+        final disapprovals = await staffApi.fetchDisapprovals(
+          account: staffAccount,
+          postId: 9001,
+        );
+        expect(disapprovals, hasLength(2));
+        expect(disapprovals.first.reasonLabel, 'Borderline quality');
 
-      await staffApi.movePostFavorites(account: staffAccount, postId: 9001);
-      expect(adapter.requests.last.formFields['commit'], 'Submit');
-      await staffApi.regeneratePostThumbnails(account: staffAccount, postId: 9001);
-      await staffApi.regeneratePostVideos(account: staffAccount, postId: 9001);
-      await staffApi.aiCheckPost(account: staffAccount, postId: 9001);
-      final owners = await staffApi.fetchPostPreviousOwners(
-        account: staffAccount,
-        postId: 9001,
-      );
-      expect(owners.map((o) => o.name), ['original_uploader', 'second_owner']);
+        await staffApi.movePostFavorites(account: staffAccount, postId: 9001);
+        expect(adapter.requests.last.formFields['commit'], 'Submit');
+        await staffApi.regeneratePostThumbnails(
+          account: staffAccount,
+          postId: 9001,
+        );
+        await staffApi.regeneratePostVideos(
+          account: staffAccount,
+          postId: 9001,
+        );
+        await staffApi.aiCheckPost(account: staffAccount, postId: 9001);
+        final owners = await staffApi.fetchPostPreviousOwners(
+          account: staffAccount,
+          postId: 9001,
+        );
+        expect(owners.map((o) => o.name), [
+          'original_uploader',
+          'second_owner',
+        ]);
 
-      await staffApi.reownerPost(
-        account: staffAccount,
-        postId: 9001,
-        newOwner: 'original_uploader',
-        reownerVersions: true,
-        postEvents: true,
-      );
-      expect(adapter.requests.last.uri.path, '/staff/post/posts/9001/reowner');
-      expect(
-        adapter.requests.last.formFields['reowner[new_owner]'],
-        'original_uploader',
-      );
-      expect(
-        adapter.requests.last.formFields['reowner[reowner_versions]'],
-        'true',
-      );
+        await staffApi.reownerPost(
+          account: staffAccount,
+          postId: 9001,
+          newOwner: 'original_uploader',
+          reownerVersions: true,
+          postEvents: true,
+        );
+        expect(
+          adapter.requests.last.uri.path,
+          '/staff/post/posts/9001/reowner',
+        );
+        expect(
+          adapter.requests.last.formFields['reowner[new_owner]'],
+          'original_uploader',
+        );
+        expect(
+          adapter.requests.last.formFields['reowner[reowner_versions]'],
+          'true',
+        );
 
-      await staffApi.bulkReowner(
-        account: staffAccount,
-        newOwner: 'artist_owner',
-      );
-      await staffApi.stuckDnp(account: staffAccount, query: 'artist_tag');
-      expect(
-        adapter.requests.last.formFields['stuck_dnp[query]'],
-        'artist_tag',
-      );
-      await staffApi.expungePost(
-        account: staffAccount,
-        postId: 9001,
-        reason: 'DMCA legal removal',
-      );
-      expect(adapter.requests.last.formFields['reason'], 'DMCA legal removal');
-      await staffApi.updatePostIqdb(account: staffAccount, postId: 9001);
-      await staffApi.deletePostWithDmail(
-        account: staffAccount,
-        postId: 9001,
-        reason: 'Inferior duplicate',
-        moveFavorites: true,
-        copySources: true,
-        copyTags: true,
-        dmail: 'Please check higher res post #8000',
-        dmailTitle: 'Post #9001 deleted',
-      );
-      expect(adapter.requests.last.formFields['commit'], 'Delete');
-      expect(adapter.requests.last.formFields['dmail_title'], 'Post #9001 deleted');
-    });
+        await staffApi.bulkReowner(
+          account: staffAccount,
+          newOwner: 'artist_owner',
+        );
+        await staffApi.stuckDnp(account: staffAccount, query: 'artist_tag');
+        expect(
+          adapter.requests.last.formFields['stuck_dnp[query]'],
+          'artist_tag',
+        );
+        await staffApi.expungePost(
+          account: staffAccount,
+          postId: 9001,
+          reason: 'DMCA legal removal',
+        );
+        expect(
+          adapter.requests.last.formFields['reason'],
+          'DMCA legal removal',
+        );
+        await staffApi.updatePostIqdb(account: staffAccount, postId: 9001);
+        await staffApi.deletePostWithDmail(
+          account: staffAccount,
+          postId: 9001,
+          reason: 'Inferior duplicate',
+          moveFavorites: true,
+          copySources: true,
+          copyTags: true,
+          dmail: 'Please check higher res post #8000',
+          dmailTitle: 'Post #9001 deleted',
+        );
+        expect(adapter.requests.last.formFields['commit'], 'Delete');
+        expect(
+          adapter.requests.last.formFields['dmail_title'],
+          'Post #9001 deleted',
+        );
+      },
+    );
 
     test('Moderator & BD Staff endpoints send exact payloads', () async {
       await staffApi.claimTicket(account: staffAccount, ticketId: 12);
@@ -930,7 +1010,10 @@ void main() {
         recordType: 'warning',
         sendUpdateDmail: true,
       );
-      expect(adapter.requests.last.formFields['ticket[record_type]'], 'warning');
+      expect(
+        adapter.requests.last.formFields['ticket[record_type]'],
+        'warning',
+      );
 
       final fb = await staffApi.createUserFeedback(
         account: staffAccount,
@@ -946,10 +1029,16 @@ void main() {
         body: 'Clarified',
       );
       await staffApi.deleteUserFeedback(account: staffAccount, feedbackId: 88);
-      await staffApi.undeleteUserFeedback(account: staffAccount, feedbackId: 88);
+      await staffApi.undeleteUserFeedback(
+        account: staffAccount,
+        feedbackId: 88,
+      );
       await staffApi.destroyUserFeedback(account: staffAccount, feedbackId: 88);
 
-      final alts = await staffApi.fetchUserAlts(account: staffAccount, userId: 42);
+      final alts = await staffApi.fetchUserAlts(
+        account: staffAccount,
+        userId: 42,
+      );
       expect(alts.single.userName, 'suspected_alt');
       await staffApi.clearUserAvatar(account: staffAccount, userId: 42);
       await staffApi.clearUserProfile(account: staffAccount, userId: 42);
@@ -1024,7 +1113,10 @@ void main() {
       );
       expect(revList.single.version, 1);
 
-      final notes = await staffApi.fetchStaffNotes(account: staffAccount, userId: 42);
+      final notes = await staffApi.fetchStaffNotes(
+        account: staffAccount,
+        userId: 42,
+      );
       expect(notes.single.id, 61);
       await staffApi.createStaffNote(
         account: staffAccount,
@@ -1162,14 +1254,20 @@ void main() {
         consequentName: 'new_tag',
       );
       await staffApi.undoTagAlias(account: staffAccount, aliasId: 1);
-      await staffApi.approveTagImplication(account: staffAccount, implicationId: 2);
+      await staffApi.approveTagImplication(
+        account: staffAccount,
+        implicationId: 2,
+      );
       await staffApi.updateTagImplication(
         account: staffAccount,
         implicationId: 2,
         antecedentName: 'a',
         consequentName: 'b',
       );
-      await staffApi.undoTagImplication(account: staffAccount, implicationId: 2);
+      await staffApi.undoTagImplication(
+        account: staffAccount,
+        implicationId: 2,
+      );
       await staffApi.approveBulkUpdateRequest(account: staffAccount, burId: 3);
       await staffApi.updateBulkUpdateRequest(
         account: staffAccount,
@@ -1192,7 +1290,10 @@ void main() {
         details: 'Updated details',
       );
       await staffApi.deleteAvoidPosting(account: staffAccount, idOrName: '33');
-      await staffApi.undeleteAvoidPosting(account: staffAccount, idOrName: '33');
+      await staffApi.undeleteAvoidPosting(
+        account: staffAccount,
+        idOrName: '33',
+      );
       await staffApi.destroyAvoidPosting(account: staffAccount, idOrName: '33');
 
       final wl = await staffApi.createUploadWhitelist(
@@ -1223,7 +1324,9 @@ void main() {
       expect(newBan.id, 72);
       await staffApi.deleteIpBan(account: staffAccount, ipBanId: 72);
 
-      final emailBl = await staffApi.fetchEmailBlacklists(account: staffAccount);
+      final emailBl = await staffApi.fetchEmailBlacklists(
+        account: staffAccount,
+      );
       expect(emailBl.single.domain, 'spam.invalid');
       final newEmail = await staffApi.createEmailBlacklist(
         account: staffAccount,
@@ -1231,7 +1334,10 @@ void main() {
         reason: 'Spam',
       );
       expect(newEmail.id, 82);
-      await staffApi.deleteEmailBlacklist(account: staffAccount, blacklistId: 82);
+      await staffApi.deleteEmailBlacklist(
+        account: staffAccount,
+        blacklistId: 82,
+      );
 
       final clearedMsg = await staffApi.clearSearchTrendsCache(
         account: staffAccount,
@@ -1243,7 +1349,10 @@ void main() {
         trendsMinToday: 50,
       );
       expect(
-        adapter.requests.last.formFields['search_trend_settings[trends_min_today]'],
+        adapter
+            .requests
+            .last
+            .formFields['search_trend_settings[trends_min_today]'],
         '50',
       );
       final purged = await staffApi.purgeSearchTrend(
@@ -1286,7 +1395,10 @@ void main() {
         canApprovePosts: true,
       );
       expect(adapter.requests.last.formFields['user[level]'], '30');
-      expect(adapter.requests.last.formFields['user[can_approve_posts]'], 'true');
+      expect(
+        adapter.requests.last.formFields['user[can_approve_posts]'],
+        'true',
+      );
       await staffApi.staffUpdateUserBlacklist(
         account: staffAccount,
         userId: 42,
@@ -1308,119 +1420,135 @@ void main() {
   });
 
   group('PostReplacementsQueueScreen', () {
-    testWidgets('filters by status and runs Approve, Reject, Promote, Penalty, Transfer, and Admin Delete', (
-      tester,
-    ) async {
-      await initDeps();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PostReplacementsQueueScreen(
-            accountRepository: accountRepository,
-            apiClient: apiClient,
-            permissions: const UserPermissions(
-              userId: 7,
-              username: 'staff_tester',
-              level: 80,
-              levelString: 'Admin',
-              canApprovePosts: true,
+    testWidgets(
+      'filters by status and runs Approve, Reject, Promote, Penalty, Transfer, and Admin Delete',
+      (tester) async {
+        await initDeps();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PostReplacementsQueueScreen(
+              accountRepository: accountRepository,
+              apiClient: apiClient,
+              permissions: const UserPermissions(
+                userId: 7,
+                username: 'staff_tester',
+                level: 80,
+                levelString: 'Admin',
+                canApprovePosts: true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Pending item renders with before/after metadata.
-      expect(find.text('Replacement #301'), findsOneWidget);
-      expect(find.text('1200x900 · JPG'), findsOneWidget);
-      expect(find.text('2400x1800 · PNG'), findsOneWidget);
-      expect(find.text('Replacement #302'), findsNothing);
+        // Pending item renders with before/after metadata.
+        expect(find.text('Replacement #301'), findsOneWidget);
+        expect(find.text('1200x900 · JPG'), findsOneWidget);
+        expect(find.text('2400x1800 · PNG'), findsOneWidget);
+        expect(find.text('Replacement #302'), findsNothing);
 
-      // Approve
-      await tester.tap(find.byKey(const ValueKey('replacement_approve_301')));
-      await tester.pumpAndSettle();
-      expect(
-        adapter.requests.any(
-          (r) => r.method == 'PUT' && r.uri.path == '/post_replacements/301/approve.json',
-        ),
-        isTrue,
-      );
+        // Approve
+        await tester.tap(find.byKey(const ValueKey('replacement_approve_301')));
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'PUT' &&
+                r.uri.path == '/post_replacements/301/approve.json',
+          ),
+          isTrue,
+        );
 
-      // Reject
-      await tester.tap(find.byKey(const ValueKey('replacement_reject_301')));
-      await tester.pumpAndSettle();
-      expect(
-        adapter.requests.any(
-          (r) => r.method == 'PUT' && r.uri.path == '/post_replacements/301/reject.json',
-        ),
-        isTrue,
-      );
+        // Reject
+        await tester.tap(find.byKey(const ValueKey('replacement_reject_301')));
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'PUT' &&
+                r.uri.path == '/post_replacements/301/reject.json',
+          ),
+          isTrue,
+        );
 
-      // Promote
-      await tester.tap(find.byKey(const ValueKey('replacement_promote_301')));
-      await tester.pumpAndSettle();
-      expect(
-        adapter.requests.any(
-          (r) => r.method == 'POST' && r.uri.path == '/post_replacements/301/promote.json',
-        ),
-        isTrue,
-      );
+        // Promote
+        await tester.tap(find.byKey(const ValueKey('replacement_promote_301')));
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'POST' &&
+                r.uri.path == '/post_replacements/301/promote.json',
+          ),
+          isTrue,
+        );
 
-      // Toggle Penalty (scroll slightly so the wrapped action row is clear of the
-      // bottom floating dock under the 44dp minimum touch target sizing).
-      await tester.drag(find.byType(ListView).first, const Offset(0, -160));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('replacement_penalty_301')));
-      await tester.pumpAndSettle();
-      expect(
-        adapter.requests.any(
-          (r) =>
-              r.method == 'PUT' &&
-              r.uri.path == '/post_replacements/301/toggle_penalize.json',
-        ),
-        isTrue,
-      );
+        // Toggle Penalty (scroll slightly so the wrapped action row is clear of the
+        // bottom floating dock under the 44dp minimum touch target sizing).
+        await tester.drag(find.byType(ListView).first, const Offset(0, -160));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('replacement_penalty_301')));
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'PUT' &&
+                r.uri.path == '/post_replacements/301/toggle_penalize.json',
+          ),
+          isTrue,
+        );
 
-      // Transfer dialog -> new_post_id
-      await tester.tap(find.byKey(const ValueKey('replacement_transfer_301')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('replacement_transfer_post_id_field')),
-        '77777',
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('replacement_transfer_submit_button')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        adapter.requests.any(
-          (r) =>
-              r.method == 'PUT' &&
-              r.uri.path == '/post_replacements/301/transfer.json' &&
-              r.formFields['new_post_id'] == '77777',
-        ),
-        isTrue,
-      );
+        // Transfer dialog -> new_post_id
+        await tester.tap(
+          find.byKey(const ValueKey('replacement_transfer_301')),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('replacement_transfer_post_id_field')),
+          '77777',
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('replacement_transfer_submit_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'PUT' &&
+                r.uri.path == '/post_replacements/301/transfer.json' &&
+                r.formFields['new_post_id'] == '77777',
+          ),
+          isTrue,
+        );
 
-      // Admin Delete (confirmed)
-      await tester.tap(find.byKey(const ValueKey('replacement_delete_301')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey('replacement_delete_confirm_button')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        adapter.requests.any(
-          (r) => r.method == 'DELETE' && r.uri.path == '/post_replacements/301.json',
-        ),
-        isTrue,
-      );
+        // Admin Delete (confirmed)
+        await tester.tap(find.byKey(const ValueKey('replacement_delete_301')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('replacement_delete_confirm_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'DELETE' &&
+                r.uri.path == '/post_replacements/301.json',
+          ),
+          isTrue,
+        );
 
-      // Switch to Approved filter chip
-      await tester.tap(find.byKey(const ValueKey('replacement_status_approved')));
-      await tester.pumpAndSettle();
-      expect(find.text('Replacement #302'), findsOneWidget);
-      expect(find.byKey(const ValueKey('replacement_penalized_badge_302')), findsOneWidget);
-    });
+        // Switch to Approved filter chip
+        await tester.tap(
+          find.byKey(const ValueKey('replacement_status_approved')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Replacement #302'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('replacement_penalized_badge_302')),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('hides Delete button for non-Admin Approvers', (tester) async {
       await initDeps();
@@ -1441,11 +1569,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('replacement_approve_301')), findsOneWidget);
-      expect(find.byKey(const ValueKey('replacement_delete_301')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('replacement_approve_301')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('replacement_delete_301')),
+        findsNothing,
+      );
     });
 
-    testWidgets('shows clear 403 role & Preview Mode message when server denies access', (
+    testWidgets('shows clear 403 role message when server denies access', (
       tester,
     ) async {
       await initDeps();
@@ -1455,172 +1589,195 @@ void main() {
           home: PostReplacementsQueueScreen(
             accountRepository: accountRepository,
             apiClient: apiClient,
-            permissions: const UserPermissions.staffPreview(),
+            permissions: const UserPermissions(
+              userId: 7,
+              username: 'regular_member',
+              level: 20,
+              levelString: 'Member',
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Access denied (403)'), findsOneWidget);
-      expect(find.textContaining('Staff Preview Mode'), findsOneWidget);
+      expect(
+        find.textContaining('does not have Janitor / Approver server'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Staff Preview Mode'), findsNothing);
     });
   });
 
   group('AppealsModerationScreen', () {
-    testWidgets('filters Unclaimed/Mine/All and executes Claim, Unclaim, and Resolve', (
-      tester,
-    ) async {
-      await initDeps();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: AppealsModerationScreen(
-            accountRepository: accountRepository,
-            apiClient: apiClient,
-            permissions: const UserPermissions(
-              userId: 7,
-              username: 'staff_tester',
-              level: 60,
-              levelString: 'Janitor',
-              canApprovePosts: true,
+    testWidgets(
+      'filters Unclaimed/Mine/All and executes Claim, Unclaim, and Resolve',
+      (tester) async {
+        await initDeps();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AppealsModerationScreen(
+              accountRepository: accountRepository,
+              apiClient: apiClient,
+              permissions: const UserPermissions(
+                userId: 7,
+                username: 'staff_tester',
+                level: 60,
+                levelString: 'Janitor',
+                canApprovePosts: true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Default Unclaimed shows #401 only (hides #402 which is claimed).
-      expect(find.text('Appeal #401'), findsOneWidget);
-      expect(find.text('Appeal #402'), findsNothing);
+        // Default Unclaimed shows #401 only (hides #402 which is claimed).
+        expect(find.text('Appeal #401'), findsOneWidget);
+        expect(find.text('Appeal #402'), findsNothing);
 
-      // Claim #401
-      await tester.tap(find.byKey(const ValueKey('appeal_claim_401')));
-      await tester.pumpAndSettle();
-      expect(
-        adapter.requests.any(
-          (r) => r.method == 'POST' && r.uri.path == '/appeals/401/claim.json',
-        ),
-        isTrue,
-      );
+        // Claim #401
+        await tester.tap(find.byKey(const ValueKey('appeal_claim_401')));
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'POST' && r.uri.path == '/appeals/401/claim.json',
+          ),
+          isTrue,
+        );
 
-      // Switch to Mine filter chip -> shows #402 and Unclaim button
-      await tester.tap(find.byKey(const ValueKey('appeals_filter_mine')));
-      await tester.pumpAndSettle();
-      expect(find.text('Appeal #402'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('appeal_unclaim_402')));
-      await tester.pumpAndSettle();
-      expect(
-        adapter.requests.any(
-          (r) => r.method == 'POST' && r.uri.path == '/appeals/402/unclaim.json',
-        ),
-        isTrue,
-      );
+        // Switch to Mine filter chip -> shows #402 and Unclaim button
+        await tester.tap(find.byKey(const ValueKey('appeals_filter_mine')));
+        await tester.pumpAndSettle();
+        expect(find.text('Appeal #402'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('appeal_unclaim_402')));
+        await tester.pumpAndSettle();
+        expect(
+          adapter.requests.any(
+            (r) =>
+                r.method == 'POST' && r.uri.path == '/appeals/402/unclaim.json',
+          ),
+          isTrue,
+        );
 
-      // Resolve #402 with status=partial, DText response, send_update_dmail=false
-      await tester.tap(find.byKey(const ValueKey('appeal_resolve_402')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('appeal_resolve_status_partial')));
-      await tester.enterText(
-        find.byKey(const ValueKey('appeal_resolve_response_field')),
-        'Partially upheld; please re-tag.',
-      );
-      await tester.tap(find.byKey(const ValueKey('appeal_resolve_dmail_switch')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('appeal_resolve_submit_button')));
-      await tester.pumpAndSettle();
+        // Resolve #402 with status=partial, DText response, send_update_dmail=false
+        await tester.tap(find.byKey(const ValueKey('appeal_resolve_402')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('appeal_resolve_status_partial')),
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('appeal_resolve_response_field')),
+          'Partially upheld; please re-tag.',
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('appeal_resolve_dmail_switch')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('appeal_resolve_submit_button')),
+        );
+        await tester.pumpAndSettle();
 
-      final patchReq = adapter.requests.lastWhere(
-        (r) => r.method == 'PATCH' && r.uri.path == '/appeals/402.json',
-      );
-      expect(patchReq.formFields['appeal[status]'], 'partial');
-      expect(
-        patchReq.formFields['appeal[response]'],
-        'Partially upheld; please re-tag.',
-      );
-      expect(patchReq.formFields['appeal[send_update_dmail]'], 'false');
-    });
+        final patchReq = adapter.requests.lastWhere(
+          (r) => r.method == 'PATCH' && r.uri.path == '/appeals/402.json',
+        );
+        expect(patchReq.formFields['appeal[status]'], 'partial');
+        expect(
+          patchReq.formFields['appeal[response]'],
+          'Partially upheld; please re-tag.',
+        );
+        expect(patchReq.formFields['appeal[send_update_dmail]'], 'false');
+      },
+    );
 
-    testWidgets('shows Edit resolution instead of Resolve for already-resolved appeals', (
-      tester,
-    ) async {
-      await initDeps();
-      adapter.appeals.add({
-        'id': 403,
-        'creator_id': 51,
-        'creator_name': 'resolved_user',
-        'disp_id': '9003',
-        'qtype': 'flag',
-        'status': 'approved',
-        'reason': 'Previously resolved appeal.',
-        'response': 'Approved after review.',
-        'claimant_id': 7,
-        'claimant_name': 'staff_tester',
-        'handler_id': 7,
-        'accused_id': 51,
-        'created_at': '2026-11-20T08:00:00.000Z',
-      });
+    testWidgets(
+      'shows Edit resolution instead of Resolve for already-resolved appeals',
+      (tester) async {
+        await initDeps();
+        adapter.appeals.add({
+          'id': 403,
+          'creator_id': 51,
+          'creator_name': 'resolved_user',
+          'disp_id': '9003',
+          'qtype': 'flag',
+          'status': 'approved',
+          'reason': 'Previously resolved appeal.',
+          'response': 'Approved after review.',
+          'claimant_id': 7,
+          'claimant_name': 'staff_tester',
+          'handler_id': 7,
+          'accused_id': 51,
+          'created_at': '2026-11-20T08:00:00.000Z',
+        });
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: AppealsModerationScreen(
-            accountRepository: accountRepository,
-            apiClient: apiClient,
-            permissions: const UserPermissions(
-              userId: 7,
-              username: 'staff_tester',
-              level: 60,
-              levelString: 'Janitor',
-              canApprovePosts: true,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AppealsModerationScreen(
+              accountRepository: accountRepository,
+              apiClient: apiClient,
+              permissions: const UserPermissions(
+                userId: 7,
+                username: 'staff_tester',
+                level: 60,
+                levelString: 'Janitor',
+                canApprovePosts: true,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('appeals_filter_all')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('appeals_filter_all')));
+        await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('Appeal #403'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Appeal #403'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Edit resolution'), findsOneWidget);
-      expect(find.byKey(const ValueKey('appeal_claim_403')), findsNothing);
-      expect(find.byKey(const ValueKey('appeal_unclaim_403')), findsNothing);
-    });
+        expect(find.text('Edit resolution'), findsOneWidget);
+        expect(find.byKey(const ValueKey('appeal_claim_403')), findsNothing);
+        expect(find.byKey(const ValueKey('appeal_unclaim_403')), findsNothing);
+      },
+    );
   });
 
   group('PostDisapprovalsStrip', () {
-    testWidgets('renders preloaded disapprovals with reason, creator, and message', (
-      tester,
-    ) async {
-      await initDeps();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PostDisapprovalsStrip(
-              disapprovals: [
-                PostDisapprovalEntry.fromJson(adapter.disapprovals[0]),
-                PostDisapprovalEntry.fromJson(adapter.disapprovals[1]),
-              ],
+    testWidgets(
+      'renders preloaded disapprovals with reason, creator, and message',
+      (tester) async {
+        await initDeps();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PostDisapprovalsStrip(
+                disapprovals: [
+                  PostDisapprovalEntry.fromJson(adapter.disapprovals[0]),
+                  PostDisapprovalEntry.fromJson(adapter.disapprovals[1]),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('post_disapprovals_strip')), findsOneWidget);
-      expect(find.text('Disapprovals (2)'), findsOneWidget);
-      expect(find.text('Borderline quality'), findsOneWidget);
-      expect(find.text('Borderline relevancy'), findsOneWidget);
-      expect(find.textContaining('janitor_alex'), findsOneWidget);
-      expect(
-        find.textContaining('Heavy JPEG compression artifacts'),
-        findsOneWidget,
-      );
-    });
+        expect(
+          find.byKey(const ValueKey('post_disapprovals_strip')),
+          findsOneWidget,
+        );
+        expect(find.text('Disapprovals (2)'), findsOneWidget);
+        expect(find.text('Borderline quality'), findsOneWidget);
+        expect(find.text('Borderline relevancy'), findsOneWidget);
+        expect(find.textContaining('janitor_alex'), findsOneWidget);
+        expect(
+          find.textContaining('Heavy JPEG compression artifacts'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('lazily fetches disapprovals by postId', (tester) async {
       await initDeps();
@@ -1687,7 +1844,10 @@ void main() {
         find.byKey(const ValueKey('staff_action_regen_thumbnails')),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('staff_action_update_iqdb')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('staff_action_update_iqdb')),
+        findsNothing,
+      );
       expect(find.byKey(const ValueKey('staff_action_expunge')), findsNothing);
     });
 
@@ -1710,7 +1870,10 @@ void main() {
         find.byKey(const ValueKey('staff_action_regen_videos')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('staff_action_ai_check')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('staff_action_ai_check')),
+        findsOneWidget,
+      );
 
       // Approver & Admin actions hidden
       expect(find.byKey(const ValueKey('staff_action_unflag')), findsNothing);
@@ -1719,116 +1882,144 @@ void main() {
         findsNothing,
       );
       expect(find.byKey(const ValueKey('staff_action_reowner')), findsNothing);
-      expect(find.byKey(const ValueKey('staff_action_update_iqdb')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('staff_action_update_iqdb')),
+        findsNothing,
+      );
       expect(find.byKey(const ValueKey('staff_action_expunge')), findsNothing);
     });
 
-    testWidgets('Admin sees all actions and Expunge requires double confirmation', (
-      tester,
-    ) async {
-      await openSheet(
-        tester,
-        const UserPermissions(
-          level: 80,
-          levelString: 'Admin',
-          canApprovePosts: true,
-        ),
-      );
+    testWidgets(
+      'Admin sees all actions and Expunge requires double confirmation',
+      (tester) async {
+        await openSheet(
+          tester,
+          const UserPermissions(
+            level: 80,
+            levelString: 'Admin',
+            canApprovePosts: true,
+          ),
+        );
 
-      expect(find.byKey(const ValueKey('staff_action_unflag')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('staff_action_move_favorites')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('staff_action_reowner')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('staff_action_update_iqdb')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('staff_action_expunge')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('staff_action_unflag')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('staff_action_move_favorites')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('staff_action_reowner')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('staff_action_update_iqdb')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('staff_action_expunge')),
+          findsOneWidget,
+        );
 
-      // Tap Expunge Post -> Step 1 dialog
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('staff_action_expunge')),
-        150,
-      );
-      await tester.tap(find.byKey(const ValueKey('staff_action_expunge')));
-      await tester.pumpAndSettle();
+        // Tap Expunge Post -> Step 1 dialog
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('staff_action_expunge')),
+          150,
+        );
+        await tester.tap(find.byKey(const ValueKey('staff_action_expunge')));
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('expunge_step1_dialog')), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const ValueKey('expunge_reason_field')),
-        'Legal removal',
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('expunge_step1_continue_button')),
-      );
-      await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('expunge_step1_dialog')),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('expunge_reason_field')),
+          'Legal removal',
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('expunge_step1_continue_button')),
+        );
+        await tester.pumpAndSettle();
 
-      // Step 2 dialog: final confirm button stays disabled until exact post ID typed
-      expect(find.byKey(const ValueKey('expunge_step2_dialog')), findsOneWidget);
-      final finalButtonFinder = find.byKey(
-        const ValueKey('expunge_final_confirm_button'),
-      );
-      expect(
-        tester.widget<FilledButton>(finalButtonFinder).onPressed,
-        isNull,
-      );
+        // Step 2 dialog: final confirm button stays disabled until exact post ID typed
+        expect(
+          find.byKey(const ValueKey('expunge_step2_dialog')),
+          findsOneWidget,
+        );
+        final finalButtonFinder = find.byKey(
+          const ValueKey('expunge_final_confirm_button'),
+        );
+        expect(
+          tester.widget<FilledButton>(finalButtonFinder).onPressed,
+          isNull,
+        );
 
-      await tester.enterText(
-        find.byKey(const ValueKey('expunge_confirm_id_field')),
-        '9001',
-      );
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<FilledButton>(finalButtonFinder).onPressed,
-        isNotNull,
-      );
+        await tester.enterText(
+          find.byKey(const ValueKey('expunge_confirm_id_field')),
+          '9001',
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<FilledButton>(finalButtonFinder).onPressed,
+          isNotNull,
+        );
 
-      await tester.tap(finalButtonFinder);
-      await tester.pumpAndSettle();
+        await tester.tap(finalButtonFinder);
+        await tester.pumpAndSettle();
 
-      final expungeReq = adapter.requests.lastWhere(
-        (r) =>
-            r.method == 'POST' && r.uri.path == '/staff/post/posts/9001/expunge.json',
-      );
-      expect(expungeReq.formFields['reason'], 'Legal removal');
-    });
+        final expungeReq = adapter.requests.lastWhere(
+          (r) =>
+              r.method == 'POST' &&
+              r.uri.path == '/staff/post/posts/9001/expunge.json',
+        );
+        expect(expungeReq.formFields['reason'], 'Legal removal');
+      },
+    );
 
-    testWidgets('Previous Owners / Reowner dialog fetches owners and submits reowner', (
-      tester,
-    ) async {
-      await openSheet(
-        tester,
-        const UserPermissions(
-          level: 60,
-          levelString: 'Janitor',
-          canApprovePosts: true,
-        ),
-      );
+    testWidgets(
+      'Previous Owners / Reowner dialog fetches owners and submits reowner',
+      (tester) async {
+        await openSheet(
+          tester,
+          const UserPermissions(
+            level: 60,
+            levelString: 'Janitor',
+            canApprovePosts: true,
+          ),
+        );
 
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('staff_action_reowner')),
-        150,
-      );
-      await tester.tap(find.byKey(const ValueKey('staff_action_reowner')));
-      await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('staff_action_reowner')),
+          150,
+        );
+        await tester.tap(find.byKey(const ValueKey('staff_action_reowner')));
+        await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('reowner_dialog')), findsOneWidget);
-      expect(find.text('original_uploader (#10)'), findsOneWidget);
-      await tester.tap(find.text('original_uploader (#10)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('reowner_versions_checkbox')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('reowner_submit_button')));
-      await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('reowner_dialog')), findsOneWidget);
+        expect(find.text('original_uploader (#10)'), findsOneWidget);
+        await tester.tap(find.text('original_uploader (#10)'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reowner_versions_checkbox')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('reowner_submit_button')));
+        await tester.pumpAndSettle();
 
-      final reownerReq = adapter.requests.lastWhere(
-        (r) => r.method == 'POST' && r.uri.path == '/staff/post/posts/9001/reowner',
-      );
-      expect(reownerReq.formFields['reowner[new_owner]'], 'original_uploader');
-      expect(reownerReq.formFields['reowner[reowner_versions]'], 'true');
-    });
+        final reownerReq = adapter.requests.lastWhere(
+          (r) =>
+              r.method == 'POST' &&
+              r.uri.path == '/staff/post/posts/9001/reowner',
+        );
+        expect(
+          reownerReq.formFields['reowner[new_owner]'],
+          'original_uploader',
+        );
+        expect(reownerReq.formFields['reowner[reowner_versions]'], 'true');
+      },
+    );
   });
 
   group('Janitor Workbench multi-condition design matrix', () {
@@ -1953,9 +2144,13 @@ void main() {
 
             for (final pillElement in find.byType(AppActionPill).evaluate()) {
               final pillFinder = find.byWidget(pillElement.widget);
-              for (final btnElement in find
-                  .descendant(of: pillFinder, matching: find.byType(IconButton))
-                  .evaluate()) {
+              for (final btnElement
+                  in find
+                      .descendant(
+                        of: pillFinder,
+                        matching: find.byType(IconButton),
+                      )
+                      .evaluate()) {
                 expect(
                   tester.getSize(find.byWidget(btnElement.widget)),
                   const Size.square(kBottomChromeIconButtonSize),

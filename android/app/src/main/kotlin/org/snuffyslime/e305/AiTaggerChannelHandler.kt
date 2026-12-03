@@ -220,11 +220,25 @@ class AiTaggerChannelHandler(
                         }
                         val modelH = if (rawShape.size == 4) {
                             val dim = if (isNchw) rawShape[2] else rawShape[1]
-                            if (dim > 0) dim.toInt() else 0
+                            if (dim > 0L) {
+                                if (dim > MAX_INPUT_DIMENSION.toLong()) {
+                                    throw IllegalStateException(
+                                        "ONNX model height $dim exceeds safe limit ($MAX_INPUT_DIMENSION).",
+                                    )
+                                }
+                                dim.toInt()
+                            } else 0
                         } else 0
                         val modelW = if (rawShape.size == 4) {
                             val dim = if (isNchw) rawShape[3] else rawShape[2]
-                            if (dim > 0) dim.toInt() else 0
+                            if (dim > 0L) {
+                                if (dim > MAX_INPUT_DIMENSION.toLong()) {
+                                    throw IllegalStateException(
+                                        "ONNX model width $dim exceeds safe limit ($MAX_INPUT_DIMENSION).",
+                                    )
+                                }
+                                dim.toInt()
+                            } else 0
                         } else 0
 
                         targetHeight = when {
@@ -237,6 +251,15 @@ class AiTaggerChannelHandler(
                             requestedInputSize > 0 -> requestedInputSize
                             else -> 448
                         }
+                    }
+                    if (targetWidth <= 0 ||
+                        targetHeight <= 0 ||
+                        targetWidth > MAX_INPUT_DIMENSION ||
+                        targetHeight > MAX_INPUT_DIMENSION
+                    ) {
+                        throw IllegalStateException(
+                            "ONNX model input dimensions ${targetWidth}x$targetHeight exceed safe limit ($MAX_INPUT_DIMENSION).",
+                        )
                     }
 
                     // Decode pre-scaled bitmap (2x supersampling) so large 4K/8K artwork never
@@ -609,14 +632,27 @@ class AiTaggerChannelHandler(
 
     private fun detectPatchInputSpec(shape: LongArray): PatchInputSpec? {
         if (shape.size != 3) return null
-        val numPatches = shape[1].toInt()
-        val patchDim = shape[2].toInt()
-        if (numPatches <= 0 || patchDim <= 0 || patchDim % 3 != 0) return null
+        val rawNumPatches = shape[1]
+        val rawPatchDim = shape[2]
+        if (rawNumPatches <= 0L ||
+            rawPatchDim <= 0L ||
+            rawPatchDim % 3L != 0L ||
+            rawNumPatches > MAX_INPUT_TENSOR_ELEMENTS.toLong() ||
+            rawPatchDim > MAX_INPUT_TENSOR_ELEMENTS.toLong() ||
+            rawNumPatches > MAX_INPUT_TENSOR_ELEMENTS.toLong() / rawPatchDim
+        ) {
+            return null
+        }
+        val numPatches = rawNumPatches.toInt()
+        val patchDim = rawPatchDim.toInt()
         val patchArea = patchDim / 3
         val patchSize = sqrt(patchArea.toDouble()).toInt()
         val gridSize = sqrt(numPatches.toDouble()).toInt()
         if (patchSize <= 0 || gridSize <= 0) return null
         if (patchSize * patchSize * 3 != patchDim || gridSize * gridSize != numPatches) {
+            return null
+        }
+        if (gridSize > MAX_INPUT_DIMENSION / patchSize) {
             return null
         }
         return PatchInputSpec(
@@ -678,10 +714,10 @@ class AiTaggerChannelHandler(
             longArrayOf(1L)
         }
 
-        var totalElements = 1
-        for (dim in resolvedShape) {
-            totalElements *= max(1, dim.toInt())
-        }
+        val totalElements = checkedTensorElementCount(
+            shape = resolvedShape,
+            maxElements = MAX_MASK_TENSOR_ELEMENTS,
+        )
 
         return when (info?.type ?: OnnxJavaType.BOOL) {
             OnnxJavaType.BOOL -> {
@@ -820,7 +856,7 @@ class AiTaggerChannelHandler(
     }
 
     private fun extractScores(value: Any?): FloatArray {
-        return when (value) {
+        val scores = when (value) {
             is FloatArray -> value
             is Array<*> -> {
                 val first = value.firstOrNull()
@@ -830,6 +866,12 @@ class AiTaggerChannelHandler(
 
             else -> throw IllegalStateException("Unsupported ONNX output tensor type: ${value?.javaClass?.name}")
         }
+        if (scores.isEmpty() || scores.size > MAX_OUTPUT_SCORES) {
+            throw IllegalStateException(
+                "ONNX output score count ${scores.size} is out of safe bounds (1..$MAX_OUTPUT_SCORES).",
+            )
+        }
+        return scores
     }
 
     private fun postSuccess(result: MethodChannel.Result, value: Any?) {
@@ -852,5 +894,37 @@ class AiTaggerChannelHandler(
 
     companion object {
         const val CHANNEL_NAME = "org.snuffyslime.e305/ai_tagger"
+        const val MAX_INPUT_DIMENSION = 4096
+        const val MAX_INPUT_TENSOR_ELEMENTS = MAX_INPUT_DIMENSION * MAX_INPUT_DIMENSION * 3
+        const val MAX_MASK_TENSOR_ELEMENTS = 10_000_000
+        const val MAX_OUTPUT_SCORES = 10_000_000
+        const val MAX_TENSOR_RANK = 16
+
+        internal fun checkedTensorElementCount(
+            shape: LongArray,
+            maxElements: Int,
+        ): Int {
+            if (shape.isEmpty() || shape.size > MAX_TENSOR_RANK) {
+                throw IllegalStateException(
+                    "ONNX tensor rank ${shape.size} is out of safe bounds (1..$MAX_TENSOR_RANK).",
+                )
+            }
+            var total = 1L
+            val limit = maxElements.toLong()
+            for (dim in shape) {
+                if (dim <= 0L || dim > limit) {
+                    throw IllegalStateException(
+                        "ONNX tensor dimension $dim exceeds safe limit ($maxElements).",
+                    )
+                }
+                if (total > limit / dim) {
+                    throw IllegalStateException(
+                        "ONNX tensor element count overflows safe limit ($maxElements).",
+                    )
+                }
+                total *= dim
+            }
+            return total.toInt()
+        }
     }
 }

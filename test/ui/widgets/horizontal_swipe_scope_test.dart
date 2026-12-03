@@ -71,21 +71,21 @@ void main() {
 
       expect(controller.hasHandlers, isTrue);
       expect(controller.handleSwipeStep(1), isTrue);
-      expect(calls, ['tabs:1']);
+      expect(calls, ['pager:1']);
       expect(haptics, ['HapticFeedbackType.selectionClick']);
 
-      // Disposing modeTabs twice is safe and allows lower priorities to run.
-      disposeTabs();
-      disposeTabs();
+      // Disposing pager twice is safe and allows lower priorities to run.
+      disposePager();
+      disposePager();
       calls.clear();
       haptics.clear();
 
       expect(controller.handleSwipeStep(-1), isTrue);
-      expect(calls, ['filters:-1', 'pager:-1']);
+      expect(calls, ['tabs:-1']);
       expect(haptics, ['HapticFeedbackType.selectionClick']);
 
-      // Disposing pager leaves only filters returning false -> no haptic.
-      disposePager();
+      // Disposing modeTabs leaves only filters returning false -> no haptic.
+      disposeTabs();
       calls.clear();
       haptics.clear();
 
@@ -99,36 +99,36 @@ void main() {
     });
 
     test('active higher-priority handler claims swipe at boundary while inactive falls through', () {
-      var tabsActive = true;
-      var pagerCalls = 0;
+      var pagerActive = true;
+      var tabsCalls = 0;
       final controller = AppHorizontalSwipeController();
 
       controller.register(
         AppHorizontalSwipeHandler(
-          priority: AppHorizontalSwipePriority.modeTabs,
-          isActive: () => tabsActive,
+          priority: AppHorizontalSwipePriority.pager,
+          isActive: () => pagerActive,
           onStep: (_) => false, // already at boundary
         ),
       );
       controller.register(
         AppHorizontalSwipeHandler(
-          priority: AppHorizontalSwipePriority.pager,
+          priority: AppHorizontalSwipePriority.modeTabs,
           isActive: () => true,
           onStep: (_) {
-            pagerCalls++;
+            tabsCalls++;
             return true;
           },
         ),
       );
 
-      // Active modeTabs at boundary must not fall through to pager.
+      // Active pager at boundary must not fall through to modeTabs.
       expect(controller.handleSwipeStep(-1), isFalse);
-      expect(pagerCalls, 0);
+      expect(tabsCalls, 0);
 
-      // Inactive modeTabs (e.g. non-current route) falls through cleanly.
-      tabsActive = false;
+      // Inactive pager (e.g. single-page screen) falls through to modeTabs.
+      pagerActive = false;
       expect(controller.handleSwipeStep(1), isTrue);
-      expect(pagerCalls, 1);
+      expect(tabsCalls, 1);
     });
   });
 
@@ -292,156 +292,163 @@ void main() {
   });
 
   group('ListingFilterChipStrip horizontal swipe switching', () {
-    testWidgets('default constructor steps Bans / Tags / Pools filter options', (
-      tester,
-    ) async {
-      final controller = AppHorizontalSwipeController();
-      var filter = 'all';
+    testWidgets(
+      'default constructor steps Bans / Tags / Pools filter options',
+      (tester) async {
+        final controller = AppHorizontalSwipeController();
+        var filter = 'all';
 
-      await tester.pumpWidget(
-        _wrapTestApp(
-          StatefulBuilder(
-            builder: (context, setState) {
-              return AppHorizontalSwipeScope(
-                controller: controller,
-                child: Scaffold(
-                  body: AppHorizontalSwipeDetector(
-                    child: Column(
-                      children: [
-                        ListingTopFilterBar(
-                          child: ListingFilterChipStrip<String>(
-                            options: const [
-                              ListingFilterOption(value: 'all', label: 'All'),
-                              ListingFilterOption(
-                                value: 'active',
-                                label: 'Active',
-                              ),
-                              ListingFilterOption(
-                                value: 'expired',
-                                label: 'Expired',
-                              ),
-                            ],
-                            selectedValue: filter,
-                            onSelected: (next) => setState(() => filter = next),
+        await tester.pumpWidget(
+          _wrapTestApp(
+            StatefulBuilder(
+              builder: (context, setState) {
+                return AppHorizontalSwipeScope(
+                  controller: controller,
+                  child: Scaffold(
+                    body: AppHorizontalSwipeDetector(
+                      child: Column(
+                        children: [
+                          ListingTopFilterBar(
+                            child: ListingFilterChipStrip<String>(
+                              options: const [
+                                ListingFilterOption(value: 'all', label: 'All'),
+                                ListingFilterOption(
+                                  value: 'active',
+                                  label: 'Active',
+                                ),
+                                ListingFilterOption(
+                                  value: 'expired',
+                                  label: 'Expired',
+                                ),
+                              ],
+                              selectedValue: filter,
+                              onSelected: (next) =>
+                                  setState(() => filter = next),
+                            ),
                           ),
-                        ),
-                        Expanded(
-                          child: Container(
-                            key: const ValueKey('bans_body'),
-                            alignment: Alignment.center,
-                            child: Text('Filter: $filter'),
+                          Expanded(
+                            child: Container(
+                              key: const ValueKey('bans_body'),
+                              alignment: Alignment.center,
+                              child: Text('Filter: $filter'),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      );
+        );
 
-      final body = find.byKey(const ValueKey('bans_body'));
-      expect(filter, 'all');
+        final body = find.byKey(const ValueKey('bans_body'));
+        expect(filter, 'all');
 
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(filter, 'active');
+        await tester.drag(body, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(filter, 'active');
 
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(filter, 'expired');
+        await tester.drag(body, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(filter, 'expired');
 
-      await tester.drag(body, const Offset(120, 0));
-      await tester.pumpAndSettle();
-      expect(filter, 'active');
-    });
+        await tester.drag(body, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(filter, 'active');
+      },
+    );
 
-    testWidgets('.chips() steps ChoiceChips while ignoring trailing FilterChip dropdown', (
-      tester,
-    ) async {
-      final controller = AppHorizontalSwipeController();
-      var selectedQueue = 'unclaimed';
-      var dropdownOpened = 0;
+    testWidgets(
+      '.chips() steps ChoiceChips while ignoring trailing FilterChip dropdown',
+      (tester) async {
+        final controller = AppHorizontalSwipeController();
+        var selectedQueue = 'unclaimed';
+        var dropdownOpened = 0;
 
-      await tester.pumpWidget(
-        _wrapTestApp(
-          StatefulBuilder(
-            builder: (context, setState) {
-              return AppHorizontalSwipeScope(
-                controller: controller,
-                child: Scaffold(
-                  body: AppHorizontalSwipeDetector(
-                    child: Column(
-                      children: [
-                        ListingTopFilterBar(
-                          child: ListingFilterChipStrip<void>.chips(
-                            chips: [
-                              ChoiceChip(
-                                label: const Text('Unclaimed'),
-                                selected: selectedQueue == 'unclaimed',
-                                onSelected: (_) =>
-                                    setState(() => selectedQueue = 'unclaimed'),
-                              ),
-                              ChoiceChip(
-                                label: const Text('Pending'),
-                                selected: selectedQueue == 'pending',
-                                onSelected: (_) =>
-                                    setState(() => selectedQueue = 'pending'),
-                              ),
-                              ChoiceChip(
-                                label: const Text('Resolved'),
-                                selected: selectedQueue == 'resolved',
-                                onSelected: (_) =>
-                                    setState(() => selectedQueue = 'resolved'),
-                              ),
-                              FilterChip(
-                                label: const Text('Type: All'),
-                                selected: false,
-                                onSelected: (_) => dropdownOpened++,
-                              ),
-                            ],
+        await tester.pumpWidget(
+          _wrapTestApp(
+            StatefulBuilder(
+              builder: (context, setState) {
+                return AppHorizontalSwipeScope(
+                  controller: controller,
+                  child: Scaffold(
+                    body: AppHorizontalSwipeDetector(
+                      child: Column(
+                        children: [
+                          ListingTopFilterBar(
+                            child: ListingFilterChipStrip<void>.chips(
+                              chips: [
+                                ChoiceChip(
+                                  label: const Text('Unclaimed'),
+                                  selected: selectedQueue == 'unclaimed',
+                                  onSelected: (_) => setState(
+                                    () => selectedQueue = 'unclaimed',
+                                  ),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Pending'),
+                                  selected: selectedQueue == 'pending',
+                                  onSelected: (_) =>
+                                      setState(() => selectedQueue = 'pending'),
+                                ),
+                                ChoiceChip(
+                                  label: const Text('Resolved'),
+                                  selected: selectedQueue == 'resolved',
+                                  onSelected: (_) => setState(
+                                    () => selectedQueue = 'resolved',
+                                  ),
+                                ),
+                                FilterChip(
+                                  label: const Text('Type: All'),
+                                  selected: false,
+                                  onSelected: (_) => dropdownOpened++,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        Expanded(
-                          child: Container(
-                            key: const ValueKey('staff_queue_body'),
-                            alignment: Alignment.center,
-                            child: Text('Queue: $selectedQueue'),
+                          Expanded(
+                            child: Container(
+                              key: const ValueKey('staff_queue_body'),
+                              alignment: Alignment.center,
+                              child: Text('Queue: $selectedQueue'),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      );
+        );
 
-      final body = find.byKey(const ValueKey('staff_queue_body'));
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(selectedQueue, 'pending');
+        final body = find.byKey(const ValueKey('staff_queue_body'));
+        await tester.drag(body, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(selectedQueue, 'pending');
 
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(selectedQueue, 'resolved');
+        await tester.drag(body, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(selectedQueue, 'resolved');
 
-      // Swiping past last ChoiceChip must not activate trailing FilterChip.
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(selectedQueue, 'resolved');
-      expect(dropdownOpened, 0);
+        // Swiping past last ChoiceChip must not activate trailing FilterChip.
+        await tester.drag(body, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(selectedQueue, 'resolved');
+        expect(dropdownOpened, 0);
 
-      await tester.drag(body, const Offset(120, 0));
-      await tester.pumpAndSettle();
-      expect(selectedQueue, 'pending');
-    });
+        await tester.drag(body, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(selectedQueue, 'pending');
+      },
+    );
 
-    testWidgets('.chips() steps mutually exclusive FilterChips', (tester) async {
+    testWidgets('.chips() steps mutually exclusive FilterChips', (
+      tester,
+    ) async {
       final controller = AppHorizontalSwipeController();
       var selected = 'all';
 
@@ -504,338 +511,343 @@ void main() {
       expect(selected, 'collection');
     });
 
-    testWidgets('.chips() with 0-selected dropdown FilterChips falls through to pager', (
-      tester,
-    ) async {
-      final controller = AppHorizontalSwipeController();
-      var page = 1;
-      var sheetOpened = 0;
+    testWidgets(
+      '.chips() with 0-selected dropdown FilterChips falls through to pager',
+      (tester) async {
+        final controller = AppHorizontalSwipeController();
+        var page = 1;
+        var sheetOpened = 0;
 
-      await tester.pumpWidget(
-        _wrapTestApp(
-          StatefulBuilder(
-            builder: (context, setState) {
-              return AppHorizontalSwipeScope(
-                controller: controller,
-                child: Scaffold(
-                  body: AppHorizontalSwipeDetector(
-                    child: Stack(
-                      children: [
-                        Column(
-                          children: [
-                            ListingFilterChipStrip<void>.chips(
-                              chips: [
-                                FilterChip(
-                                  label: const Text('Status: All'),
-                                  selected: false,
-                                  onSelected: (_) => sheetOpened++,
+        await tester.pumpWidget(
+          _wrapTestApp(
+            StatefulBuilder(
+              builder: (context, setState) {
+                return AppHorizontalSwipeScope(
+                  controller: controller,
+                  child: Scaffold(
+                    body: AppHorizontalSwipeDetector(
+                      child: Stack(
+                        children: [
+                          Column(
+                            children: [
+                              ListingFilterChipStrip<void>.chips(
+                                chips: [
+                                  FilterChip(
+                                    label: const Text('Status: All'),
+                                    selected: false,
+                                    onSelected: (_) => sheetOpened++,
+                                  ),
+                                  FilterChip(
+                                    label: const Text('Type: All'),
+                                    selected: false,
+                                    onSelected: (_) => sheetOpened++,
+                                  ),
+                                ],
+                              ),
+                              Expanded(
+                                child: Container(
+                                  key: const ValueKey('tickets_body'),
+                                  alignment: Alignment.center,
+                                  child: Text('Page $page'),
                                 ),
-                                FilterChip(
-                                  label: const Text('Type: All'),
-                                  selected: false,
-                                  onSelected: (_) => sheetOpened++,
-                                ),
-                              ],
-                            ),
-                            Expanded(
-                              child: Container(
-                                key: const ValueKey('tickets_body'),
-                                alignment: Alignment.center,
-                                child: Text('Page $page'),
+                              ),
+                            ],
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: ListingFloatingBottomActions(
+                              pager: ListingPagerBar(
+                                page: page,
+                                canGoPrevious: page > 1,
+                                canGoNext: page < 3,
+                                onPrevious: () => setState(() => page--),
+                                onNext: () => setState(() => page++),
                               ),
                             ),
-                          ],
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: ListingFloatingBottomActions(
-                            pager: ListingPagerBar(
-                              page: page,
-                              canGoPrevious: page > 1,
-                              canGoNext: page < 3,
-                              onPrevious: () => setState(() => page--),
-                              onNext: () => setState(() => page++),
-                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      );
+        );
 
-      await tester.drag(
-        find.byKey(const ValueKey('tickets_body')),
-        const Offset(-120, 0),
-      );
-      await tester.pumpAndSettle();
-      expect(page, 2);
-      expect(sheetOpened, 0);
-    });
+        await tester.drag(
+          find.byKey(const ValueKey('tickets_body')),
+          const Offset(-120, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(page, 2);
+        expect(sheetOpened, 0);
+      },
+    );
   });
 
   group('Priority resolution & pager fallback', () {
-    testWidgets('Forums-style screen (modeTabs + filterChips + pager) switches modeTabs first', (
-      tester,
-    ) async {
-      final swipeController = AppHorizontalSwipeController();
-      final searchController = TextEditingController();
-      addTearDown(searchController.dispose);
+    testWidgets(
+      'Forums-style screen (modeTabs + filterChips + pager) switches modeTabs first',
+      (tester) async {
+        final swipeController = AppHorizontalSwipeController();
+        final searchController = TextEditingController();
+        addTearDown(searchController.dispose);
 
-      var mode = 'topics';
-      var category = 'all';
-      var page = 2;
+        var mode = 'topics';
+        var category = 'all';
+        var page = 2;
 
-      await tester.pumpWidget(
-        _wrapTestApp(
-          StatefulBuilder(
-            builder: (context, setState) {
-              return AppHorizontalSwipeScope(
-                controller: swipeController,
-                child: Scaffold(
-                  body: AppHorizontalSwipeDetector(
-                    child: Stack(
-                      children: [
-                        Column(
-                          children: [
-                            AppSegmentedPillBar<String>(
-                              options: const [
-                                AppSegmentedPillOption(
-                                  value: 'topics',
-                                  label: 'Topics',
-                                ),
-                                AppSegmentedPillOption(
-                                  value: 'posts',
-                                  label: 'Posts',
-                                ),
-                              ],
-                              selectedValue: mode,
-                              onSelected: (next) => setState(() => mode = next),
-                            ),
-                            ListingTopFilterBar(
-                              child: ListingFilterChipStrip<String>(
+        await tester.pumpWidget(
+          _wrapTestApp(
+            StatefulBuilder(
+              builder: (context, setState) {
+                return AppHorizontalSwipeScope(
+                  controller: swipeController,
+                  child: Scaffold(
+                    body: AppHorizontalSwipeDetector(
+                      child: Stack(
+                        children: [
+                          Column(
+                            children: [
+                              AppSegmentedPillBar<String>(
                                 options: const [
-                                  ListingFilterOption(
-                                    value: 'all',
-                                    label: 'All',
+                                  AppSegmentedPillOption(
+                                    value: 'topics',
+                                    label: 'Topics',
                                   ),
-                                  ListingFilterOption(
-                                    value: 'general',
-                                    label: 'General',
+                                  AppSegmentedPillOption(
+                                    value: 'posts',
+                                    label: 'Posts',
                                   ),
                                 ],
-                                selectedValue: category,
+                                selectedValue: mode,
                                 onSelected: (next) =>
-                                    setState(() => category = next),
+                                    setState(() => mode = next),
+                              ),
+                              ListingTopFilterBar(
+                                child: ListingFilterChipStrip<String>(
+                                  options: const [
+                                    ListingFilterOption(
+                                      value: 'all',
+                                      label: 'All',
+                                    ),
+                                    ListingFilterOption(
+                                      value: 'general',
+                                      label: 'General',
+                                    ),
+                                  ],
+                                  selectedValue: category,
+                                  onSelected: (next) =>
+                                      setState(() => category = next),
+                                ),
+                              ),
+                              Expanded(
+                                child: Container(
+                                  key: const ValueKey('forums_body'),
+                                  alignment: Alignment.center,
+                                  child: Text('$mode / $category / p$page'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: ListingBottomSearchDock(
+                              controller: searchController,
+                              hintText: 'Search forums',
+                              onSubmitted: (_) {},
+                              pager: ListingPagerBar(
+                                page: page,
+                                canGoPrevious: page > 1,
+                                canGoNext: page < 5,
+                                onPrevious: () => setState(() => page--),
+                                onNext: () => setState(() => page++),
                               ),
                             ),
-                            Expanded(
-                              child: Container(
-                                key: const ValueKey('forums_body'),
-                                alignment: Alignment.center,
-                                child: Text('$mode / $category / p$page'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        final body = find.byKey(const ValueKey('forums_body'));
+
+        // Swipe right-to-left switches pager first (Page 2 -> 3) on paginated
+        // screens, not modeTabs or filters.
+        await tester.drag(body, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(mode, 'topics');
+        expect(category, 'all');
+        expect(page, 3);
+
+        // Swipe left-to-right switches pager back (Page 3 -> 2).
+        await tester.drag(body, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(mode, 'topics');
+        expect(category, 'all');
+        expect(page, 2);
+
+        // Swipe left-to-right again reaches Page 1; swiping past Page 1 does
+        // NOT fall through to modeTabs or filters while pager is active.
+        await tester.drag(body, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(page, 1);
+
+        await tester.drag(body, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(mode, 'topics');
+        expect(category, 'all');
+        expect(page, 1);
+      },
+    );
+
+    testWidgets(
+      'falls back to ListingBottomSearchDock pager on tab-less listing screens',
+      (tester) async {
+        final swipeController = AppHorizontalSwipeController();
+        final searchController = TextEditingController();
+        addTearDown(searchController.dispose);
+
+        var page = 1;
+
+        await tester.pumpWidget(
+          _wrapTestApp(
+            StatefulBuilder(
+              builder: (context, setState) {
+                return AppHorizontalSwipeScope(
+                  controller: swipeController,
+                  child: Scaffold(
+                    body: AppHorizontalSwipeDetector(
+                      child: Stack(
+                        children: [
+                          Container(
+                            key: const ValueKey('comments_body'),
+                            alignment: Alignment.center,
+                            child: Text('Comments page $page'),
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: ListingBottomSearchDock(
+                              controller: searchController,
+                              hintText: 'Search comments',
+                              onSubmitted: (_) {},
+                              pager: ListingPagerBar(
+                                page: page,
+                                canGoPrevious: page > 1,
+                                canGoNext: page < 3,
+                                onPrevious: () => setState(() => page--),
+                                onNext: () => setState(() => page++),
                               ),
                             ),
-                          ],
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: ListingBottomSearchDock(
-                            controller: searchController,
-                            hintText: 'Search forums',
-                            onSubmitted: (_) {},
-                            pager: ListingPagerBar(
-                              page: page,
-                              canGoPrevious: page > 1,
-                              canGoNext: page < 5,
-                              onPrevious: () => setState(() => page--),
-                              onNext: () => setState(() => page++),
-                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      );
+        );
 
-      final body = find.byKey(const ValueKey('forums_body'));
+        final body = find.byKey(const ValueKey('comments_body'));
+        // On page 1, swipe left-to-right does nothing.
+        await tester.drag(body, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(page, 1);
 
-      // Swipe right-to-left switches modeTabs (Topics -> Posts), not filters or pager.
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(mode, 'posts');
-      expect(category, 'all');
-      expect(page, 2);
+        // Swipe right-to-left goes to page 2.
+        await tester.drag(body, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(page, 2);
 
-      // Swiping past end of modeTabs does NOT fall through to filters or pager.
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(mode, 'posts');
-      expect(category, 'all');
-      expect(page, 2);
+        // Swipe left-to-right returns to page 1.
+        await tester.drag(body, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(page, 1);
+      },
+    );
 
-      // Swipe left-to-right switches modeTabs back (Posts -> Topics).
-      await tester.drag(body, const Offset(120, 0));
-      await tester.pumpAndSettle();
-      expect(mode, 'topics');
-      expect(category, 'all');
-      expect(page, 2);
+    testWidgets(
+      'falls back to ListingFloatingBottomActions pager on searchless screens',
+      (tester) async {
+        final swipeController = AppHorizontalSwipeController();
+        var page = 1;
 
-      // Swiping past start of modeTabs does NOT jump back to page 1.
-      await tester.drag(body, const Offset(120, 0));
-      await tester.pumpAndSettle();
-      expect(mode, 'topics');
-      expect(page, 2);
-    });
-
-    testWidgets('falls back to ListingBottomSearchDock pager on tab-less listing screens', (
-      tester,
-    ) async {
-      final swipeController = AppHorizontalSwipeController();
-      final searchController = TextEditingController();
-      addTearDown(searchController.dispose);
-
-      var page = 1;
-
-      await tester.pumpWidget(
-        _wrapTestApp(
-          StatefulBuilder(
-            builder: (context, setState) {
-              return AppHorizontalSwipeScope(
-                controller: swipeController,
-                child: Scaffold(
-                  body: AppHorizontalSwipeDetector(
-                    child: Stack(
-                      children: [
-                        Container(
-                          key: const ValueKey('comments_body'),
-                          alignment: Alignment.center,
-                          child: Text('Comments page $page'),
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: ListingBottomSearchDock(
-                            controller: searchController,
-                            hintText: 'Search comments',
-                            onSubmitted: (_) {},
-                            pager: ListingPagerBar(
-                              page: page,
-                              canGoPrevious: page > 1,
-                              canGoNext: page < 3,
-                              onPrevious: () => setState(() => page--),
-                              onNext: () => setState(() => page++),
+        await tester.pumpWidget(
+          _wrapTestApp(
+            StatefulBuilder(
+              builder: (context, setState) {
+                return AppHorizontalSwipeScope(
+                  controller: swipeController,
+                  child: Scaffold(
+                    body: AppHorizontalSwipeDetector(
+                      child: Stack(
+                        children: [
+                          Container(
+                            key: const ValueKey('changes_body'),
+                            alignment: Alignment.center,
+                            child: Text('Changes page $page'),
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: ListingFloatingBottomActions(
+                              pager: ListingPagerBar(
+                                page: page,
+                                canGoPrevious: page > 1,
+                                canGoNext: page < 3,
+                                onPrevious: () => setState(() => page--),
+                                onNext: () => setState(() => page++),
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
-        ),
-      );
+        );
 
-      final body = find.byKey(const ValueKey('comments_body'));
-      // On page 1, swipe left-to-right does nothing.
-      await tester.drag(body, const Offset(120, 0));
-      await tester.pumpAndSettle();
-      expect(page, 1);
+        final body = find.byKey(const ValueKey('changes_body'));
+        await tester.drag(body, const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(page, 2);
 
-      // Swipe right-to-left goes to page 2.
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(page, 2);
+        await tester.drag(body, const Offset(120, 0));
+        await tester.pumpAndSettle();
+        expect(page, 1);
+      },
+    );
 
-      // Swipe left-to-right returns to page 1.
-      await tester.drag(body, const Offset(120, 0));
-      await tester.pumpAndSettle();
-      expect(page, 1);
-    });
+    testWidgets(
+      'route safety: covered route tabs do not hijack pushed route swipe',
+      (tester) async {
+        _setViewportSize(tester, const Size(412, 915));
+        final sharedController = AppHorizontalSwipeController();
+        var rootTab = 'topics';
+        var detailPage = 1;
 
-    testWidgets('falls back to ListingFloatingBottomActions pager on searchless screens', (
-      tester,
-    ) async {
-      final swipeController = AppHorizontalSwipeController();
-      var page = 1;
-
-      await tester.pumpWidget(
-        _wrapTestApp(
-          StatefulBuilder(
-            builder: (context, setState) {
-              return AppHorizontalSwipeScope(
-                controller: swipeController,
-                child: Scaffold(
-                  body: AppHorizontalSwipeDetector(
-                    child: Stack(
-                      children: [
-                        Container(
-                          key: const ValueKey('changes_body'),
-                          alignment: Alignment.center,
-                          child: Text('Changes page $page'),
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: ListingFloatingBottomActions(
-                            pager: ListingPagerBar(
-                              page: page,
-                              canGoPrevious: page > 1,
-                              canGoNext: page < 3,
-                              onPrevious: () => setState(() => page--),
-                              onNext: () => setState(() => page++),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      );
-
-      final body = find.byKey(const ValueKey('changes_body'));
-      await tester.drag(body, const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(page, 2);
-
-      await tester.drag(body, const Offset(120, 0));
-      await tester.pumpAndSettle();
-      expect(page, 1);
-    });
-
-    testWidgets('route safety: covered route tabs do not hijack pushed route swipe', (
-      tester,
-    ) async {
-      _setViewportSize(tester, const Size(412, 915));
-      final sharedController = AppHorizontalSwipeController();
-      var rootTab = 'topics';
-      var detailPage = 1;
-
-      await tester.pumpWidget(
-        AppHorizontalSwipeScope(
-          controller: sharedController,
-          child: MaterialApp(
+        await tester.pumpWidget(
+          AppHorizontalSwipeScope(
+            controller: sharedController,
+            child: MaterialApp(
               theme: buildAppTheme(brightness: Brightness.light),
               home: StatefulBuilder(
                 builder: (context, setState) {
@@ -884,30 +896,25 @@ void main() {
                                                     left: 0,
                                                     right: 0,
                                                     bottom: 0,
-                                                    child:
-                                                        ListingFloatingBottomActions(
-                                                          pager:
-                                                              ListingPagerBar(
-                                                                page:
-                                                                    detailPage,
-                                                                canGoPrevious:
-                                                                    detailPage >
-                                                                    1,
-                                                                canGoNext:
-                                                                    detailPage <
-                                                                    4,
-                                                                onPrevious: () =>
-                                                                    setDetailState(
-                                                                      () =>
-                                                                          detailPage--,
-                                                                    ),
-                                                                onNext: () =>
-                                                                    setDetailState(
-                                                                      () =>
-                                                                          detailPage++,
-                                                                    ),
-                                                              ),
-                                                        ),
+                                                    child: ListingFloatingBottomActions(
+                                                      pager: ListingPagerBar(
+                                                        page: detailPage,
+                                                        canGoPrevious:
+                                                            detailPage > 1,
+                                                        canGoNext:
+                                                            detailPage < 4,
+                                                        onPrevious: () =>
+                                                            setDetailState(
+                                                              () =>
+                                                                  detailPage--,
+                                                            ),
+                                                        onNext: () =>
+                                                            setDetailState(
+                                                              () =>
+                                                                  detailPage++,
+                                                            ),
+                                                      ),
+                                                    ),
                                                   ),
                                                 ],
                                               ),
@@ -930,34 +937,34 @@ void main() {
               ),
             ),
           ),
-      );
+        );
 
-      // Push detail route on top of root route.
-      await tester.tap(find.byKey(const ValueKey('open_detail_route')));
-      await tester.pumpAndSettle();
+        // Push detail route on top of root route.
+        await tester.tap(find.byKey(const ValueKey('open_detail_route')));
+        await tester.pumpAndSettle();
 
-      // Swipe on detail route advances detailPage without touching covered rootTab.
-      await tester.drag(
-        find.byKey(const ValueKey('detail_body')),
-        const Offset(-120, 0),
-      );
-      await tester.pumpAndSettle();
-      expect(detailPage, 2);
-      expect(rootTab, 'topics');
+        // Swipe on detail route advances detailPage without touching covered rootTab.
+        await tester.drag(
+          find.byKey(const ValueKey('detail_body')),
+          const Offset(-120, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(detailPage, 2);
+        expect(rootTab, 'topics');
 
-      // Pop back to root route; rootTab resumes handling swipes.
-      Navigator.of(
-        tester.element(find.byKey(const ValueKey('detail_body'))),
-      ).pop();
-      await tester.pumpAndSettle();
+        // Pop back to root route; rootTab resumes handling swipes.
+        Navigator.of(tester.element(find.byKey(const ValueKey('detail_body'))))
+            .pop();
+        await tester.pumpAndSettle();
 
-      await tester.drag(
-        find.byKey(const ValueKey('open_detail_route')),
-        const Offset(-120, 0),
-      );
-      await tester.pumpAndSettle();
-      expect(rootTab, 'posts');
-    });
+        await tester.drag(
+          find.byKey(const ValueKey('open_detail_route')),
+          const Offset(-120, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(rootTab, 'posts');
+      },
+    );
   });
 
   group('Gesture arena, vertical scroll, diagonal guard, and edge exclusion', () {
@@ -999,7 +1006,9 @@ void main() {
                             itemCount: 15,
                             itemBuilder: (_, index) => SizedBox(
                               width: 120,
-                              child: Card(child: Center(child: Text('Item $index'))),
+                              child: Card(
+                                child: Center(child: Text('Item $index')),
+                              ),
                             ),
                           ),
                         ),
@@ -1071,9 +1080,8 @@ void main() {
                             key: const ValueKey('vertical_list'),
                             controller: verticalController,
                             itemCount: 40,
-                            itemBuilder: (_, index) => ListTile(
-                              title: Text('Row $index'),
-                            ),
+                            itemBuilder: (_, index) =>
+                                ListTile(title: Text('Row $index')),
                           ),
                         ),
                       ],
@@ -1109,80 +1117,82 @@ void main() {
       expect(selected, 'week');
     });
 
-    testWidgets('edge exclusion preserves phone drawer edge-swipe on left and ignores right edge', (
-      tester,
-    ) async {
-      _setViewportSize(tester, const Size(412, 915));
-      final steps = <int>[];
-      final scaffoldKey = GlobalKey<ScaffoldState>();
+    testWidgets(
+      'edge exclusion preserves phone drawer edge-swipe on left and ignores right edge',
+      (tester) async {
+        _setViewportSize(tester, const Size(412, 915));
+        final steps = <int>[];
+        final scaffoldKey = GlobalKey<ScaffoldState>();
 
-      await tester.pumpWidget(
-        _wrapTestApp(
-          Scaffold(
-            key: scaffoldKey,
-            drawerEdgeDragWidth: 28,
-            drawer: const Drawer(child: Center(child: Text('Nav Drawer'))),
-            body: AppHorizontalSwipeDetector(
-              excludeScreenEdges: true,
-              edgeExclusionWidth: 28.0,
-              onStep: steps.add,
-              child: Container(
-                key: const ValueKey('edge_test_body'),
-                color: Colors.transparent,
+        await tester.pumpWidget(
+          _wrapTestApp(
+            Scaffold(
+              key: scaffoldKey,
+              drawerEdgeDragWidth: 28,
+              drawer: const Drawer(child: Center(child: Text('Nav Drawer'))),
+              body: AppHorizontalSwipeDetector(
+                excludeScreenEdges: true,
+                edgeExclusionWidth: 28.0,
+                onStep: steps.add,
+                child: Container(
+                  key: const ValueKey('edge_test_body'),
+                  color: Colors.transparent,
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      // Drag from left screen edge (x = 10 < 28) opens drawer without firing onStep.
-      await tester.dragFrom(const Offset(10, 400), const Offset(180, 0));
-      await tester.pumpAndSettle();
-      expect(scaffoldKey.currentState?.isDrawerOpen, isTrue);
-      expect(steps, isEmpty);
+        // Drag from left screen edge (x = 10 < 28) opens drawer without firing onStep.
+        await tester.dragFrom(const Offset(10, 400), const Offset(180, 0));
+        await tester.pumpAndSettle();
+        expect(scaffoldKey.currentState?.isDrawerOpen, isTrue);
+        expect(steps, isEmpty);
 
-      // Close drawer.
-      scaffoldKey.currentState?.closeDrawer();
-      await tester.pumpAndSettle();
-      expect(scaffoldKey.currentState?.isDrawerOpen, isFalse);
+        // Close drawer.
+        scaffoldKey.currentState?.closeDrawer();
+        await tester.pumpAndSettle();
+        expect(scaffoldKey.currentState?.isDrawerOpen, isFalse);
 
-      // Drag from right screen edge (x = 402 > 412 - 28 = 384) is ignored.
-      await tester.dragFrom(const Offset(402, 400), const Offset(-160, 0));
-      await tester.pumpAndSettle();
-      expect(steps, isEmpty);
+        // Drag from right screen edge (x = 402 > 412 - 28 = 384) is ignored.
+        await tester.dragFrom(const Offset(402, 400), const Offset(-160, 0));
+        await tester.pumpAndSettle();
+        expect(steps, isEmpty);
 
-      // Drag from middle of screen (x = 200) triggers onStep(1).
-      await tester.dragFrom(const Offset(200, 400), const Offset(-120, 0));
-      await tester.pumpAndSettle();
-      expect(steps, [1]);
-    });
+        // Drag from middle of screen (x = 200) triggers onStep(1).
+        await tester.dragFrom(const Offset(200, 400), const Offset(-120, 0));
+        await tester.pumpAndSettle();
+        expect(steps, [1]);
+      },
+    );
 
-    testWidgets('enabled: false completely disables horizontal swipe detection', (
-      tester,
-    ) async {
-      final steps = <int>[];
+    testWidgets(
+      'enabled: false completely disables horizontal swipe detection',
+      (tester) async {
+        final steps = <int>[];
 
-      await tester.pumpWidget(
-        _wrapTestApp(
-          Scaffold(
-            body: AppHorizontalSwipeDetector(
-              enabled: false,
-              onStep: steps.add,
-              child: Container(
-                key: const ValueKey('disabled_body'),
-                color: Colors.transparent,
+        await tester.pumpWidget(
+          _wrapTestApp(
+            Scaffold(
+              body: AppHorizontalSwipeDetector(
+                enabled: false,
+                onStep: steps.add,
+                child: Container(
+                  key: const ValueKey('disabled_body'),
+                  color: Colors.transparent,
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.drag(
-        find.byKey(const ValueKey('disabled_body')),
-        const Offset(-140, 0),
-      );
-      await tester.pumpAndSettle();
-      expect(steps, isEmpty);
-    });
+        await tester.drag(
+          find.byKey(const ValueKey('disabled_body')),
+          const Offset(-140, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(steps, isEmpty);
+      },
+    );
   });
 }

@@ -1768,6 +1768,7 @@ class PostPoolsBanner extends StatefulWidget {
     this.api,
     this.apiClient,
     this.account,
+    this.autoLoad = true,
     this.onNavigateToPostId,
     this.onOpenPool,
     this.onRemoveFromPool,
@@ -1789,6 +1790,7 @@ class PostPoolsBanner extends StatefulWidget {
   final SetsAndPoolsApi? api;
   final E621ApiClient? apiClient;
   final SiteAccount? account;
+  final bool autoLoad;
 
   /// Invoked with the previous or next post ID when the user taps Prev / Next.
   final void Function(int targetPostId)? onNavigateToPostId;
@@ -1819,6 +1821,8 @@ class PostPoolsBanner extends StatefulWidget {
 class _PostPoolsBannerState extends State<PostPoolsBanner> {
   CancelToken? _cancelToken;
   List<PoolDetailItem> _loadedPools = const [];
+  bool _hasLoaded = false;
+  bool _isLoading = false;
   final Set<int> _removedPoolIds = {};
   final Set<int> _removingPoolIds = {};
 
@@ -1830,7 +1834,7 @@ class _PostPoolsBannerState extends State<PostPoolsBanner> {
   void initState() {
     super.initState();
     if (widget.pools == null && widget.poolIds.isNotEmpty) {
-      if (!_hydrateFromCache()) {
+      if (!_hydrateFromCache() && widget.autoLoad) {
         _loadPools();
       }
     }
@@ -1839,16 +1843,37 @@ class _PostPoolsBannerState extends State<PostPoolsBanner> {
   @override
   void didUpdateWidget(covariant PostPoolsBanner oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.pools == null &&
+    final poolsChanged =
+        widget.pools == null &&
         (!_sameIntList(oldWidget.poolIds, widget.poolIds) ||
             oldWidget.postId != widget.postId ||
-            oldWidget.account?.id != widget.account?.id)) {
+            oldWidget.account?.id != widget.account?.id);
+    if (poolsChanged) {
       _removedPoolIds.clear();
+      _hasLoaded = false;
+      _isLoading = false;
+      _loadedPools = const [];
       if (!_hydrateFromCache()) {
-        _loadPools();
+        if (widget.autoLoad && widget.poolIds.isNotEmpty) {
+          _loadPools();
+        } else {
+          _cancelToken?.cancel('Inactive');
+        }
       }
-    } else if (oldWidget.postId != widget.postId) {
+      return;
+    }
+    if (oldWidget.postId != widget.postId) {
       _removedPoolIds.clear();
+    }
+    if (widget.pools == null && widget.poolIds.isNotEmpty) {
+      if (!oldWidget.autoLoad && widget.autoLoad) {
+        if (!_hasLoaded && !_isLoading && !_hydrateFromCache()) {
+          _loadPools();
+        }
+      } else if (oldWidget.autoLoad && !widget.autoLoad && _isLoading) {
+        _cancelToken?.cancel('Inactive');
+        _isLoading = false;
+      }
     }
   }
 
@@ -1860,6 +1885,8 @@ class _PostPoolsBannerState extends State<PostPoolsBanner> {
     if (cached == null) return false;
     _cancelToken?.cancel('CacheHit');
     _loadedPools = cached;
+    _hasLoaded = true;
+    _isLoading = false;
     return true;
   }
 
@@ -1881,6 +1908,8 @@ class _PostPoolsBannerState extends State<PostPoolsBanner> {
     final api = _effectiveApi;
     final account = widget.account;
     if (api == null || account == null || widget.poolIds.isEmpty) {
+      _isLoading = false;
+      _hasLoaded = true;
       setState(() {
         _loadedPools = const [];
       });
@@ -1890,6 +1919,7 @@ class _PostPoolsBannerState extends State<PostPoolsBanner> {
     _cancelToken?.cancel('Reload');
     final token = CancelToken();
     _cancelToken = token;
+    _isLoading = true;
 
     final useCache = widget.api == null;
     final byId = <int, PoolDetailItem>{};
@@ -1944,7 +1974,14 @@ class _PostPoolsBannerState extends State<PostPoolsBanner> {
       for (final poolId in widget.poolIds)
         if (byId[poolId] != null) byId[poolId]!,
     ];
-    if (!mounted || token.isCancelled) return;
+    if (!mounted || token.isCancelled) {
+      if (identical(_cancelToken, token)) {
+        _isLoading = false;
+      }
+      return;
+    }
+    _isLoading = false;
+    _hasLoaded = true;
     setState(() {
       _loadedPools = fetched;
     });

@@ -3,22 +3,23 @@ import 'package:e305/ui/listings/listing_scaffold_widgets.dart';
 import 'package:e305/ui/theme/app_theme.dart';
 import 'package:e305/ui/widgets/bottom_chrome.dart';
 import 'package:e305/ui/widgets/expressive_ui.dart';
+import 'package:e305/ui/widgets/glow_shimmer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Widget _wrap(Widget child, {Size? size}) {
+Widget _wrap(
+  Widget child, {
+  Size? size,
+  TargetPlatform platform = TargetPlatform.linux,
+}) {
   final body = size == null
       ? child
       : Center(
-          child: SizedBox(
-            width: size.width,
-            height: size.height,
-            child: child,
-          ),
+          child: SizedBox(width: size.width, height: size.height, child: child),
         );
   return MaterialApp(
-    theme: ThemeData(useMaterial3: true),
+    theme: ThemeData(useMaterial3: true, platform: platform),
     home: Scaffold(body: body),
   );
 }
@@ -73,39 +74,40 @@ void main() {
       expect(nextCount, 1);
     });
 
-    testWidgets('swiping right-to-left calls onNext and left-to-right calls onPrevious', (
-      tester,
-    ) async {
-      var prevCount = 0;
-      var nextCount = 0;
+    testWidgets(
+      'swiping right-to-left calls onNext and left-to-right calls onPrevious',
+      (tester) async {
+        var prevCount = 0;
+        var nextCount = 0;
 
-      await tester.pumpWidget(
-        _wrap(
-          Center(
-            child: ListingPagerBar(
-              page: 3,
-              canGoPrevious: true,
-              canGoNext: true,
-              onPrevious: () => prevCount++,
-              onNext: () => nextCount++,
+        await tester.pumpWidget(
+          _wrap(
+            Center(
+              child: ListingPagerBar(
+                page: 3,
+                canGoPrevious: true,
+                canGoNext: true,
+                onPrevious: () => prevCount++,
+                onNext: () => nextCount++,
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      final pill = find.byKey(const ValueKey('listing_pager_pill'));
-      // Swipe right-to-left -> next page.
-      await tester.drag(pill, const Offset(-40, 0));
-      await tester.pumpAndSettle();
-      expect(nextCount, 1);
-      expect(prevCount, 0);
+        final pill = find.byKey(const ValueKey('listing_pager_pill'));
+        // Swipe right-to-left -> next page.
+        await tester.drag(pill, const Offset(-40, 0));
+        await tester.pumpAndSettle();
+        expect(nextCount, 1);
+        expect(prevCount, 0);
 
-      // Swipe left-to-right -> previous page.
-      await tester.drag(pill, const Offset(40, 0));
-      await tester.pumpAndSettle();
-      expect(prevCount, 1);
-      expect(nextCount, 1);
-    });
+        // Swipe left-to-right -> previous page.
+        await tester.drag(pill, const Offset(40, 0));
+        await tester.pumpAndSettle();
+        expect(prevCount, 1);
+        expect(nextCount, 1);
+      },
+    );
 
     testWidgets('swipes do nothing when direction is disabled', (tester) async {
       var prevCount = 0;
@@ -135,58 +137,59 @@ void main() {
       expect(nextCount, 0);
     });
 
-    testWidgets('tapping Page N opens Jump to page dialog and validates input', (
-      tester,
-    ) async {
-      int? jumpedPage;
+    testWidgets(
+      'tapping Page N opens Jump to page dialog and validates input',
+      (tester) async {
+        int? jumpedPage;
 
-      await tester.pumpWidget(
-        _wrap(
-          Center(
-            child: ListingPagerBar(
-              page: 4,
-              canGoPrevious: true,
-              canGoNext: true,
-              onPrevious: () {},
-              onNext: () {},
-              maxPage: 50,
-              onJumpToPage: (p) => jumpedPage = p,
+        await tester.pumpWidget(
+          _wrap(
+            Center(
+              child: ListingPagerBar(
+                page: 4,
+                canGoPrevious: true,
+                canGoNext: true,
+                onPrevious: () {},
+                onNext: () {},
+                maxPage: 50,
+                onJumpToPage: (p) => jumpedPage = p,
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.byKey(const ValueKey('listing_pager_indicator')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('listing_pager_indicator')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Jump to page'), findsOneWidget);
+        expect(find.text('Jump to page'), findsOneWidget);
 
-      // Out-of-range page shows validation error and keeps dialog open.
-      await tester.enterText(
-        find.byKey(const ValueKey('listing_jump_to_page_input')),
-        '999',
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('listing_jump_to_page_confirm')),
-      );
-      await tester.pumpAndSettle();
+        // Out-of-range page shows validation error and keeps dialog open.
+        await tester.enterText(
+          find.byKey(const ValueKey('listing_jump_to_page_input')),
+          '999',
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('listing_jump_to_page_confirm')),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Enter a page between 1 and 50.'), findsOneWidget);
-      expect(jumpedPage, isNull);
+        expect(find.text('Enter a page between 1 and 50.'), findsOneWidget);
+        expect(jumpedPage, isNull);
 
-      // Valid page closes dialog and invokes callback.
-      await tester.enterText(
-        find.byKey(const ValueKey('listing_jump_to_page_input')),
-        '17',
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('listing_jump_to_page_confirm')),
-      );
-      await tester.pumpAndSettle();
+        // Valid page closes dialog and invokes callback.
+        await tester.enterText(
+          find.byKey(const ValueKey('listing_jump_to_page_input')),
+          '17',
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('listing_jump_to_page_confirm')),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Jump to page'), findsNothing);
-      expect(jumpedPage, 17);
-    });
+        expect(find.text('Jump to page'), findsNothing);
+        expect(jumpedPage, 17);
+      },
+    );
 
     testWidgets('omits inline spinner while loading and ignores jump taps', (
       tester,
@@ -220,64 +223,65 @@ void main() {
   });
 
   group('ListingCreateButton', () {
-    testWidgets('renders circular + addition button with tooltip and semantics', (
-      tester,
-    ) async {
-      var tapped = false;
+    testWidgets(
+      'renders circular + addition button with tooltip and semantics',
+      (tester) async {
+        var tapped = false;
 
-      await tester.pumpWidget(
-        _wrap(
-          Center(
-            child: ListingCreateButton(
-              label: 'New Proposal',
-              onPressed: () => tapped = true,
+        await tester.pumpWidget(
+          _wrap(
+            Center(
+              child: ListingCreateButton(
+                label: 'New Proposal',
+                onPressed: () => tapped = true,
+              ),
             ),
+            platform: TargetPlatform.android,
           ),
-        ),
-      );
+        );
 
-      final buttonFinder = find.byType(ListingCreateButton);
-      expect(
-        find.descendant(
-          of: buttonFinder,
-          matching: find.byIcon(Icons.control_point_rounded),
-        ),
-        findsOneWidget,
-      );
-      expect(find.byTooltip('New Proposal'), findsOneWidget);
-      expect(
-        find.descendant(of: buttonFinder, matching: find.byType(IconButton)),
-        findsOneWidget,
-      );
+        final buttonFinder = find.byType(ListingCreateButton);
+        expect(
+          find.descendant(
+            of: buttonFinder,
+            matching: find.byIcon(Icons.control_point_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byTooltip('New Proposal'), findsOneWidget);
+        expect(
+          find.descendant(of: buttonFinder, matching: find.byType(IconButton)),
+          findsOneWidget,
+        );
 
-      await tester.tap(buttonFinder);
-      await tester.pump();
-      expect(tapped, isTrue);
-    });
+        await tester.tap(buttonFinder);
+        await tester.pump();
+        expect(tapped, isTrue);
+      },
+    );
 
-    testWidgets('renders disabled circular + button without invoking callback', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          const Center(
-            child: ListingCreateButton(
-              label: 'New Pool',
-              onPressed: null,
+    testWidgets(
+      'renders disabled circular + button without invoking callback',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            const Center(
+              child: ListingCreateButton(label: 'New Pool', onPressed: null),
             ),
+            platform: TargetPlatform.android,
           ),
-        ),
-      );
+        );
 
-      expect(find.byTooltip('New Pool'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(ListingCreateButton),
-          matching: find.byIcon(Icons.control_point_rounded),
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(find.byTooltip('New Pool'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(ListingCreateButton),
+            matching: find.byIcon(Icons.control_point_rounded),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('ListingBottomSearchDock', () {
@@ -363,8 +367,8 @@ void main() {
         expect(pagerRect.bottom, lessThanOrEqualTo(filterRect.top));
         expect(filterRect.bottom, lessThanOrEqualTo(searchBarRect.top));
 
-        // Create + Sort live in the action pill above the SearchBar (sharing a
-        // row with the pager); only Refresh stays inside the SearchBar.
+        // Create + Sort + Refresh live in the horizontal action pill above the
+        // SearchBar (sharing a row with the pager); SearchBar only has Menu & Send.
         final actionsPillRect = tester.getRect(
           find.byKey(const ValueKey('listing_search_actions_pill')),
         );
@@ -385,17 +389,21 @@ void main() {
         expect(actionsPillRect.bottom, lessThanOrEqualTo(searchBarRect.top));
         expect(createRect.top, greaterThanOrEqualTo(actionsPillRect.top));
         expect(createRect.bottom, lessThanOrEqualTo(actionsPillRect.bottom));
-        expect(sortRect.center.dy, lessThan(createRect.center.dy));
-        expect((sortRect.center.dx - createRect.center.dx).abs(), lessThanOrEqualTo(0.5));
+        expect(sortRect.center.dx, lessThan(createRect.center.dx));
+        expect(
+          (sortRect.center.dy - createRect.center.dy).abs(),
+          lessThanOrEqualTo(0.5),
+        );
         expect(
           find.descendant(
-            of: find.byType(SearchBar),
+            of: find.byKey(const ValueKey('listing_search_actions_pill')),
             matching: find.byKey(const ValueKey('test_refresh_btn')),
           ),
           findsOneWidget,
         );
-        expect(refreshRect.top, greaterThanOrEqualTo(searchBarRect.top));
-        expect(refreshRect.bottom, lessThanOrEqualTo(searchBarRect.bottom));
+        expect(createRect.center.dx, lessThan(refreshRect.center.dx));
+        expect(refreshRect.top, greaterThanOrEqualTo(actionsPillRect.top));
+        expect(refreshRect.bottom, lessThanOrEqualTo(actionsPillRect.bottom));
 
         // Without a Refresh button, create button still sits rightmost in the pill.
         await tester.pumpWidget(
@@ -437,12 +445,9 @@ void main() {
         final rightmostCreateRect = tester.getRect(
           find.byType(ListingCreateButton),
         );
+        expect(sortOnlyRect.center.dx, lessThan(rightmostCreateRect.center.dx));
         expect(
-          sortOnlyRect.center.dy,
-          lessThan(rightmostCreateRect.center.dy),
-        );
-        expect(
-          (sortOnlyRect.center.dx - rightmostCreateRect.center.dx).abs(),
+          (sortOnlyRect.center.dy - rightmostCreateRect.center.dy).abs(),
           lessThanOrEqualTo(0.5),
         );
       },
@@ -654,8 +659,11 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(filterRect.center.dy, lessThan(createRect.center.dy));
-        expect((filterRect.center.dx - createRect.center.dx).abs(), lessThanOrEqualTo(0.5));
+        expect(filterRect.center.dx, lessThan(createRect.center.dx));
+        expect(
+          (filterRect.center.dy - createRect.center.dy).abs(),
+          lessThanOrEqualTo(0.5),
+        );
 
         await tester.tap(find.byKey(const ValueKey('filter_btn')));
         await tester.tap(find.byType(ListingCreateButton));
@@ -703,56 +711,58 @@ void main() {
         ),
         greaterThan(
           listingBottomDockClearance(
-            hasSearchBar: true,
-            hasTopRow: true,
-            textScale: 1.0,
-          ) + 12,
+                hasSearchBar: true,
+                hasTopRow: true,
+                textScale: 1.0,
+              ) +
+              12,
         ),
       );
     });
 
-    testWidgets('listingBottomDockClearanceFor increases allowance when textScale > 1.0', (
-      tester,
-    ) async {
-      late double scale1Clearance;
-      late double scale15Clearance;
+    testWidgets(
+      'listingBottomDockClearanceFor increases allowance when textScale > 1.0',
+      (tester) async {
+        late double scale1Clearance;
+        late double scale15Clearance;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MediaQuery(
-            data: const MediaQueryData(
-              padding: EdgeInsets.only(bottom: 34),
-              textScaler: TextScaler.linear(1.0),
-            ),
-            child: Builder(
-              builder: (context) {
-                scale1Clearance = listingBottomDockClearanceFor(context);
-                return const SizedBox.shrink();
-              },
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                padding: EdgeInsets.only(bottom: 34),
+                textScaler: TextScaler.linear(1.0),
+              ),
+              child: Builder(
+                builder: (context) {
+                  scale1Clearance = listingBottomDockClearanceFor(context);
+                  return const SizedBox.shrink();
+                },
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MediaQuery(
-            data: const MediaQueryData(
-              padding: EdgeInsets.only(bottom: 34),
-              textScaler: TextScaler.linear(1.5),
-            ),
-            child: Builder(
-              builder: (context) {
-                scale15Clearance = listingBottomDockClearanceFor(context);
-                return const SizedBox.shrink();
-              },
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                padding: EdgeInsets.only(bottom: 34),
+                textScaler: TextScaler.linear(1.5),
+              ),
+              child: Builder(
+                builder: (context) {
+                  scale15Clearance = listingBottomDockClearanceFor(context);
+                  return const SizedBox.shrink();
+                },
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(scale15Clearance, greaterThan(scale1Clearance + 12.0));
-    });
+        expect(scale15Clearance, greaterThan(scale1Clearance + 12.0));
+      },
+    );
   });
 
   group('Narrow viewport and 2.0x text-scale remediation', () {
@@ -766,7 +776,10 @@ void main() {
         for (final floating in [true, false]) {
           await tester.pumpWidget(
             MaterialApp(
-              theme: ThemeData(useMaterial3: true),
+              theme: ThemeData(
+                useMaterial3: true,
+                platform: TargetPlatform.linux,
+              ),
               home: MediaQuery(
                 data: const MediaQueryData(
                   size: Size(320, 568),
@@ -797,12 +810,18 @@ void main() {
             ),
           );
           expect(tester.takeException(), isNull);
-          expect(find.byKey(const ValueKey('listing_pager_pill')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('listing_pager_pill')),
+            findsOneWidget,
+          );
         }
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: ThemeData(useMaterial3: true),
+            theme: ThemeData(
+              useMaterial3: true,
+              platform: TargetPlatform.linux,
+            ),
             home: MediaQuery(
               data: const MediaQueryData(
                 size: Size(320, 568),
@@ -994,8 +1013,13 @@ void main() {
             final lastCardRect = tester.getRect(
               find.byKey(const ValueKey('dock_card_11')),
             );
-            final pagerRect = tester.getRect(find.byType(ListingPagerBar));
-            expect(lastCardRect.bottom, lessThanOrEqualTo(pagerRect.top));
+            final topDockElement = find.byKey(
+              const ValueKey('listing_search_actions_pill'),
+            );
+            expect(
+              lastCardRect.bottom,
+              lessThanOrEqualTo(tester.getRect(topDockElement).top + 16),
+            );
           }
         }
       },
@@ -1073,8 +1097,10 @@ void main() {
             );
             expect(
               find.descendant(
-                of: find.byType(SearchBar),
-                matching: find.byKey(const ValueKey('listing_search_clear_button')),
+                of: find.byKey(const ValueKey('listing_search_actions_pill')),
+                matching: find.byKey(
+                  const ValueKey('listing_search_clear_button'),
+                ),
               ),
               findsOneWidget,
             );
@@ -1095,7 +1121,10 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+            theme: buildAppTheme(
+              brightness: Brightness.dark,
+              useAmoledDark: true,
+            ).copyWith(platform: TargetPlatform.linux),
             home: Scaffold(
               body: Align(
                 alignment: Alignment.bottomCenter,
@@ -1148,7 +1177,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          tester.getSize(find.byKey(const ValueKey('listing_search_actions_pill'))).height,
+          tester
+              .getSize(
+                find.byKey(const ValueKey('listing_search_actions_pill')),
+              )
+              .height,
           greaterThanOrEqualTo(kBottomChromePillHeight),
         );
         expect(
@@ -1164,7 +1197,8 @@ void main() {
           of: find.byKey(const ValueKey('listing_search_actions_pill')),
           matching: find.byType(IconButton),
         );
-        expect(pillButtons, findsNWidgets(2));
+        // Sort + Create + Clear + Refresh all sit in the action pill at 44x44.
+        expect(pillButtons, findsNWidgets(4));
         for (final el in pillButtons.evaluate()) {
           expect(
             tester.getSize(find.byWidget(el.widget)),
@@ -1172,10 +1206,10 @@ void main() {
           );
         }
 
-        // Tooltip-wrapped refresh button with refresh_outlined stays inside SearchBar at 40x40.
+        // Tooltip-wrapped refresh button sits rightmost in the action pill.
         expect(
           find.descendant(
-            of: find.byType(SearchBar),
+            of: find.byKey(const ValueKey('listing_search_actions_pill')),
             matching: find.byKey(const ValueKey('wrapped_refresh_btn')),
           ),
           findsOneWidget,
@@ -1184,8 +1218,8 @@ void main() {
           of: find.byType(SearchBar),
           matching: find.byType(IconButton),
         );
-        // Menu + Clear + Refresh are all locked to 40x40 inside SearchBar.
-        expect(barButtons, findsNWidgets(3));
+        // Menu + Send are locked to 40x40 inside SearchBar.
+        expect(barButtons, findsNWidgets(2));
         for (final el in barButtons.evaluate()) {
           expect(
             tester.getSize(find.byWidget(el.widget)),
@@ -1222,11 +1256,16 @@ void main() {
             ),
           ),
         );
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(ExpressiveListingSkeleton), findsOneWidget);
+        expect(find.byType(ExpressiveImageGlowPlaceholder), findsWidgets);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+            theme: buildAppTheme(
+              brightness: Brightness.dark,
+              useAmoledDark: true,
+            ),
             home: Scaffold(
               body: ListingStateBody(
                 isLoading: false,
@@ -1299,7 +1338,10 @@ void main() {
         for (final entry in [
           ('light', buildAppTheme(brightness: Brightness.light)),
           ('dark', buildAppTheme(brightness: Brightness.dark)),
-          ('amoled', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+          (
+            'amoled',
+            buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          ),
         ]) {
           final theme = entry.$2;
           await tester.pumpWidget(
@@ -1365,7 +1407,10 @@ void main() {
         for (final entry in [
           ('light', buildAppTheme(brightness: Brightness.light)),
           ('dark', buildAppTheme(brightness: Brightness.dark)),
-          ('amoled', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+          (
+            'amoled',
+            buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          ),
         ]) {
           await tester.pumpWidget(
             MaterialApp(
@@ -1392,7 +1437,10 @@ void main() {
                             options: const [
                               ListingFilterOption(value: 'all', label: 'All'),
                               ListingFilterOption(value: 'mine', label: 'Mine'),
-                              ListingFilterOption(value: 'starred', label: 'Starred'),
+                              ListingFilterOption(
+                                value: 'starred',
+                                label: 'Starred',
+                              ),
                             ],
                             selectedValue: 'all',
                             onSelected: (_) {},
@@ -1412,7 +1460,10 @@ void main() {
                             ListingSortMenuButton<String>(
                               value: 'newest',
                               options: const [
-                                ListingSortOption(value: 'newest', label: 'Newest'),
+                                ListingSortOption(
+                                  value: 'newest',
+                                  label: 'Newest',
+                                ),
                               ],
                               onSelected: (_) {},
                             ),

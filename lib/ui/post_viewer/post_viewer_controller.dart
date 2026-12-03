@@ -800,9 +800,14 @@ class PostViewerController extends ChangeNotifier {
   /// - Removing from favorites also removes the user's upvote (`score: 1`,
   ///   `noUnvote: false`) when the post is currently upvoted (`ourVote == 1`),
   ///   leaving neutral (`0`) or downvoted (`-1`) posts untouched.
+  /// When [downloadOnFavorite] is `true`, adding a post to favorites
+  /// (`isFavorited: false -> true`) also enqueues a download of its original
+  /// file (unless already downloading or downloaded in this session).
+  /// Unfavoriting never triggers a download.
   Future<PostActionOutcome> toggleFavorite(
     int postId, {
     bool upvoteOnFavorite = false,
+    bool downloadOnFavorite = false,
   }) async {
     final account = _accountRepository.activeAccount;
     if (account == null || account.isAnonymous) {
@@ -943,11 +948,25 @@ class PostViewerController extends ChangeNotifier {
         if (upvoted) {
           _recordSignal(UserSignalType.upvote, postId, detail: nextDetail);
         }
+        var downloadTriggered = false;
+        if (downloadOnFavorite) {
+          final dlStatus = downloadStateFor(postId).status;
+          final alreadyActive = postDownloadQueue?.isPostActive(postId) ?? false;
+          if (!alreadyActive &&
+              dlStatus != PostDownloadStatus.downloading &&
+              dlStatus != PostDownloadStatus.completed) {
+            downloadTriggered = true;
+            unawaited(downloadPost(postId));
+          }
+        }
         return PostActionOutcome(
           PostActionStatus.ok,
-          message: upvoted
-              ? 'Added to favorites & upvoted'
-              : 'Added to favorites',
+          message: switch ((upvoted, downloadTriggered)) {
+            (true, true) => 'Added to favorites, upvoted & downloading',
+            (true, false) => 'Added to favorites & upvoted',
+            (false, true) => 'Added to favorites & downloading',
+            (false, false) => 'Added to favorites',
+          },
         );
       }
     } on ApiException catch (error) {

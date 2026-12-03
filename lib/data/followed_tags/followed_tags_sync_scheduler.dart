@@ -7,7 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../accounts/account_repository.dart';
 import '../api/e621_api_client.dart';
+import '../network/network_status_service.dart';
 import '../settings/app_settings.dart';
+import '../system/completion_notification_service.dart';
+import 'followed_tag.dart';
 import 'followed_tags_database.dart';
 import 'followed_tags_repository.dart';
 
@@ -38,10 +41,7 @@ Future<void> followedTagsBackgroundEntrypoint() async {
     final prefs = await SharedPreferences.getInstance();
     accountRepository = AccountRepository(prefs);
     settingsRepository = SettingsRepository(prefs);
-    await Future.wait([
-      accountRepository.load(),
-      settingsRepository.load(),
-    ]);
+    await Future.wait([accountRepository.load(), settingsRepository.load()]);
 
     if (accountRepository.activeAccount == null) {
       ok = true;
@@ -89,10 +89,141 @@ Future<void> followedTagsBackgroundEntrypoint() async {
 }
 
 /// Schedules periodic Android background followed-tag sync via Jetpack
-/// WorkManager, handles Android 13+ notification permissions, and relays
-/// notification-tap navigation into the Followed Tags section.
+/// WorkManager, handles Android 13+ notification permissions, relays
+/// notification-tap navigation into the Followed Tags section, and provides
+/// non-blocking stale-sync checks on launch/resume for non-Android platforms
+/// (Linux, macOS, Windows, iOS).
 class FollowedTagsSyncScheduler {
   static const String periodicTaskUniqueName = 'e305_followed_tags_sync';
+
+  /// Minimum interval between non-Android launch/resume staleness checks to
+  /// avoid redundant checks on rapid window focus/resume transitions.
+  static const Duration desktopCheckThrottle = Duration(minutes: 5);
+
+  static DateTime? _lastDesktopCheckAt;
+  static bool _desktopSyncInFlight = false;
+
+  /// Whether the current platform relies on non-blocking foreground
+  /// launch/resume stale-sync checks instead of Android WorkManager.
+  static bool isDesktopStaleSyncPlatform({
+    bool? isWebOverride,
+    bool? isAndroidOverride,
+  }) {
+    final web = isWebOverride ?? kIsWeb;
+    if (web) return false;
+    final android = isAndroidOverride ?? Platform.isAndroid;
+    return !android;
+  }
+
+  /// Returns `true` when [intervalMinutes] is positive and [lastSyncedAt] is
+  /// missing or older than the configured interval relative to [now].
+  static bool isDesktopSyncStale({
+    required DateTime? lastSyncedAt,
+    required int? intervalMinutes,
+    required DateTime now,
+  }) {
+    if (intervalMinutes == null || intervalMinutes <= 0) return false;
+    final clampedMinutes = intervalMinutes.clamp(
+      AppSettings.minFollowedTagsSyncIntervalMinutes,
+      AppSettings.maxFollowedTagsSyncIntervalMinutes,
+    );
+    if (lastSyncedAt == null) return true;
+    return now.toUtc().difference(lastSyncedAt.toUtc()) >
+        Duration(minutes: clampedMinutes);
+  }
+
+  /// Resets in-memory throttle and in-flight state between unit tests.
+  @visibleForTesting
+  static void resetDesktopSyncStateForTesting() {
+    _lastDesktopCheckAt = null;
+    _desktopSyncInFlight = false;
+  }
+
+  /// Non-blocking launch/resume check for non-Android native platforms
+  /// (Linux, macOS, Windows, iOS) where Jetpack WorkManager is unavailable.
+  ///
+  /// When [enabled] is `true`, [intervalMinutes] is positive, an active account
+  /// exists, the device is online, the check is outside [minCheckInterval], and
+  /// [repository.lastSyncedAt] is missing or older than [intervalMinutes],
+  /// runs [repository.syncNewPosts] asynchronously without interrupting an
+  /// active foreground sync.
+  ///
+  /// When the sync discovers new posts, posts one grouped OS completion
+  /// notification through [notifications] (defaults to
+  /// [CompletionNotificationService.instance], which is auto-disabled under
+  /// `flutter test`).
+  ///
+  /// Returns `true` when a sync ran and succeeded, or `false` when skipped or
+  /// failed.
+  static Future<bool> maybeRunStaleDesktopSync({
+    required FollowedTagsRepository repository,
+    required int? intervalMinutes,
+    bool enabled = true,
+    NetworkConnectionType? networkType,
+    Duration minCheckInterval = desktopCheckThrottle,
+    DateTime Function()? now,
+    Future<bool> Function()? triggerSync,
+    Future<FollowedTagsSyncResult> Function()? syncNewPosts,
+    CompletionNotificationService? notifications,
+    bool? isWebOverride,
+    bool? isAndroidOverride,
+  }) async {
+    if (!enabled ||
+        intervalMinutes == null ||
+        intervalMinutes <= 0 ||
+        !isDesktopStaleSyncPlatform(
+          isWebOverride: isWebOverride,
+          isAndroidOverride: isAndroidOverride,
+        )) {
+      return false;
+    }
+    if (repository.activeAccount == null) return false;
+    if (_desktopSyncInFlight || repository.isSyncing) return false;
+
+    final connection =
+        networkType ?? NetworkStatusService.instance.connectionType;
+    if (connection == NetworkConnectionType.offline) return false;
+
+    final currentUtc = (now ?? () => DateTime.now().toUtc())().toUtc();
+    if (_lastDesktopCheckAt != null &&
+        currentUtc.difference(_lastDesktopCheckAt!) < minCheckInterval) {
+      return false;
+    }
+
+    if (!isDesktopSyncStale(
+      lastSyncedAt: repository.lastSyncedAt,
+      intervalMinutes: intervalMinutes,
+      now: currentUtc,
+    )) {
+      _lastDesktopCheckAt = currentUtc;
+      return false;
+    }
+
+    _lastDesktopCheckAt = currentUtc;
+    _desktopSyncInFlight = true;
+    try {
+      if (triggerSync != null) {
+        return await triggerSync();
+      }
+      final result = await (syncNewPosts ?? repository.syncNewPosts)();
+      if (result.isSuccess && result.newPostCount > 0) {
+        try {
+          await (notifications ?? CompletionNotificationService.instance)
+              .notifyFollowedTagsSynced(
+                newPostCount: result.newPostCount,
+                artistPostCounts: result.artistPostCounts,
+              );
+        } catch (_) {
+          // Best-effort OS notification; never fail the sync over it.
+        }
+      }
+      return result.isSuccess;
+    } catch (_) {
+      return false;
+    } finally {
+      _desktopSyncInFlight = false;
+    }
+  }
 
   /// Schedules or cancels periodic background sync on Android.
   ///

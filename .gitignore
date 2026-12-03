@@ -53,7 +53,10 @@ app.*.map.json
 *.keystore
 
 # Local agent context, plans, and internal reports
-AGENTS.md
+/AGENTS.local.md
 FINAL_REPORT.md
 docs/superpowers/
 docs/reports/
+
+# Local agent instructions
+/AGENTS.md

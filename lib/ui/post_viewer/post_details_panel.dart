@@ -180,6 +180,7 @@ class PostDetailsPanel extends StatelessWidget {
               apiClient: apiClient!,
               account: account!,
               postId: detail!.id,
+              autoLoad: isActive,
               onOpenAppeals: onOpenAppeals,
               onOpenPostId: onOpenPostId,
               onOpenUser: onOpenUser == null
@@ -217,6 +218,7 @@ class PostDetailsPanel extends StatelessWidget {
               poolIds: detail!.poolIds,
               apiClient: apiClient,
               account: account,
+              autoLoad: isActive,
               canRemove: !account!.isAnonymous,
               confirmBeforeRemove: confirmRemoveFromPool,
               onNeverAskRemoveAgain: onNeverAskRemoveFromPoolAgain,
@@ -263,6 +265,7 @@ class PostDetailsPanel extends StatelessWidget {
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               sliver: SliverList.builder(
+                addAutomaticKeepAlives: false,
                 itemCount: topBuilders.length,
                 itemBuilder: (context, index) => Padding(
                   padding: const EdgeInsets.only(bottom: 16),
@@ -296,6 +299,7 @@ class PostDetailsPanel extends StatelessWidget {
                 footerSliver != null ? 16 : bottomScrollPadding,
               ),
               sliver: SliverList.builder(
+                addAutomaticKeepAlives: false,
                 itemCount: bottomBuilders.length,
                 itemBuilder: (context, index) => Padding(
                   padding: EdgeInsets.only(
@@ -340,6 +344,7 @@ class PostDetailsPanel extends StatelessWidget {
                 apiClient: apiClient!,
                 account: account!,
                 postId: detail!.id,
+                autoLoad: isActive,
                 onOpenAppeals: onOpenAppeals,
                 onOpenPostId: onOpenPostId,
                 onOpenUser: onOpenUser == null
@@ -396,6 +401,7 @@ class PostDetailsPanel extends StatelessWidget {
                 poolIds: detail!.poolIds,
                 apiClient: apiClient,
                 account: account,
+                autoLoad: isActive,
                 canRemove: !account!.isAnonymous,
                 confirmBeforeRemove: confirmRemoveFromPool,
                 onNeverAskRemoveAgain: onNeverAskRemoveFromPoolAgain,

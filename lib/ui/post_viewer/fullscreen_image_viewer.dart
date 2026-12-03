@@ -120,8 +120,31 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
   Offset _lastDoubleTapPosition = Offset.zero;
   bool _isSingleZoomInteracting = false;
   bool _isGalleryZoomLocked = false;
-  bool _showChrome = true;
+  final ValueNotifier<bool> _showChromeNotifier = ValueNotifier<bool>(true);
+  late final ValueNotifier<int> _currentIndexNotifier;
+  final ValueNotifier<bool> _isZoomLockedNotifier = ValueNotifier<bool>(false);
   bool _dismissed = false;
+
+  void _syncZoomLockedNotifier() {
+    final locked = _isZoomLocked;
+    if (_isZoomLockedNotifier.value != locked) {
+      _isZoomLockedNotifier.value = locked;
+    }
+  }
+
+  void _toggleChrome() {
+    if (!mounted) return;
+    _showChromeNotifier.value = !_showChromeNotifier.value;
+  }
+
+  VoidCallback? _resolveCurrentDownload() {
+    if (!widget.isGallery) return widget.onDownload;
+    final idx = _currentIndex;
+    if (_items.isEmpty || idx < 0 || idx >= _items.length) return null;
+    final item = _items[idx];
+    if (!item.canDownload || widget.onDownloadItem == null) return null;
+    return () => widget.onDownloadItem!(idx, item);
+  }
 
   // Gallery-mode orientation management so popping always preserves the int
   // page index result while still restoring portrait before the route pops.
@@ -171,6 +194,7 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
       _pageController = PageController(initialPage: _currentIndex);
       widget.itemsListenable?.addListener(_onItemsListenableChanged);
     }
+    _currentIndexNotifier = ValueNotifier<int>(_currentIndex);
   }
 
   @override
@@ -232,6 +256,9 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
       ..removeListener(_onSingleZoomChanged)
       ..dispose();
     _pageController?.dispose();
+    _showChromeNotifier.dispose();
+    _currentIndexNotifier.dispose();
+    _isZoomLockedNotifier.dispose();
     super.dispose();
   }
 
@@ -250,6 +277,7 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
         _currentIndex = _items.length - 1;
       }
     });
+    _currentIndexNotifier.value = _currentIndex;
   }
 
   void _onItemsListenableChanged() {
@@ -257,7 +285,8 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
   }
 
   void _onSingleZoomChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _syncZoomLockedNotifier();
   }
 
   void _applyGalleryOrientation() {
@@ -346,10 +375,10 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
       _activeGalleryZoomController = null;
       _activeGalleryZoomIndex = null;
     }
-    setState(() {
-      _currentIndex = index;
-      _isGalleryZoomLocked = false;
-    });
+    _currentIndex = index;
+    _isGalleryZoomLocked = false;
+    _currentIndexNotifier.value = index;
+    _syncZoomLockedNotifier();
     widget.onPageChanged?.call(index);
   }
 
@@ -395,7 +424,8 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
   void _handleGalleryZoomLockChanged(int index, bool locked) {
     if (!mounted || index != _currentIndex) return;
     if (_isGalleryZoomLocked != locked) {
-      setState(() => _isGalleryZoomLocked = locked);
+      _isGalleryZoomLocked = locked;
+      _syncZoomLockedNotifier();
     }
   }
 
@@ -560,24 +590,6 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
         !widget.isGallery && _useOrientationManagement;
 
     Widget buildBody(BuildContext bodyContext) {
-      final currentItem =
-          widget.isGallery &&
-              _items.isNotEmpty &&
-              _currentIndex >= 0 &&
-              _currentIndex < _items.length
-          ? _items[_currentIndex]
-          : null;
-      final currentTitle = widget.isGallery
-          ? (currentItem?.title ?? '')
-          : (widget.title ?? '');
-      final VoidCallback? currentDownload = widget.isGallery
-          ? (currentItem != null &&
-                    currentItem.canDownload &&
-                    widget.onDownloadItem != null
-                ? () => widget.onDownloadItem!(_currentIndex, currentItem)
-                : null)
-          : widget.onDownload;
-
       final content = AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light.copyWith(
           statusBarColor: Colors.transparent,
@@ -595,184 +607,245 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
               if (viewportSize.isFinite && !viewportSize.isEmpty) {
                 _lastViewportSize = viewportSize;
               }
-              final disableDismiss = _isZoomLocked;
 
               final Widget stage = widget.isGallery
                   ? Listener(
                       behavior: HitTestBehavior.translucent,
                       onPointerSignal: _handleGalleryPointerSignal,
-                      child: PageView.builder(
-                        key: const ValueKey('fullscreen_gallery_page_view'),
-                        controller: _pageController,
-                        physics: _isZoomLocked
-                            ? const NeverScrollableScrollPhysics()
-                            : null,
-                        itemCount: _items.length,
-                        onPageChanged: _handleGalleryPageChanged,
-                        itemBuilder: (pageContext, index) {
-                          final item = _items[index];
-                          final isActive = index == _currentIndex;
-                          if (item.kind != FullscreenMediaKind.image ||
-                              item.imageBuilder == null) {
-                            return _FullscreenNonStillPage(
-                              key: ValueKey('fullscreen_non_still_${item.id}'),
-                              item: item,
-                              isActive: isActive,
-                              onToggleChrome: () =>
-                                  setState(() => _showChrome = !_showChrome),
-                              onReturnToPost: () =>
-                                  unawaited(_dismiss(bodyContext)),
-                            );
-                          }
-                          return _FullscreenGalleryImagePage(
-                            key: ValueKey('fullscreen_image_page_${item.id}'),
-                            isActive: isActive,
-                            imageWidget: item.imageBuilder!(pageContext),
-                            onToggleChrome: () =>
-                                setState(() => _showChrome = !_showChrome),
-                            onZoomLockChanged: (locked) =>
-                                _handleGalleryZoomLockChanged(index, locked),
-                            onZoomControllerChanged: (controller) =>
-                                _handleGalleryZoomControllerChanged(
-                                  index,
-                                  controller,
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _isZoomLockedNotifier,
+                        builder: (context, isZoomLocked, _) => PageView.builder(
+                          key: const ValueKey('fullscreen_gallery_page_view'),
+                          controller: _pageController,
+                          allowImplicitScrolling: true,
+                          physics: isZoomLocked
+                              ? const NeverScrollableScrollPhysics()
+                              : null,
+                          itemCount: _items.length,
+                          onPageChanged: _handleGalleryPageChanged,
+                          itemBuilder: (pageContext, index) {
+                            final item = _items[index];
+                            if (item.kind != FullscreenMediaKind.image ||
+                                item.imageBuilder == null) {
+                              return RepaintBoundary(
+                                key: ValueKey(
+                                  'fullscreen_page_repaint_boundary_${item.id}',
                                 ),
-                          );
-                        },
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: _currentIndexNotifier,
+                                  builder: (context, activeIndex, _) =>
+                                      _FullscreenNonStillPage(
+                                        key: ValueKey(
+                                          'fullscreen_non_still_${item.id}',
+                                        ),
+                                        item: item,
+                                        isActive: index == activeIndex,
+                                        onToggleChrome: _toggleChrome,
+                                        onReturnToPost: () =>
+                                            unawaited(_dismiss(bodyContext)),
+                                      ),
+                                ),
+                              );
+                            }
+                            final builtImage = item.imageBuilder!(pageContext);
+                            return RepaintBoundary(
+                              key: ValueKey(
+                                'fullscreen_page_repaint_boundary_${item.id}',
+                              ),
+                              child: ValueListenableBuilder<int>(
+                                valueListenable: _currentIndexNotifier,
+                                child: builtImage,
+                                builder: (context, activeIndex, imageChild) =>
+                                    _FullscreenGalleryImagePage(
+                                      key: ValueKey(
+                                        'fullscreen_image_page_${item.id}',
+                                      ),
+                                      isActive: index == activeIndex,
+                                      imageWidget: imageChild!,
+                                      onToggleChrome: _toggleChrome,
+                                      onZoomLockChanged: (locked) =>
+                                          _handleGalleryZoomLockChanged(
+                                            index,
+                                            locked,
+                                          ),
+                                      onZoomControllerChanged: (controller) =>
+                                          _handleGalleryZoomControllerChanged(
+                                            index,
+                                            controller,
+                                          ),
+                                    ),
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     )
-                  : PinchZoomSurface(
-                      controller: _singleZoomController,
-                      showResetChip: true,
-                      resetChipAlignment: Alignment.bottomRight,
-                      resetChipPadding: const EdgeInsets.fromLTRB(0, 0, 16, 24),
-                      onInteractionChanged: (interacting) {
-                        if (_isSingleZoomInteracting != interacting &&
-                            mounted) {
-                          setState(
-                            () => _isSingleZoomInteracting = interacting,
-                          );
-                        }
-                      },
-                      gestureOverlay: GestureDetector(
-                        key: const ValueKey('fullscreen_zoom_surface'),
-                        behavior: HitTestBehavior.translucent,
-                        onTap: () => setState(() => _showChrome = !_showChrome),
-                        onDoubleTapDown: (details) {
-                          _lastDoubleTapPosition = details.localPosition;
+                  : RepaintBoundary(
+                      child: PinchZoomSurface(
+                        controller: _singleZoomController,
+                        showResetChip: true,
+                        resetChipAlignment: Alignment.bottomRight,
+                        resetChipPadding: const EdgeInsets.fromLTRB(
+                          0,
+                          0,
+                          16,
+                          24,
+                        ),
+                        onInteractionChanged: (interacting) {
+                          if (_isSingleZoomInteracting != interacting &&
+                              mounted) {
+                            _isSingleZoomInteracting = interacting;
+                            _syncZoomLockedNotifier();
+                          }
                         },
-                        onDoubleTap: () => _handleSingleDoubleTap(viewportSize),
-                        child: const SizedBox.expand(),
+                        gestureOverlay: GestureDetector(
+                          key: const ValueKey('fullscreen_zoom_surface'),
+                          behavior: HitTestBehavior.translucent,
+                          onTap: _toggleChrome,
+                          onDoubleTapDown: (details) {
+                            _lastDoubleTapPosition = details.localPosition;
+                          },
+                          onDoubleTap: () =>
+                              _handleSingleDoubleTap(viewportSize),
+                          child: const SizedBox.expand(),
+                        ),
+                        child: Center(child: widget.imageWidget),
                       ),
-                      child: Center(child: widget.imageWidget),
                     );
 
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  SwipeDownToDismiss(
-                    enabled: !disableDismiss,
-                    animateDrag: false,
-                    canStartDismiss: () => !disableDismiss,
-                    onDismiss: () => unawaited(_dismiss(bodyContext)),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _isZoomLockedNotifier,
                     child: stage,
+                    builder: (context, disableDismiss, child) =>
+                        SwipeDownToDismiss(
+                          enabled: !disableDismiss,
+                          animateDrag: false,
+                          canStartDismiss: () => !disableDismiss,
+                          onDismiss: () => unawaited(_dismiss(bodyContext)),
+                          child: child!,
+                        ),
                   ),
-                  if (_showChrome)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: SafeArea(
-                        child: DecoratedBox(
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.black54, Colors.transparent],
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _showChromeNotifier,
+                        _currentIndexNotifier,
+                      ]),
+                      builder: (context, _) {
+                        if (!_showChromeNotifier.value) {
+                          return const SizedBox.shrink();
+                        }
+                        final activeIndex = _currentIndexNotifier.value;
+                        final currentItem =
+                            widget.isGallery &&
+                                _items.isNotEmpty &&
+                                activeIndex >= 0 &&
+                                activeIndex < _items.length
+                            ? _items[activeIndex]
+                            : null;
+                        final currentTitle = widget.isGallery
+                            ? (currentItem?.title ?? '')
+                            : (widget.title ?? '');
+                        final currentDownload = _resolveCurrentDownload();
+                        return SafeArea(
+                          child: DecoratedBox(
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.black54, Colors.transparent],
+                              ),
                             ),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              children: [
-                                IconButton(
-                                  tooltip: 'Close fullscreen',
-                                  color: Colors.white,
-                                  onPressed: () =>
-                                      unawaited(_dismiss(bodyContext)),
-                                  icon: const Icon(Icons.arrow_back),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    currentTitle,
-                                    style: Theme.of(bodyContext)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Close fullscreen',
+                                    color: Colors.white,
+                                    onPressed: () =>
+                                        unawaited(_dismiss(bodyContext)),
+                                    icon: const Icon(Icons.arrow_back),
                                   ),
-                                ),
-                                if (widget.isGallery && _items.length > 1)
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 4),
-                                    child: DecoratedBox(
-                                      key: const ValueKey(
-                                        'fullscreen_page_counter',
-                                      ),
-                                      decoration: ShapeDecoration(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.45,
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      currentTitle,
+                                      style: Theme.of(bodyContext)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (widget.isGallery && _items.length > 1)
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: DecoratedBox(
+                                        key: const ValueKey(
+                                          'fullscreen_page_counter',
                                         ),
-                                        shape: StadiumBorder(
-                                          side: BorderSide(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.2,
+                                        decoration: ShapeDecoration(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                          shape: StadiumBorder(
+                                            side: BorderSide(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.2,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 4,
-                                        ),
-                                        child: Text(
-                                          '${_currentIndex + 1} / ${_items.length}',
-                                          style: Theme.of(bodyContext)
-                                              .textTheme
-                                              .labelMedium
-                                              ?.copyWith(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.w600,
-                                                fontFeatures: const [
-                                                  FontFeature.tabularFigures(),
-                                                ],
-                                              ),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 4,
+                                          ),
+                                          child: Text(
+                                            '${activeIndex + 1} / ${_items.length}',
+                                            style: Theme.of(bodyContext)
+                                                .textTheme
+                                                .labelMedium
+                                                ?.copyWith(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w600,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                ),
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                if (currentDownload != null)
-                                  IconButton(
-                                    tooltip: 'Download',
-                                    color: Colors.white,
-                                    onPressed: currentDownload,
-                                    icon: const Icon(Icons.download_rounded),
-                                  ),
-                              ],
+                                  if (currentDownload != null)
+                                    IconButton(
+                                      tooltip: 'Download',
+                                      color: Colors.white,
+                                      onPressed: currentDownload,
+                                      icon: const Icon(Icons.download_rounded),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
+                  ),
                 ],
               );
             },
@@ -782,7 +855,7 @@ class _FullscreenImageViewerState extends State<FullscreenImageViewer>
 
       final withShortcuts = AppRouteShortcutListener(
         onKeyEvent: (event) =>
-            _handleKeyEvent(bodyContext, event, currentDownload),
+            _handleKeyEvent(bodyContext, event, _resolveCurrentDownload()),
         child: Focus(autofocus: true, child: content),
       );
 
@@ -891,7 +964,6 @@ class _FullscreenGalleryImagePageState
   void _onZoomChanged() {
     if (!mounted) return;
     _notifyLockState();
-    setState(() {});
   }
 
   void _handleDoubleTap(Size viewportSize) {
@@ -916,7 +988,6 @@ class _FullscreenGalleryImagePageState
             if (_isInteracting != interacting && mounted) {
               _isInteracting = interacting;
               _notifyLockState();
-              setState(() {});
             }
           },
           gestureOverlay: GestureDetector(

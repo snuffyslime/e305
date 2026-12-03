@@ -65,7 +65,6 @@ class StaffModqueueScreen extends StatefulWidget {
     this.storageService,
     this.initialTab = StaffModqueueTab.modqueue,
     this.embedded = false,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenPostId,
     this.onOpenUser,
@@ -85,7 +84,6 @@ class StaffModqueueScreen extends StatefulWidget {
   /// outer `AppBar` with a back button (used in two-pane Staff Workbench mode).
   final bool embedded;
 
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(int postId)? onOpenPostId;
   final void Function(String idOrName)? onOpenUser;
@@ -95,7 +93,8 @@ class StaffModqueueScreen extends StatefulWidget {
   State<StaffModqueueScreen> createState() => _StaffModqueueScreenState();
 }
 
-class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
+class _StaffModqueueScreenState extends State<StaffModqueueScreen>
+    with AppScrollToTopStateMixin {
   final TextEditingController _searchController = TextEditingController();
   CancelToken? _cancelToken;
 
@@ -115,11 +114,6 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
       widget.permissionsController?.permissions ??
       widget.permissions ??
       const UserPermissions.anonymous();
-
-  bool get _isPreviewMode =>
-      widget.isPreviewMode ||
-      (widget.permissionsController?.staffPreviewOverride ?? false) ||
-      _effectivePermissions.levelString.contains('Preview');
 
   String get _baseQueueTag => _activeTab == StaffModqueueTab.modqueue
       ? 'status:modqueue'
@@ -268,11 +262,7 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
     }
 
     if (statusCode == 403) {
-      final suffix = _isPreviewMode
-          ? ' Staff Preview Mode unlocks this screen locally, but live server '
-                'moderation requires Approver / Janitor+ permissions.'
-          : ' Your account requires Approver / Janitor+ permissions.';
-      return 'Access denied (403).$suffix';
+      return 'Access denied (403). Your account requires Approver / Janitor+ permissions.';
     }
     return fallback;
   }
@@ -291,10 +281,11 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
       );
   }
 
-  bool _guardPreviewAction(String actionLabel) {
-    if (!_isPreviewMode) return false;
+  bool _guardModerationAction(String actionLabel) {
+    if (_effectivePermissions.canModerateQueue) return false;
     _showSnack(
-      'Preview Mode: $actionLabel requires real Approver / Janitor+ permissions.',
+      '$actionLabel requires Approver / Janitor+ permissions.',
+      isError: true,
     );
     return true;
   }
@@ -336,7 +327,7 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
   }
 
   Future<void> _approvePost(PostSummary post) async {
-    if (_guardPreviewAction('Approving posts')) return;
+    if (_guardModerationAction('Approving posts')) return;
     final account = widget.accountRepository.activeAccount;
     if (account == null || account.isAnonymous) return;
     if (_busyPostIds.contains(post.id)) return;
@@ -360,7 +351,7 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
   }
 
   Future<void> _disapprovePost(PostSummary post) async {
-    if (_guardPreviewAction('Disapproving posts')) return;
+    if (_guardModerationAction('Disapproving posts')) return;
     final account = widget.accountRepository.activeAccount;
     if (account == null || account.isAnonymous) return;
     if (_busyPostIds.contains(post.id)) return;
@@ -390,7 +381,7 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
   }
 
   Future<void> _flagPost(PostSummary post) async {
-    if (_guardPreviewAction('Flagging posts')) return;
+    if (_guardModerationAction('Flagging posts')) return;
     final account = widget.accountRepository.activeAccount;
     if (account == null || account.isAnonymous) return;
     if (_busyPostIds.contains(post.id)) return;
@@ -578,6 +569,7 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
               key: const ValueKey('staff_modqueue_segmented_bar'),
               selectedValue: _activeTab,
               onSelected: _selectTab,
+              onReselected: (_) => scrollToTop(),
               options: const [
                 AppSegmentedPillOption(
                   value: StaffModqueueTab.modqueue,
@@ -593,20 +585,6 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
                 ),
               ],
             ),
-            if (_isPreviewMode)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: KeyedSubtree(
-                  key: ValueKey('staff_modqueue_preview_banner'),
-                  child: ExpressiveBannerCard(
-                    tone: ExpressiveBannerTone.info,
-                    message:
-                        'Staff Preview Mode is active. Quick Approve, '
-                        'Disapprove, and Flag actions are guarded locally and '
-                        'require real Approver / Janitor+ permissions.',
-                  ),
-                ),
-              ),
             Expanded(
               child: Stack(
                 children: [
@@ -650,7 +628,9 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
 
                           final rows =
                               <
-                                List<({int postIndex, PlacedJustifiedTile tile})>
+                                List<
+                                  ({int postIndex, PlacedJustifiedTile tile})
+                                >
                               >[];
                           for (var i = 0; i < layout.items.length; i++) {
                             final tile = layout.items[i];
@@ -665,6 +645,7 @@ class _StaffModqueueScreenState extends State<StaffModqueueScreen> {
 
                           return ListView.separated(
                             key: const ValueKey('staff_modqueue_posts_list'),
+                            controller: primaryScrollController,
                             padding: EdgeInsets.fromLTRB(
                               12,
                               8,

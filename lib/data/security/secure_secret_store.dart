@@ -30,12 +30,12 @@ class SecretMigrationResult {
 
 /// Platform-bridged secret storage wrapping
 /// `MethodChannel('org.snuffyslime.e305/secure_storage')` (`read`, `write`,
-/// `delete`, `deleteAll`).
+/// `delete`, `deleteAll`) backed by Android Keystore, Apple Keychain, Linux
+/// Secret Service (`libsecret`), and Windows Credential Manager.
 ///
-/// When the native Android Keystore / Apple Keychain channel is not registered
-/// (for example in widget tests or unsupported desktop targets), operations
-/// transparently fall back to [SharedPreferences] under keys prefixed with
-/// [fallbackKeyPrefix].
+/// When the native secure-storage channel or OS keyring daemon is unavailable
+/// (for example in widget tests or headless CI), operations transparently fall
+/// back to [SharedPreferences] under keys prefixed with [fallbackKeyPrefix].
 class SecureSecretStore {
   SecureSecretStore({
     MethodChannel? channel,
@@ -48,6 +48,11 @@ class SecureSecretStore {
 
   /// Platform method channel name for native encrypted secret storage.
   static const String channelName = 'org.snuffyslime.e305/secure_storage';
+
+  /// Error code returned by native bridges when the OS keyring daemon is
+  /// genuinely unavailable (for example headless Linux without a Secret
+  /// Service daemon), signaling that plaintext fallback should be used.
+  static const String unavailableErrorCode = 'SECURE_STORAGE_UNAVAILABLE';
 
   /// Key prefix used in [SharedPreferences] when the native store is unavailable.
   static const String fallbackKeyPrefix = 'e305.secret.fallback.';
@@ -62,20 +67,36 @@ class SecureSecretStore {
   bool? nativeSupportedOverride;
   bool _usingFallback = false;
 
+  /// Whether native OS secure secret storage is supported on the given
+  /// `Platform.operatingSystem` value (`android`, `ios`, `macos`, `linux`,
+  /// `windows`).
+  static bool isOperatingSystemSupported(String operatingSystem) =>
+      switch (operatingSystem.trim().toLowerCase()) {
+        'android' || 'ios' || 'macos' || 'linux' || 'windows' => true,
+        _ => false,
+      };
+
   bool get _isNativePlatformSupported {
     final override = nativeSupportedOverride;
     if (override != null) return override;
     if (kIsWeb) return false;
     try {
-      return Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+      // Inside `flutter test` (`FakeAsync` widget tests), unmocked method
+      // channel invocations delegate to the headless engine and never resolve
+      // without `tester.runAsync`. Tests that mock the native channel opt in
+      // explicitly via `nativeSupportedOverride: true`.
+      if (Platform.environment.containsKey('FLUTTER_TEST')) {
+        return false;
+      }
+      return isOperatingSystemSupported(Platform.operatingSystem);
     } catch (_) {
       return false;
     }
   }
 
   /// Whether this store has fallen back to [SharedPreferences] because the
-  /// native Keystore/Keychain channel was missing or unavailable on this
-  /// platform.
+  /// native secure-storage channel or OS keyring daemon was unavailable on
+  /// this platform.
   bool get isUsingFallback => _usingFallback || !_isNativePlatformSupported;
 
   @visibleForTesting
@@ -111,6 +132,12 @@ class SecureSecretStore {
           'key': key,
         });
         if (nativeValue != null) {
+          // Remove any leftover legacy fallback copy now that native holds it.
+          final prefs = await _getPrefs();
+          final fbKey = _fallbackKey(key);
+          if (prefs.containsKey(fbKey)) {
+            await prefs.remove(fbKey);
+          }
           return (value: nativeValue, fromNative: true);
         }
         // Check fallback store in case a value was written before native
@@ -135,6 +162,11 @@ class SecureSecretStore {
             _usingFallback = true;
           } on UnimplementedError {
             _usingFallback = true;
+          } on PlatformException catch (error) {
+            if (error.code == unavailableErrorCode) {
+              _usingFallback = true;
+            }
+            // Keep fallback copy intact if native promotion fails.
           } catch (_) {
             // Keep fallback copy intact if native promotion fails.
           }
@@ -144,6 +176,12 @@ class SecureSecretStore {
         _usingFallback = true;
       } on UnimplementedError {
         _usingFallback = true;
+      } on PlatformException catch (error) {
+        if (error.code == unavailableErrorCode) {
+          _usingFallback = true;
+        } else {
+          rethrow;
+        }
       }
     }
 
@@ -176,6 +214,12 @@ class SecureSecretStore {
         _usingFallback = true;
       } on UnimplementedError {
         _usingFallback = true;
+      } on PlatformException catch (error) {
+        if (error.code == unavailableErrorCode) {
+          _usingFallback = true;
+        } else {
+          rethrow;
+        }
       }
     }
 
@@ -192,6 +236,12 @@ class SecureSecretStore {
         _usingFallback = true;
       } on UnimplementedError {
         _usingFallback = true;
+      } on PlatformException catch (error) {
+        if (error.code == unavailableErrorCode) {
+          _usingFallback = true;
+        } else {
+          rethrow;
+        }
       }
     }
 
@@ -208,6 +258,12 @@ class SecureSecretStore {
         _usingFallback = true;
       } on UnimplementedError {
         _usingFallback = true;
+      } on PlatformException catch (error) {
+        if (error.code == unavailableErrorCode) {
+          _usingFallback = true;
+        } else {
+          rethrow;
+        }
       }
     }
 
@@ -219,6 +275,90 @@ class SecureSecretStore {
     for (final k in fallbackKeys) {
       await prefs.remove(k);
     }
+  }
+
+  /// Migrates all legacy plaintext fallback entries (`e305.secret.fallback.*`)
+  /// from [SharedPreferences] into native OS secure storage, removing each
+  /// plaintext fallback key only after native write + read-back verification.
+  Future<SecretMigrationResult> migrateFallbackSecrets() async {
+    final prefs = await _getPrefs();
+    final fallbackKeys = prefs
+        .getKeys()
+        .where((k) => k.startsWith(fallbackKeyPrefix))
+        .toList(growable: false);
+
+    if (fallbackKeys.isEmpty) {
+      return SecretMigrationResult(
+        migratedCount: 0,
+        skippedCount: 0,
+        failedKeys: const [],
+        usedNativeBackend: _canInvokeChannel,
+      );
+    }
+
+    var migrated = 0;
+    var skipped = 0;
+    final failed = <String>[];
+
+    for (final fbKey in fallbackKeys) {
+      final logicalKey = fbKey.substring(fallbackKeyPrefix.length).trim();
+      final fbValue = prefs.getString(fbKey);
+      if (logicalKey.isEmpty || fbValue == null || fbValue.isEmpty) {
+        skipped++;
+        continue;
+      }
+      if (!_canInvokeChannel) {
+        skipped++;
+        continue;
+      }
+
+      try {
+        final existingNative = await _channel.invokeMethod<String?>('read', {
+          'key': logicalKey,
+        });
+        if (existingNative != null && existingNative.isNotEmpty) {
+          await prefs.remove(fbKey);
+          skipped++;
+          continue;
+        }
+
+        await _channel.invokeMethod<void>('write', {
+          'key': logicalKey,
+          'value': fbValue,
+        });
+        final verified = await _channel.invokeMethod<String?>('read', {
+          'key': logicalKey,
+        });
+        if (verified != fbValue) {
+          failed.add(logicalKey);
+          continue;
+        }
+        await prefs.remove(fbKey);
+        migrated++;
+      } on MissingPluginException {
+        _usingFallback = true;
+        skipped++;
+      } on UnimplementedError {
+        _usingFallback = true;
+        skipped++;
+      } on PlatformException catch (error) {
+        if (error.code == unavailableErrorCode) {
+          _usingFallback = true;
+          skipped++;
+        } else {
+          failed.add(logicalKey);
+        }
+      } catch (_) {
+        failed.add(logicalKey);
+      }
+    }
+
+    return SecretMigrationResult(
+      migratedCount: migrated,
+      skippedCount: skipped,
+      failedKeys: List.unmodifiable(failed),
+      usedNativeBackend: _canInvokeChannel,
+    );
   }
 
   /// Safely migrates legacy plaintext [plaintextSecrets] (`key -> secret`) into

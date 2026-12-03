@@ -108,11 +108,15 @@ class SecurityValidationHelpersTest {
         assertTrue(
             SecureStorageChannelHandler.isValidCipherPayload(ByteArray(12), ByteArray(17)),
         )
+        // Empty plaintext encrypts to a 16-byte GCM authentication tag and must round-trip cleanly.
+        assertTrue(
+            SecureStorageChannelHandler.isValidCipherPayload(ByteArray(12), ByteArray(16)),
+        )
         assertFalse(
             SecureStorageChannelHandler.isValidCipherPayload(ByteArray(11), ByteArray(17)),
         )
         assertFalse(
-            SecureStorageChannelHandler.isValidCipherPayload(ByteArray(12), ByteArray(16)),
+            SecureStorageChannelHandler.isValidCipherPayload(ByteArray(12), ByteArray(15)),
         )
     }
 }

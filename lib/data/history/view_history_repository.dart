@@ -142,8 +142,12 @@ class ViewHistoryRepository extends ChangeNotifier {
       detail: resolvedDetail,
       viewedAt: viewedAt,
     );
+    final prunedIds = _database.takeLastPrunedPostIds();
     if (_cachedIdsLoaded) {
       _cachedViewedPostIds.add(summary.id);
+      if (prunedIds.isNotEmpty) {
+        _cachedViewedPostIds.removeAll(prunedIds);
+      }
       if (_cachedViewedPostIds.length >
           ViewHistoryDatabase.maxEntriesPerAccount) {
         _cachedViewedPostIds = _database.getViewedPostIds(accountId);
@@ -183,9 +187,13 @@ class ViewHistoryRepository extends ChangeNotifier {
       viewedAt: viewedAt,
       detailsById: detailsById.isEmpty ? null : detailsById,
     );
+    final prunedIds = _database.takeLastPrunedPostIds();
     if (_cachedIdsLoaded) {
       for (final post in posts) {
         _cachedViewedPostIds.add(post.id);
+      }
+      if (prunedIds.isNotEmpty) {
+        _cachedViewedPostIds.removeAll(prunedIds);
       }
       if (_cachedViewedPostIds.length >
           ViewHistoryDatabase.maxEntriesPerAccount) {

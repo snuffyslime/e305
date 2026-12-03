@@ -65,7 +65,8 @@ class PostReplacementsQueueScreen extends StatefulWidget {
 }
 
 class _PostReplacementsQueueScreenState
-    extends State<PostReplacementsQueueScreen> {
+    extends State<PostReplacementsQueueScreen>
+    with AppScrollToTopStateMixin {
   CancelToken? _cancelToken;
 
   List<PostReplacementItem> _items = const [];
@@ -83,10 +84,6 @@ class _PostReplacementsQueueScreenState
 
   UserPermissions get _effectivePermissions =>
       widget.permissionsController?.permissions ?? widget.permissions;
-
-  bool get _isPreviewMode =>
-      (widget.permissionsController?.staffPreviewOverride ?? false) ||
-      _effectivePermissions.levelString.contains('Preview');
 
   @override
   void initState() {
@@ -173,21 +170,13 @@ class _PostReplacementsQueueScreenState
     } on ApiException catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
-        _error = _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: _isPreviewMode,
-        );
+        _error = _formatJanitorError(error, requiredRole: 'Janitor / Approver');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
-        _error = _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: _isPreviewMode,
-        );
+        _error = _formatJanitorError(error, requiredRole: 'Janitor / Approver');
         _isLoading = false;
       });
     }
@@ -218,22 +207,14 @@ class _PostReplacementsQueueScreenState
       if (!mounted) return;
       _showSnack(
         context,
-        _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: _isPreviewMode,
-        ),
+        _formatJanitorError(error, requiredRole: 'Janitor / Approver'),
         isError: true,
       );
     } catch (error) {
       if (!mounted) return;
       _showSnack(
         context,
-        _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: _isPreviewMode,
-        ),
+        _formatJanitorError(error, requiredRole: 'Janitor / Approver'),
         isError: true,
       );
     } finally {
@@ -272,10 +253,8 @@ class _PostReplacementsQueueScreenState
     if (!confirmed || !mounted) return;
     await _runMutation(
       item.id,
-      (account) => _api.deleteReplacement(
-        account: account,
-        replacementId: item.id,
-      ),
+      (account) =>
+          _api.deleteReplacement(account: account, replacementId: item.id),
       successMessage: 'Replacement #${item.id} deleted.',
     );
   }
@@ -298,8 +277,7 @@ class _PostReplacementsQueueScreenState
       body: ListingSignInGate(
         accountRepository: widget.accountRepository,
         sectionTitle: 'Post Replacements',
-        description:
-            'Sign in with a staff account to review and moderate post replacements.',
+        description: 'Sign in with a staff account to review and moderate post replacements.',
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         signedInChild: Column(
           children: [
@@ -307,6 +285,7 @@ class _PostReplacementsQueueScreenState
               child: ListingFilterChipStrip<String?>(
                 selectedValue: _selectedStatus,
                 onSelected: _selectStatus,
+                onReselected: (_) => scrollToTop(),
                 options: [
                   for (final status in kPostReplacementStatuses)
                     ListingFilterOption<String?>(
@@ -336,6 +315,7 @@ class _PostReplacementsQueueScreenState
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           12,
@@ -399,9 +379,12 @@ class _PostReplacementsQueueScreenState
                     ),
                   ),
                   Positioned(
-                    left: 0,
+                    left: shouldDockFloatingActionsTopRight(context) ? null : 0,
                     right: 0,
-                    bottom: 0,
+                    top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+                    bottom: shouldDockFloatingActionsTopRight(context)
+                        ? null
+                        : 0,
                     child: ListingFloatingBottomActions(
                       pager: (_page > 1 || _hasNextPage)
                           ? ListingPagerBar(
@@ -523,7 +506,9 @@ class _ReplacementCard extends StatelessWidget {
                       ),
                       if (item.penalized)
                         AppStatusPill(
-                          key: ValueKey('replacement_penalized_badge_${item.id}'),
+                          key: ValueKey(
+                            'replacement_penalized_badge_${item.id}',
+                          ),
                           label: 'Penalized',
                           tone: AppStatusTone.error,
                         ),
@@ -957,7 +942,8 @@ class AppealsModerationScreen extends StatefulWidget {
       _AppealsModerationScreenState();
 }
 
-class _AppealsModerationScreenState extends State<AppealsModerationScreen> {
+class _AppealsModerationScreenState extends State<AppealsModerationScreen>
+    with AppScrollToTopStateMixin {
   CancelToken? _cancelToken;
 
   List<PostAppealItem> _appeals = const [];
@@ -975,10 +961,6 @@ class _AppealsModerationScreenState extends State<AppealsModerationScreen> {
 
   UserPermissions get _effectivePermissions =>
       widget.permissionsController?.permissions ?? widget.permissions;
-
-  bool get _isPreviewMode =>
-      (widget.permissionsController?.staffPreviewOverride ?? false) ||
-      _effectivePermissions.levelString.contains('Preview');
 
   @override
   void initState() {
@@ -1080,21 +1062,13 @@ class _AppealsModerationScreenState extends State<AppealsModerationScreen> {
     } on ApiException catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
-        _error = _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: _isPreviewMode,
-        );
+        _error = _formatJanitorError(error, requiredRole: 'Janitor / Approver');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
-        _error = _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: _isPreviewMode,
-        );
+        _error = _formatJanitorError(error, requiredRole: 'Janitor / Approver');
         _isLoading = false;
       });
     }
@@ -1125,22 +1099,14 @@ class _AppealsModerationScreenState extends State<AppealsModerationScreen> {
       if (!mounted) return;
       _showSnack(
         context,
-        _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: _isPreviewMode,
-        ),
+        _formatJanitorError(error, requiredRole: 'Janitor / Approver'),
         isError: true,
       );
     } catch (error) {
       if (!mounted) return;
       _showSnack(
         context,
-        _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: _isPreviewMode,
-        ),
+        _formatJanitorError(error, requiredRole: 'Janitor / Approver'),
         isError: true,
       );
     } finally {
@@ -1192,8 +1158,7 @@ class _AppealsModerationScreenState extends State<AppealsModerationScreen> {
       body: ListingSignInGate(
         accountRepository: widget.accountRepository,
         sectionTitle: 'Appeals Moderation',
-        description:
-            'Sign in with a Janitor+ account to claim and resolve post flag appeals.',
+        description: 'Sign in with a Janitor+ account to claim and resolve post flag appeals.',
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         signedInChild: Column(
           children: [
@@ -1201,6 +1166,7 @@ class _AppealsModerationScreenState extends State<AppealsModerationScreen> {
               child: ListingFilterChipStrip<_AppealsFilterMode>(
                 selectedValue: _filterMode,
                 onSelected: _selectFilter,
+                onReselected: (_) => scrollToTop(),
                 options: const [
                   ListingFilterOption(
                     value: _AppealsFilterMode.unclaimed,
@@ -1236,6 +1202,7 @@ class _AppealsModerationScreenState extends State<AppealsModerationScreen> {
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           12,
@@ -1279,9 +1246,12 @@ class _AppealsModerationScreenState extends State<AppealsModerationScreen> {
                     ),
                   ),
                   Positioned(
-                    left: 0,
+                    left: shouldDockFloatingActionsTopRight(context) ? null : 0,
                     right: 0,
-                    bottom: 0,
+                    top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+                    bottom: shouldDockFloatingActionsTopRight(context)
+                        ? null
+                        : 0,
                     child: ListingFloatingBottomActions(
                       pager: (_page > 1 || _hasNextPage)
                           ? ListingPagerBar(
@@ -1404,8 +1374,7 @@ class _AppealCard extends StatelessWidget {
                     label: Text(
                       '${_capitalize(appeal.qtype)} #${appeal.dispId}',
                     ),
-                    onPressed:
-                        appeal.dispPostId != null && onOpenPostId != null
+                    onPressed: appeal.dispPostId != null && onOpenPostId != null
                         ? () => onOpenPostId!(appeal.dispPostId!)
                         : null,
                   ),
@@ -1962,11 +1931,7 @@ class _AdvancedPostStaffActionsSheetState
       setState(() => _isRunning = false);
       _showSnack(
         context,
-        _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: widget.permissions.levelString.contains('Preview'),
-        ),
+        _formatJanitorError(error, requiredRole: 'Janitor / Approver'),
         isError: true,
       );
     } catch (error) {
@@ -1974,11 +1939,7 @@ class _AdvancedPostStaffActionsSheetState
       setState(() => _isRunning = false);
       _showSnack(
         context,
-        _formatJanitorError(
-          error,
-          requiredRole: 'Janitor / Approver',
-          isPreviewMode: widget.permissions.levelString.contains('Preview'),
-        ),
+        _formatJanitorError(error, requiredRole: 'Janitor / Approver'),
         isError: true,
       );
     }
@@ -2074,145 +2035,149 @@ class _AdvancedPostStaffActionsSheetState
                         ),
                       ),
                     ),
-            if (p.canApprovePosts)
-              ListTile(
-                key: const ValueKey('staff_action_unflag'),
-                leading: const Icon(Icons.flag_outlined),
-                title: const Text('Unflag Post'),
-                subtitle: Text(
-                  widget.post.isFlagged
-                      ? 'Resolve and remove the active flag on this post.'
-                      : 'Clear flag state on Post #${widget.post.id}.',
-                ),
-                enabled: !_isRunning,
-                onTap: () => _executeAction(
-                  'unflag',
-                  () => _api.unflagPost(
-                    account: widget.account,
-                    postId: widget.post.id,
-                  ),
-                  'Unflagged Post #${widget.post.id}.',
-                ),
-              ),
-            if (p.isJanitorPlus) ...[
-              ListTile(
-                key: const ValueKey('staff_action_regen_thumbnails'),
-                leading: const Icon(Icons.photo_size_select_large_rounded),
-                title: const Text('Regenerate Thumbnails'),
-                subtitle: const Text(
-                  'Queue thumbnail and preview regeneration.',
-                ),
-                enabled: !_isRunning,
-                onTap: () => _executeAction(
-                  'regenerate_thumbnails',
-                  () => _api.regeneratePostThumbnails(
-                    account: widget.account,
-                    postId: widget.post.id,
-                  ),
-                  'Queued thumbnail regeneration for Post #${widget.post.id}.',
-                ),
-              ),
-              ListTile(
-                key: const ValueKey('staff_action_regen_videos'),
-                leading: const Icon(Icons.video_settings_rounded),
-                title: const Text('Regenerate Videos'),
-                subtitle: const Text(
-                  'Queue WebM/MP4 sample re-encoding for video posts.',
-                ),
-                enabled: !_isRunning,
-                onTap: () => _executeAction(
-                  'regenerate_videos',
-                  () => _api.regeneratePostVideos(
-                    account: widget.account,
-                    postId: widget.post.id,
-                  ),
-                  'Queued video regeneration for Post #${widget.post.id}.',
-                ),
-              ),
-              ListTile(
-                key: const ValueKey('staff_action_ai_check'),
-                leading: const Icon(Icons.auto_awesome_outlined),
-                title: const Text('AI Check'),
-                subtitle: const Text('Run server-side AI detection scan.'),
-                enabled: !_isRunning,
-                onTap: () => _executeAction(
-                  'ai_check',
-                  () => _api.aiCheckPost(
-                    account: widget.account,
-                    postId: widget.post.id,
-                  ),
-                  'Requested AI check for Post #${widget.post.id}.',
-                ),
-              ),
-            ],
-            if (p.canApprovePosts) ...[
-              ListTile(
-                key: const ValueKey('staff_action_move_favorites'),
-                leading: const Icon(Icons.favorite_border_rounded),
-                title: const Text('Move Favorites to Parent'),
-                subtitle: Text(
-                  widget.post.parentId != null
-                      ? 'Transfer favorites to parent Post #${widget.post.parentId}.'
-                      : 'Transfer favorites to this post\'s parent.',
-                ),
-                enabled: !_isRunning,
-                onTap: () => _executeAction(
-                  'move_favorites',
-                  () => _api.movePostFavorites(
-                    account: widget.account,
-                    postId: widget.post.id,
-                  ),
-                  'Moved favorites for Post #${widget.post.id}.',
-                ),
-              ),
-              ListTile(
-                key: const ValueKey('staff_action_reowner'),
-                leading: const Icon(Icons.manage_accounts_outlined),
-                title: const Text('Previous Owners / Reowner'),
-                subtitle: const Text(
-                  'Inspect past uploaders or reassign post ownership.',
-                ),
-                enabled: !_isRunning,
-                onTap: _openReownerDialog,
-              ),
-            ],
-            if (p.isAdmin) ...[
-              const Divider(),
-              ListTile(
-                key: const ValueKey('staff_action_update_iqdb'),
-                leading: const Icon(Icons.image_search_rounded),
-                title: const Text('Update IQDB'),
-                subtitle: const Text('Admin · Re-index post in IQDB.'),
-                enabled: !_isRunning,
-                onTap: () => _executeAction(
-                  'update_iqdb',
-                  () => _api.updatePostIqdb(
-                    account: widget.account,
-                    postId: widget.post.id,
-                  ),
-                  'Updated IQDB entry for Post #${widget.post.id}.',
-                ),
-              ),
-              ListTile(
-                key: const ValueKey('staff_action_expunge'),
-                leading: Icon(
-                  Icons.delete_forever_rounded,
-                  color: colors.error,
-                ),
-                title: Text(
-                  'Expunge Post',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: colors.error,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: const Text(
-                  'Admin · Permanently destroy post and media files.',
-                ),
-                enabled: !_isRunning,
-                onTap: _handleDoubleConfirmedExpunge,
-              ),
-            ],
+                  if (p.canApprovePosts)
+                    ListTile(
+                      key: const ValueKey('staff_action_unflag'),
+                      leading: const Icon(Icons.flag_outlined),
+                      title: const Text('Unflag Post'),
+                      subtitle: Text(
+                        widget.post.isFlagged
+                            ? 'Resolve and remove the active flag on this post.'
+                            : 'Clear flag state on Post #${widget.post.id}.',
+                      ),
+                      enabled: !_isRunning,
+                      onTap: () => _executeAction(
+                        'unflag',
+                        () => _api.unflagPost(
+                          account: widget.account,
+                          postId: widget.post.id,
+                        ),
+                        'Unflagged Post #${widget.post.id}.',
+                      ),
+                    ),
+                  if (p.isJanitorPlus) ...[
+                    ListTile(
+                      key: const ValueKey('staff_action_regen_thumbnails'),
+                      leading: const Icon(
+                        Icons.photo_size_select_large_rounded,
+                      ),
+                      title: const Text('Regenerate Thumbnails'),
+                      subtitle: const Text(
+                        'Queue thumbnail and preview regeneration.',
+                      ),
+                      enabled: !_isRunning,
+                      onTap: () => _executeAction(
+                        'regenerate_thumbnails',
+                        () => _api.regeneratePostThumbnails(
+                          account: widget.account,
+                          postId: widget.post.id,
+                        ),
+                        'Queued thumbnail regeneration for Post #${widget.post.id}.',
+                      ),
+                    ),
+                    ListTile(
+                      key: const ValueKey('staff_action_regen_videos'),
+                      leading: const Icon(Icons.video_settings_rounded),
+                      title: const Text('Regenerate Videos'),
+                      subtitle: const Text(
+                        'Queue WebM/MP4 sample re-encoding for video posts.',
+                      ),
+                      enabled: !_isRunning,
+                      onTap: () => _executeAction(
+                        'regenerate_videos',
+                        () => _api.regeneratePostVideos(
+                          account: widget.account,
+                          postId: widget.post.id,
+                        ),
+                        'Queued video regeneration for Post #${widget.post.id}.',
+                      ),
+                    ),
+                    ListTile(
+                      key: const ValueKey('staff_action_ai_check'),
+                      leading: const Icon(Icons.auto_awesome_outlined),
+                      title: const Text('AI Check'),
+                      subtitle: const Text(
+                        'Run server-side AI detection scan.',
+                      ),
+                      enabled: !_isRunning,
+                      onTap: () => _executeAction(
+                        'ai_check',
+                        () => _api.aiCheckPost(
+                          account: widget.account,
+                          postId: widget.post.id,
+                        ),
+                        'Requested AI check for Post #${widget.post.id}.',
+                      ),
+                    ),
+                  ],
+                  if (p.canApprovePosts) ...[
+                    ListTile(
+                      key: const ValueKey('staff_action_move_favorites'),
+                      leading: const Icon(Icons.favorite_border_rounded),
+                      title: const Text('Move Favorites to Parent'),
+                      subtitle: Text(
+                        widget.post.parentId != null
+                            ? 'Transfer favorites to parent Post #${widget.post.parentId}.'
+                            : 'Transfer favorites to this post\'s parent.',
+                      ),
+                      enabled: !_isRunning,
+                      onTap: () => _executeAction(
+                        'move_favorites',
+                        () => _api.movePostFavorites(
+                          account: widget.account,
+                          postId: widget.post.id,
+                        ),
+                        'Moved favorites for Post #${widget.post.id}.',
+                      ),
+                    ),
+                    ListTile(
+                      key: const ValueKey('staff_action_reowner'),
+                      leading: const Icon(Icons.manage_accounts_outlined),
+                      title: const Text('Previous Owners / Reowner'),
+                      subtitle: const Text(
+                        'Inspect past uploaders or reassign post ownership.',
+                      ),
+                      enabled: !_isRunning,
+                      onTap: _openReownerDialog,
+                    ),
+                  ],
+                  if (p.isAdmin) ...[
+                    const Divider(),
+                    ListTile(
+                      key: const ValueKey('staff_action_update_iqdb'),
+                      leading: const Icon(Icons.image_search_rounded),
+                      title: const Text('Update IQDB'),
+                      subtitle: const Text('Admin · Re-index post in IQDB.'),
+                      enabled: !_isRunning,
+                      onTap: () => _executeAction(
+                        'update_iqdb',
+                        () => _api.updatePostIqdb(
+                          account: widget.account,
+                          postId: widget.post.id,
+                        ),
+                        'Updated IQDB entry for Post #${widget.post.id}.',
+                      ),
+                    ),
+                    ListTile(
+                      key: const ValueKey('staff_action_expunge'),
+                      leading: Icon(
+                        Icons.delete_forever_rounded,
+                        color: colors.error,
+                      ),
+                      title: Text(
+                        'Expunge Post',
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: colors.error,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Admin · Permanently destroy post and media files.',
+                      ),
+                      enabled: !_isRunning,
+                      onTap: _handleDoubleConfirmedExpunge,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -2259,9 +2224,7 @@ class _ExpungeStep1DialogState extends State<_ExpungeStep1Dialog> {
           TextField(
             key: const ValueKey('expunge_reason_field'),
             controller: _reasonController,
-            decoration: const InputDecoration(
-              labelText: 'Reason (optional)',
-            ),
+            decoration: const InputDecoration(labelText: 'Reason (optional)'),
           ),
         ],
       ),
@@ -2531,7 +2494,9 @@ class _PreviousOwnersAndReownerDialogState
       ),
       actions: [
         TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+          onPressed: _submitting
+              ? null
+              : () => Navigator.of(context).pop(false),
           child: const Text('Close'),
         ),
         if (widget.canReowner)
@@ -2583,11 +2548,7 @@ String? _accountSignature(AccountRepository repo) {
   return '${active.id}|${active.host}|${active.username ?? ''}';
 }
 
-String _formatJanitorError(
-  Object error, {
-  required String requiredRole,
-  required bool isPreviewMode,
-}) {
+String _formatJanitorError(Object error, {required String requiredRole}) {
   int? statusCode;
   String fallback;
   if (error is ApiException) {
@@ -2610,21 +2571,14 @@ String _formatJanitorError(
   }
 
   if (statusCode == 403) {
-    final previewHint = isPreviewMode
-        ? ' Staff Preview Mode lets you browse the UI, but the server requires '
-              'real $requiredRole permissions.'
-        : ' Your e621/e926 account does not have $requiredRole server '
-              'permissions.';
-    return 'Access denied (403): $requiredRole permissions are required.$previewHint';
+    return 'Access denied (403): $requiredRole permissions are required. '
+        'Your e621/e926 account does not have $requiredRole server '
+        'permissions.';
   }
   return fallback;
 }
 
-void _showSnack(
-  BuildContext context,
-  String message, {
-  bool isError = false,
-}) {
+void _showSnack(BuildContext context, String message, {bool isError = false}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
   final colors = Theme.of(context).colorScheme;

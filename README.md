@@ -6,18 +6,28 @@
 
 *Zero WebViews · Zero Paywalls · Cross-Platform (Android, Linux, Windows, macOS & iOS)*
 
-[![Version](https://img.shields.io/badge/version-0.7.0.1-6750A4?style=for-the-badge)](https://github.com/snuffyslime/e305/releases)
+[![Version](https://img.shields.io/badge/version-0.7.0%20beta-6750A4?style=for-the-badge)](https://github.com/snuffyslime/e305/releases)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Material 3 Expressive](https://img.shields.io/badge/Material%203-Expressive-B4BEFE?style=for-the-badge)](https://m3.material.io)
 [![FOSS Ready](https://img.shields.io/badge/Android-FOSS%20%26%20Full-3DDC84?style=for-the-badge&logo=android&logoColor=black)](#downloads--build-flavors)
 
-[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-0%25%20Fee-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/snuffyslime)
 [![Patreon](https://img.shields.io/badge/Patreon-Support%20e305-FF424D?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/snuffyslime)
 
-[Features](#features) · [Downloads & Flavors](#downloads--build-flavors) · [Community Milestones](#community-milestones) · [Building from Source](#building-from-source) · [Support e305](#support-e305)
+[Beta Status](#beta-status) · [Features](#features) · [Downloads & Build Flavors](#downloads--build-flavors) · [Community Milestones](#community-milestones) · [Building from Source](#building-from-source) · [Support e305](#support-e305)
 
 </div>
+
+---
+
+## Beta Status
+
+> **⚠️ `e305` is currently in Beta.**
+>
+> Core features are working and used daily, but the app still needs more polish, UI refinement, and bug fixing before a `1.0` release. Bug reports, UX feedback, and contributions are very welcome!
+>
+> - **Tested platforms:** **Android** and **Linux** are actively built and tested.
+> - **Untested platforms:** **Windows**, **iOS**, and **macOS** builds are generated automatically via CI and are currently **untested** on real hardware — expect rough edges or platform-specific issues until dedicated testing is available.
 
 ---
 
@@ -26,8 +36,8 @@
 `e305` is built from the ground up with **Material 3 Expressive** directly on top of the native e621/e926 API — **no WebView wrappers, no ads, no tracking, and no locked features**.
 
 - **100% Free Customization:** All **20 color palettes**, **Pure-Black AMOLED dark mode**, **Material You Dynamic Color**, and all **6 custom app icons** are free for everyone across every platform and build.
-- **Followed Tags & Background Sync:** Follow tags and multi-tag rules (locally or synced with your account), run scheduled background sync on Android, and get grouped artist notifications when new posts arrive.
-- **Complete Native Coverage:** Browse all **45 native sections** — not just posts, but Pools, Sets, Wiki, Tags, Artists, Comments, Forums, Blips, Notes, DMails, Tag Proposals, Popular Archive, Search Trends, Reverse Image Search, and full Staff Moderation tools.
+- **Followed Tags & Background Sync:** Follow tags and multi-tag rules (locally or synced with your account), run scheduled background sync on Android, get grouped artist notifications when new posts arrive, and spot newly discovered posts with dismissible `NEW` pills.
+- **Complete Native Coverage:** Browse all **45 native sections** — not just posts, but Pools, Sets, Wiki, Tags, Artists, Comments, Forums, Blips, Notes, DMails, Tag Proposals, Popular Archive, Search Trends, Reverse Image Search, Search Forks, and full Staff Moderation tools.
 - **SFW-First & Multi-Account Ready:** Defaults to `e926.net` on first run, supports anonymous browsing or signed-in accounts across `e926.net`, `e621.net`, or custom compatible hosts, and encrypts API keys natively in Android Keystore / Apple Keychain.
 
 ---
@@ -37,8 +47,9 @@
 ### Browsing, Search & On-Device Personalized Feed
 - **3 Grid Layouts:**
   - **Infinite View** *(default)* — edge-to-edge Knuth-Plass justified rows preserving natural aspect ratios with smooth continuous scrolling and lookahead preloading.
-  - **Justified (Paged)** — natural aspect-ratio rows with discrete `[ ‹ Page N › ]` navigation.
-  - **1:1 Square** — uniform square grid with discrete paging and keyset pagination past the 750-page numeric limit.
+  - **Justified (Paged)** — natural aspect-ratio rows with swipe and keyboard page navigation and smooth directional page-switch animations.
+  - **1:1 Square** — uniform square grid with swipe/keyboard paging and keyset pagination past the 750-page numeric limit.
+- **Search Forks & Saved Fork Sessions:** Fork any search into two independent side-by-side (or tabbed) branches with overlap indicators, and save/reopen local fork comparison sessions anytime (hideable in Settings → Browsing → Search bar buttons).
 - **On-Device Personalized `Feed`:** Learns locally in SQLite from your favorites, followed tags (including combined AND/exclusion rules), votes, downloads, and explicit feedback — never from passive scrolling — mixing your established interests with occasional fresh discovery while respecting Safe Mode, blacklists, and account isolation.
 - **Structured Invisible Filters:** Compact two-stage filter sheet for sort order (tap active sort to flip `↓`/`↑`), ratings, file types, score/favorite/comment thresholds, date ranges, dimensions, duration, file size, and boolean flags without cluttering the search box.
 - **Offline-Instant Tag & Cheatsheet Autocomplete:** Syncs e621's daily tag, alias, and Avoid Posting exports into a local SQLite database for zero-latency autocomplete, typo autocorrect on metatags (`order:`, `rating:`, `type:`, etc.), live tag-category text coloring, and plain-English **Semantic Tag Search**.
@@ -46,14 +57,15 @@
 - **Native URL Routing & Quick Jump:** Paste any `e621.net` / `e926.net` URL straight into the search bar to open it natively, or press `Ctrl+K` (`Cmd+K` on macOS) for the universal Command Palette.
 
 ### Post Viewer & Media Playback
-- **120fps-Smooth Swiping:** Main-menu metadata pre-caching + cache-first **right-3 / left-2** preloading so swiping between posts shows full details immediately with zero blank gaps or spinners.
-- **Native Video Playback:** Android Media3/ExoPlayer (`video_player`) on Android and `media_kit` on desktop/iOS, with remembered mute state, double-tap `-5s`/`+5s` seek, pinch-to-zoom (`1.0x–5.0x`), and optional automatic landscape rotation in fullscreen.
-- **Direct Media Sharing:** Tap Share to share either the post link or the **actual image, GIF, or video file** directly (reusing disk cache when available; copies files/images straight to the Linux GTK clipboard).
+- **Visible-First Loading & Smooth Swiping:** Prioritizes currently visible images ahead of background preloading, opens menus immediately with soft glowing placeholders, and pre-caches **right-3 / left-2** adjacent posts so swiping feels instant.
+- **Native Video Playback:** Android Media3/ExoPlayer (`video_player`) on Android and `media_kit` on desktop/iOS, with remembered mute state, double-tap `-5s`/`+5s` seek, **YouTube-style long-press fast-forward** (configurable `1.5×`–`3×` in Settings), pinch-to-zoom (`1.0x–5.0x`), and opt-in landscape autorotation in fullscreen.
+- **Direct Media Sharing & Download on Favorite:** Tap Share to share either the post link or the **actual image, GIF, or video file** directly, and optionally auto-download posts whenever you favorite them.
 - **Rich Post Details & Editing:** Accurate live vote/favorite counts, collapsible DText descriptions & inline comments, parent/child & pool strips, on-image notes toggle/editor, full post & multi-select batch editing, and both native **DText** and auto-converting **Markdown → DText** composers.
 
 ### Followed Tags & Background Sync
 - Supports both **Local Mode** (unlimited followed tags & combined rules) and **Server Sync** (`favorite_tags` / `saved_searches`).
 - Configurable Android WorkManager background sync (`15m` up to `30 days`) with lockscreen-private, **grouped per-artist notifications** that deep-link straight into Followed Tags.
+- Marks newly found posts with a top-right **`NEW`** pill (auto-cleared as viewed, with a one-tap **Mark all as viewed** action and a Settings toggle to hide `NEW` pills completely).
 
 ### Uploads & Optional AI Auto-Tagger
 - **Single & Batch / Pool Uploads:** Quota checking, one-tap URL whitelist & source auto-fixer, IQDB duplicate lookup, silent offline **Avoid Posting / Conditional DNP** enforcement, natural A–Z page sorting, 1-by-1 batch review, and automatic pool creation/appending.
@@ -69,7 +81,7 @@
 
 ### Themes, Ergonomics & Desktop Support
 - **20 Free Color Palettes:** `e305 Classic`, `Catppuccin`, `Dracula`, `Nord`, `Gruvbox`, `Tokyo Night`, `Rosé Pine`, `Solarized`, `Kanagawa`, `Everforest`, `One Dark`, plus 9 Material 3 Expressive palettes — all WCAG AA contrast-verified with **Pure-Black AMOLED dark mode** and **6 free custom app icons**.
-- **Adaptive Ergonomics:** Bottom-first floating chrome, **Left-Handed Mode**, foldable hinge-aware two-pane layouts, permanent collapsible desktop **Navigation Rail**, mouse-wheel post switching, and full keyboard-only navigation (`F1` / `?` for the shortcut sheet).
+- **Adaptive Ergonomics:** Bottom-first floating chrome, **Left-Handed Mode**, foldable hinge-aware two-pane layouts, permanent collapsible desktop **Navigation Rail** with smooth content-only menu switching, mouse-wheel post switching, and full keyboard-only navigation (`F1` / `?` for the shortcut sheet).
 
 ### Staff & Moderation Tools
 - **Role-Aware Access:** Automatically detects your account's privilege level (`Janitor`, `Moderator`, `BD Staff`, `Admin`, or approval-enabled `Former Staff`) so staff queues stay hidden for regular users by default, with an optional read-only **Staff Preview** switch in Settings.
@@ -84,25 +96,26 @@
 
 All app features are identical and **100% free** across every build. Grab binaries from the [Releases](https://github.com/snuffyslime/e305/releases) page:
 
-| Platform / Flavor | Package / Artifact | Proprietary SDKs | AI Auto-Tagger | Support / Donations |
+> **Store Release Status:** Official **Google Play Store**, **F-Droid**, and **IzzyOnDroid** listings are currently **pending**. Until those store releases go live, install directly from GitHub Releases below.
+
+| Platform / Flavor | Package / Artifact | Store / Test Status | Proprietary SDKs | AI Auto-Tagger |
 | --- | --- | --- | --- | --- |
-| **Android — `foss`** *(F-Droid / IzzyOnDroid / GitHub)* | `e305-*-android-foss-<abi>.apk` | **None** (100% FOSS) | Local ONNX | GitHub Sponsors & Patreon |
-| **Android — `full` (GitHub)** | `e305-*-android-full-<abi>.apk` | Google Play Billing + ML Kit Gemini Nano | Local ONNX + Gemini Nano | Google Play Billing, GitHub Sponsors & Patreon |
-| **Android — Google Play Store** | Play Store (`.aab`) | Google Play Billing + ML Kit Gemini Nano | Local ONNX + Gemini Nano | Google Play Billing, GitHub Sponsors & Patreon |
-| **Linux (x64)** | `e305-*-linux-x64.tar.gz` | None | Local ONNX (bundled) | GitHub Sponsors & Patreon |
-| **Windows (x64)** | `e305-*-windows-x64.zip` | None | Local ONNX (bundled) | GitHub Sponsors & Patreon |
-| **macOS *(Unofficial)*** | `e305-*-macos-unofficial.zip` | None | Local ONNX + Apple FoundationModels | GitHub Sponsors & Patreon |
-| **iOS *(Unofficial Sideload)*** | `e305-*-ios-unofficial-unsigned.ipa` | None (no iOS billing) | Local ONNX / Apple FoundationModels | GitHub Sponsors & Patreon |
+| **Android — `foss`** *(GitHub / F-Droid / IzzyOnDroid)* | `e305-*-android-foss-<abi>.apk` | Tested on Android *(F-Droid & IzzyOnDroid pending)* | **None** (100% FOSS) | Local ONNX |
+| **Android — `full`** *(GitHub / Google Play)* | `e305-*-android-full-<abi>.apk` / `.aab` | Tested on Android *(Google Play pending)* | ML Kit Gemini Nano | Local ONNX + Gemini Nano |
+| **Linux (x64)** | `e305-*-linux-x64.tar.gz` | Tested on Linux | None | Local ONNX (bundled) |
+| **Windows (x64)** | `e305-*-windows-x64.zip` | **Untested** (CI build) | None | Local ONNX (bundled) |
+| **macOS *(Unofficial)*** | `e305-*-macos-unofficial.zip` | **Untested** (CI build) | None | Local ONNX + Apple FoundationModels |
+| **iOS *(Unofficial Sideload)*** | `e305-*-ios-unofficial-unsigned.ipa` | **Untested** (CI build) | None | Local ONNX / Apple FoundationModels |
 
 > **Android ABI tip:** Almost all modern Android phones use **`arm64-v8a`**. Older 32-bit devices use `armeabi-v7a`, and emulators/x86 tablets use `x86_64`.
 >
-> **Unofficial iOS / macOS note:** Until the [\$200 Apple Developer milestone](#community-milestones) is reached, iOS releases are published on GitHub as unsigned `.ipa` archives that can be sideloaded with **AltStore**, **SideStore**, **TrollStore**, or **Sideloadly** (with no iOS in-app billing).
+> **Unofficial iOS / macOS note:** Until the [\$200 Apple Developer milestone](#community-milestones) is reached, iOS releases are published on GitHub as unsigned `.ipa` archives that can be sideloaded with **AltStore**, **SideStore**, **TrollStore**, or **Sideloadly**.
 
 ---
 
 ## Community Milestones
 
-Every feature in `e305` is and will remain **100% free and open source**. Voluntary donations go directly toward funding official Apple platform support and dedicated development hardware:
+Every feature in `e305` is and will remain **100% free and open source**. Voluntary support goes directly toward funding official Apple platform support and dedicated development hardware:
 
 | Milestone | Goal | What It Unlocks |
 | --- | --- | --- |
@@ -115,9 +128,7 @@ Every feature in `e305` is and will remain **100% free and open source**. Volunt
 
 Donations are **100% voluntary** — they never lock or gate features, and they directly support continued open-source development and the milestones above:
 
-- **GitHub Sponsors (Recommended — 0% platform fee):** [github.com/sponsors/snuffyslime](https://github.com/sponsors/snuffyslime)
-- **Patreon:** [patreon.com/snuffyslime](https://www.patreon.com/snuffyslime)
-- **Google Play Billing:** Available directly inside the **Support e305** screen on Android `full` (GitHub & Google Play) builds.
+- **Patreon:** [patreon.com/snuffyslime](https://www.patreon.com/snuffyslime) — **includes early access to `e305` pre-releases** before public GitHub releases.
 
 ---
 
@@ -138,7 +149,7 @@ flutter pub get
 flutter build apk --flavor foss --release --split-per-abi
 # Add -Pe305.unsigned=true for unsigned F-Droid server builds
 
-# Android — Full APKs for GitHub (Google Play Billing + ML Kit Gemini Nano)
+# Android — Full APKs for GitHub (includes ML Kit Gemini Nano)
 flutter build apk --flavor full --release --split-per-abi \
   --obfuscate --split-debug-info=build/debug-info \
   --dart-define=E305_DISTRIBUTION=github
@@ -151,14 +162,14 @@ flutter build appbundle --flavor full --release \
 # Linux (x64)
 flutter build linux --release
 
-# Windows (x64)
+# Windows (x64 — currently untested)
 flutter build windows --release
 
-# macOS (with bundled MIT ONNX Runtime)
+# macOS (with bundled MIT ONNX Runtime — currently untested)
 flutter build macos --release
 ./macos/scripts/bundle_onnxruntime.sh build/macos/Build/Products/Release/e305.app/Contents/Frameworks
 
-# iOS (Unofficial unsigned build for sideloading)
+# iOS (Unofficial unsigned build for sideloading — currently untested)
 flutter build ios --release --no-codesign
 ```
 
@@ -168,8 +179,6 @@ flutter build ios --release --no-codesign
 - `E305_KEYSTORE_PASSWORD`
 - `E305_KEY_ALIAS`
 - `E305_KEY_PASSWORD`
-
-> **Tip for Google Play Billing on GitHub `full` APKs:** Upload the same signing key to Google Play Console under Play App Signing so GitHub `full` APKs and Play Store installs share the same certificate.
 
 ---
 

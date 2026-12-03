@@ -62,36 +62,69 @@ void main() {
 
       // Opens directly to the 5 categories only — no "All" category and no inline option cards yet.
       expect(find.byKey(const ValueKey('settings_category_all')), findsNothing);
-      expect(find.byKey(const ValueKey('settings_category_appearance')), findsOneWidget);
-      expect(find.byKey(const ValueKey('settings_category_browsing')), findsOneWidget);
-      expect(find.byKey(const ValueKey('settings_category_media')), findsOneWidget);
-      expect(find.byKey(const ValueKey('settings_category_downloads')), findsOneWidget);
-      expect(find.byKey(const ValueKey('settings_category_tools')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings_category_appearance')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('settings_category_browsing')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('settings_category_media')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('settings_category_downloads')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('settings_category_tools')),
+        findsOneWidget,
+      );
       expect(find.text('Layout & paging'), findsNothing);
       expect(find.text('Dynamic colors'), findsNothing);
 
       // Tap Appearance -> enters Appearance menu only (all custom themes, AMOLED dark & custom logos are free everywhere).
-      await tester.tap(find.byKey(const ValueKey('settings_category_appearance')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_appearance')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Dynamic colors'), findsOneWidget);
       expect(find.text('Appearance & supporter perks'), findsNothing);
-      expect(find.byKey(const ValueKey('theme_palette_catppuccin')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('theme_palette_catppuccin')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('amoled_dark_switch')), findsOneWidget);
-      expect(find.byKey(const ValueKey('app_icon_option_foxfire')), findsOneWidget);
-      expect(find.byKey(const ValueKey('settings_support_e305_tile')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('app_icon_option_foxfire')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('settings_support_e305_tile')),
+        findsOneWidget,
+      );
       expect(find.text('Layout & paging'), findsNothing);
 
       // Tap Back -> returns to category list.
       await tester.tap(find.byKey(const ValueKey('settings_back_button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings_category_browsing')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('settings_category_browsing')),
+        findsOneWidget,
+      );
 
       // Tap Browsing -> toggle Square 1:1 grid thumbnails.
-      await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_browsing')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Layout & paging'), findsOneWidget);
       expect(find.text('Dynamic colors'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('settings_square_grid_switch')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_square_grid_switch')),
+      );
       await tester.pumpAndSettle();
       expect(settingsRepo.settings.squareGridTiles, isTrue);
 
@@ -137,7 +170,9 @@ void main() {
       );
 
       // Inline search finds settings across all categories.
-      await tester.tap(find.byKey(const ValueKey('settings_search_toggle_button')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_search_toggle_button')),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('settings_search_input')),
@@ -145,7 +180,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('left_handed_mode_switch')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('left_handed_mode_switch')),
+        findsOneWidget,
+      );
       expect(find.text('Image cache'), findsNothing);
     },
   );
@@ -264,7 +302,9 @@ void main() {
       expect(find.text('Dynamic colors'), findsNothing);
 
       // Appearance shows live preview card and icon-badged theme chips.
-      await tester.tap(find.byKey(const ValueKey('settings_category_appearance')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_appearance')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('settings_live_appearance_preview')),
@@ -359,7 +399,6 @@ void main() {
       final permissions = UserPermissionsController(
         accountRepository: accountRepo,
         fetchPermissions: (_) async => const UserPermissions.anonymous(),
-        staffPreviewOverride: false,
       );
       addTearDown(() {
         permissions.dispose();
@@ -412,7 +451,7 @@ void main() {
       );
       expect(
         find.text(
-          'Site settings, API keys, diagnostics, followed tags, AI & developer preview',
+          'Site settings, API keys, diagnostics, followed tags, AI & tag database',
         ),
         findsOneWidget,
       );
@@ -425,35 +464,34 @@ void main() {
       expect(find.text('0 followed'), findsNothing);
       expect(find.text('2 followed'), findsOneWidget);
 
-      // Searching "developer" finds Developer preview card and toggling keeps it visible.
-      await tester.tap(find.byKey(const ValueKey('settings_search_toggle_button')));
+      // Temporary pre-release Developer preview toggle is removed in production.
+      await tester.tap(
+        find.byKey(const ValueKey('settings_search_toggle_button')),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('settings_search_input')),
         'developer',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Developer preview'), findsOneWidget);
-      final devSwitch = find.byKey(const ValueKey('settings_staff_preview_switch'));
-      expect(devSwitch, findsOneWidget);
-      await tester.tap(devSwitch);
-      await tester.pumpAndSettle();
-      expect(permissions.staffPreviewOverride, isTrue);
-      await tester.tap(devSwitch);
-      await tester.pumpAndSettle();
-      expect(permissions.staffPreviewOverride, isFalse);
-      expect(find.text('Developer preview'), findsOneWidget);
+      expect(find.text('Developer preview'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('settings_staff_preview_switch')),
+        findsNothing,
+      );
     },
   );
 
   testWidgets(
-    'SettingsSheet unifies section card headers across all 13 cards, indexes blacklist in Layout & paging, and manages quickEditTags',
+    'SettingsSheet unifies section card headers across all 12 cards, indexes blacklist in Layout & paging, and manages quickEditTags',
     (tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      final tempDir = Directory.systemTemp.createTempSync('e305_settings_test_');
+      final tempDir = Directory.systemTemp.createTempSync(
+        'e305_settings_test_',
+      );
       addTearDown(() {
         if (tempDir.existsSync()) {
           tempDir.deleteSync(recursive: true);
@@ -564,7 +602,7 @@ void main() {
       await checkCategory('settings_category_browsing', [
         ('Layout & paging', Icons.grid_view_rounded),
         ('Actions, gestures & search', Icons.touch_app_rounded),
-        ('Navigation drawer', Icons.menu_open_rounded),
+        ('Navigation menu', Icons.menu_open_rounded),
         ('Search bar buttons', Icons.search_rounded),
       ]);
       await checkCategory('settings_category_media', [
@@ -579,7 +617,6 @@ void main() {
         ('Account & followed tags', Icons.manage_accounts_outlined),
         ('AI Auto-Tagging', Icons.auto_awesome_outlined),
         ('Tag autocomplete database', Icons.sell_outlined),
-        ('Developer preview', Icons.shield_outlined),
       ]);
 
       // Search 'blacklist' surfaces Layout & paging + settings_blacklist_tile
@@ -645,7 +682,9 @@ void main() {
       );
       expect(settingsRepo.settings.quickEditTags, isEmpty);
 
-      await tester.tap(find.byKey(const ValueKey('quick_edit_tags_done_button')));
+      await tester.tap(
+        find.byKey(const ValueKey('quick_edit_tags_done_button')),
+      );
       await tester.pumpAndSettle();
       expect(find.textContaining('No pinned tags'), findsOneWidget);
 
@@ -655,7 +694,9 @@ void main() {
         'blacklist',
       );
       await tester.pumpAndSettle();
-      final blacklistTile = find.byKey(const ValueKey('settings_blacklist_tile'));
+      final blacklistTile = find.byKey(
+        const ValueKey('settings_blacklist_tile'),
+      );
       await tester.ensureVisible(blacklistTile);
       await tester.pumpAndSettle();
       await tester.tap(blacklistTile);
@@ -866,6 +907,158 @@ void main() {
         );
         expect(find.byType(ExpressiveHeaderBar), findsOneWidget);
         expect(find.byType(ElevatedButton), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'SettingsSheet exposes downloadOnFavorite, videoLongPressSpeed, and showNewPostPills with search and zero overflow across Light/Dark/AMOLED @ 320x568 x 2.0x',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settingsRepo = SettingsRepository(prefs);
+      addTearDown(settingsRepo.dispose);
+      await settingsRepo.load();
+
+      final themes = <(String, ThemeData)>[
+        ('Light', buildAppTheme(brightness: Brightness.light)),
+        ('Dark', buildAppTheme(brightness: Brightness.dark)),
+        (
+          'AMOLED',
+          buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+        ),
+      ];
+
+      for (final (themeName, theme) in themes) {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey('settings_new_controls_$themeName'),
+            theme: theme,
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 568),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) => Center(
+                    child: FilledButton(
+                      onPressed: () => showSettingsSheet(
+                        context: context,
+                        settingsRepository: settingsRepo,
+                      ),
+                      child: const Text('Open Settings'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('settings_category_browsing')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Browsing settings overflow on $themeName @ 320x568 x 2.0x',
+        );
+
+        // Scroll through the Browsing settings sheet to check all 3 new controls.
+        final scrollable = find.byType(Scrollable).last;
+
+        final newBadgeSwitch = find.byKey(
+          const ValueKey('settings_show_new_post_pills_switch'),
+        );
+        await tester.scrollUntilVisible(
+          newBadgeSwitch,
+          200,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(newBadgeSwitch, findsOneWidget);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'NEW badge switch overflow on $themeName @ 2.0x',
+        );
+
+        final speedSelector = find.byKey(
+          const ValueKey('video_long_press_speed_selector'),
+        );
+        await tester.scrollUntilVisible(
+          speedSelector,
+          200,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(speedSelector, findsOneWidget);
+        expect(find.text('1.5×'), findsOneWidget);
+        expect(find.text('2×'), findsOneWidget);
+        expect(find.text('2.5×'), findsOneWidget);
+        expect(find.text('3×'), findsOneWidget);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Video speed selector overflow on $themeName @ 2.0x',
+        );
+
+        final dlOnFavSwitch = find.byKey(
+          const ValueKey('download_on_favorite_switch'),
+        );
+        await tester.scrollUntilVisible(
+          dlOnFavSwitch,
+          200,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(dlOnFavSwitch, findsOneWidget);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Download on favorite switch overflow on $themeName @ 2.0x',
+        );
+
+        if (themeName == 'Light') {
+          // Verify tapping toggles/chips updates SettingsRepository.
+          await tester.tap(dlOnFavSwitch);
+          await tester.pumpAndSettle();
+          expect(settingsRepo.settings.downloadOnFavorite, isTrue);
+
+          await tester.scrollUntilVisible(
+            find.byKey(const ValueKey('video_long_press_speed_2.5')),
+            -200,
+            scrollable: scrollable,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('video_long_press_speed_2.5')),
+          );
+          await tester.pumpAndSettle();
+          expect(settingsRepo.settings.videoLongPressSpeed, 2.5);
+
+          await tester.scrollUntilVisible(
+            newBadgeSwitch,
+            -200,
+            scrollable: scrollable,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(newBadgeSwitch);
+          await tester.pumpAndSettle();
+          expect(settingsRepo.settings.showNewPostPills, isFalse);
+        }
+
+        await tester.tap(find.byKey(const ValueKey('settings_close_button')));
+        await tester.pumpAndSettle();
       }
     },
   );

@@ -221,13 +221,13 @@ class _TagProposalsScreenState extends State<TagProposalsScreen>
 
     final confirmation = switch (submittedKind) {
       _ProposalComposerKind.alias => 'Tag alias proposal submitted!',
-      _ProposalComposerKind.implication => 'Tag implication proposal submitted!',
+      _ProposalComposerKind.implication =>
+        'Tag implication proposal submitted!',
       _ProposalComposerKind.bulkUpdate => 'Bulk update request submitted!',
       _ProposalComposerKind.tagWiki => 'Tag wiki page created!',
     };
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(confirmation)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(confirmation)));
   }
 
   @override
@@ -241,6 +241,16 @@ class _TagProposalsScreenState extends State<TagProposalsScreen>
             key: const ValueKey('tag_proposals_mode_selector'),
             selectedValue: _activeTabIndex,
             onSelected: (index) => _tabController.animateTo(index),
+            onReselected: (index) {
+              switch (index) {
+                case 0:
+                  _aliasesKey.currentState?.scrollToTop();
+                case 1:
+                  _implicationsKey.currentState?.scrollToTop();
+                case 2:
+                  _bursKey.currentState?.scrollToTop();
+              }
+            },
             options: const [
               AppSegmentedPillOption(
                 value: 0,
@@ -356,7 +366,10 @@ class _AliasesTab extends StatefulWidget {
 }
 
 class _AliasesTabState extends State<_AliasesTab>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, AppScrollToTopStateMixin {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
+
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<TagAliasItem>>();
   CancelToken? _cancelToken;
@@ -518,9 +531,8 @@ class _AliasesTabState extends State<_AliasesTab>
       _load(page: _page, forceRefresh: true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -541,9 +553,8 @@ class _AliasesTabState extends State<_AliasesTab>
       _load(page: _page, forceRefresh: true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -575,9 +586,8 @@ class _AliasesTabState extends State<_AliasesTab>
       _load(page: _page, forceRefresh: true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -605,6 +615,7 @@ class _AliasesTabState extends State<_AliasesTab>
               setState(() => _statusFilter = status);
               _load(page: 1);
             },
+            onReselected: (_) => scrollToTop(),
           ),
         ),
         Expanded(
@@ -620,6 +631,7 @@ class _AliasesTabState extends State<_AliasesTab>
                   child: RefreshIndicator(
                     onRefresh: () => _load(page: _page, forceRefresh: true),
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(12, 8, 12, bottomClearance),
                       itemCount: _items.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -757,7 +769,10 @@ class _ImplicationsTab extends StatefulWidget {
 }
 
 class _ImplicationsTabState extends State<_ImplicationsTab>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, AppScrollToTopStateMixin {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
+
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<TagImplicationItem>>();
   CancelToken? _cancelToken;
@@ -922,9 +937,8 @@ class _ImplicationsTabState extends State<_ImplicationsTab>
       _load(page: _page, forceRefresh: true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -945,9 +959,8 @@ class _ImplicationsTabState extends State<_ImplicationsTab>
       _load(page: _page, forceRefresh: true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -979,9 +992,8 @@ class _ImplicationsTabState extends State<_ImplicationsTab>
       _load(page: _page, forceRefresh: true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -1009,6 +1021,7 @@ class _ImplicationsTabState extends State<_ImplicationsTab>
               setState(() => _statusFilter = status);
               _load(page: 1);
             },
+            onReselected: (_) => scrollToTop(),
           ),
         ),
         Expanded(
@@ -1024,6 +1037,7 @@ class _ImplicationsTabState extends State<_ImplicationsTab>
                   child: RefreshIndicator(
                     onRefresh: () => _load(page: _page, forceRefresh: true),
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(12, 8, 12, bottomClearance),
                       itemCount: _items.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -1163,7 +1177,10 @@ class _BulkUpdatesTab extends StatefulWidget {
 }
 
 class _BulkUpdatesTabState extends State<_BulkUpdatesTab>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, AppScrollToTopStateMixin {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
+
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<BulkUpdateRequestItem>>();
   CancelToken? _cancelToken;
@@ -1324,9 +1341,8 @@ class _BulkUpdatesTabState extends State<_BulkUpdatesTab>
       _load(page: _page, forceRefresh: true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -1352,9 +1368,8 @@ class _BulkUpdatesTabState extends State<_BulkUpdatesTab>
                   enabled: !isSaving,
                   minLines: 4,
                   maxLines: 12,
-                  style: Theme.of(
-                    ctx,
-                  ).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+                  style: Theme.of(ctx).textTheme.bodyMedium
+                      ?.copyWith(fontFamily: 'monospace'),
                   decoration: InputDecoration(
                     labelText: 'Bulk update script',
                     border: const OutlineInputBorder(),
@@ -1450,9 +1465,8 @@ class _BulkUpdatesTabState extends State<_BulkUpdatesTab>
       _load(page: _page, forceRefresh: true);
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     }
   }
 
@@ -1482,6 +1496,7 @@ class _BulkUpdatesTabState extends State<_BulkUpdatesTab>
               setState(() => _statusFilter = status);
               _load(page: 1);
             },
+            onReselected: (_) => scrollToTop(),
           ),
         ),
         Expanded(
@@ -1497,6 +1512,7 @@ class _BulkUpdatesTabState extends State<_BulkUpdatesTab>
                   child: RefreshIndicator(
                     onRefresh: () => _load(page: _page, forceRefresh: true),
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(12, 8, 12, bottomClearance),
                       itemCount: _items.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -2229,8 +2245,7 @@ class _TagProposalComposerSheetState extends State<_TagProposalComposerSheet> {
             ] else ...[
               const ExpressiveBannerCard(
                 tone: ExpressiveBannerTone.secondary,
-                message:
-                    'Tip: On e926 / e621, brand-new tags are created by adding them to a post. Create a Wiki page here to document what your new tag means for other taggers.',
+                message: 'Tip: On e926 / e621, brand-new tags are created by adding them to a post. Create a Wiki page here to document what your new tag means for other taggers.',
               ),
               const SizedBox(height: 12),
               TextField(

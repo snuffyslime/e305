@@ -156,11 +156,21 @@ class StaffWorkbenchHubScreen extends StatefulWidget {
       _StaffWorkbenchHubScreenState();
 }
 
-class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
+class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen>
+    with AppScrollToTopStateMixin {
   static const double _twoPaneBreakpoint = 840.0;
   static const double _leftRailWidth = 332.0;
 
+  final AppScrollToTopController _embeddedToolScrollToTopController =
+      AppScrollToTopController();
   StaffWorkbenchTool? _selectedTool;
+
+  @override
+  bool scrollToTop() {
+    final embeddedJumped = _embeddedToolScrollToTopController.scrollToTop();
+    final listJumped = super.scrollToTop();
+    return embeddedJumped || listJumped;
+  }
 
   UserPermissions get _effectivePermissions =>
       widget.permissionsController?.permissions ??
@@ -350,8 +360,7 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
               tileKey: ValueKey('staff_hub_tile_admin_governance'),
               icon: Icons.tune_rounded,
               title: 'Admin Governance Console',
-              subtitle:
-                  'IP bans, email blacklists, trends admin, exception logs, IP/alt list & news CRUD',
+              subtitle: 'IP bans, email blacklists, trends admin, exception logs, IP/alt list & news CRUD',
             ),
           ],
         ),
@@ -377,8 +386,7 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
 
   Widget _buildToolPage(
     StaffWorkbenchTool tool,
-    UserPermissions perms,
-    bool isPreview, {
+    UserPermissions perms, {
     required bool embedded,
   }) {
     return switch (tool) {
@@ -391,7 +399,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
         imageCacheService: widget.imageCacheService,
         storageService: widget.storageService,
         embedded: embedded,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenPostId: widget.onOpenPostId,
         onOpenUser: widget.onOpenUser,
@@ -426,7 +433,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
         permissions: perms,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenPostId: widget.onOpenPostId,
         onOpenUser: widget.onOpenUser,
@@ -434,14 +440,12 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
       StaffWorkbenchTool.bulkReowner => _StaffMaintenanceToolsScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
       ),
       StaffWorkbenchTool.tickets => TicketModerationScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
         permissions: perms,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenPostId: widget.onOpenPostId,
         onOpenUser: widget.onOpenUser,
@@ -452,14 +456,12 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
       StaffWorkbenchTool.editHistories => EditHistoriesScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
       ),
       StaffWorkbenchTool.voteAudit => VoteAuditModerationScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
         permissions: perms,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenPostId: widget.onOpenPostId,
         onOpenUser: widget.onOpenUser,
@@ -468,7 +470,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
         permissions: perms,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenUser: widget.onOpenUser,
         onOpenTagSearch: widget.onOpenTagSearch,
@@ -476,7 +477,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
       StaffWorkbenchTool.staffNotes => StaffNotesScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenUser: widget.onOpenUser,
       ),
@@ -484,20 +484,17 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
         permissions: perms,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
       ),
       StaffWorkbenchTool.staffFiles => StaffFilesScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
         storageService: widget.storageService,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
       ),
       StaffWorkbenchTool.voteTrends => VoteTrendsScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenPostId: widget.onOpenPostId,
         onOpenUser: widget.onOpenUser,
@@ -506,20 +503,17 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
       StaffWorkbenchTool.automodDmails => _AutomodDmailsScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
       ),
       StaffWorkbenchTool.takedowns => TakedownWorkbenchScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenPostId: widget.onOpenPostId,
       ),
       StaffWorkbenchTool.adminGovernance => AdminGovernanceScreen(
         accountRepository: widget.accountRepository,
         apiClient: widget.apiClient,
-        isPreviewMode: isPreview,
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         onOpenUser: widget.onOpenUser,
       ),
@@ -530,7 +524,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
     BuildContext context,
     StaffWorkbenchTool tool,
     UserPermissions perms,
-    bool isPreview,
   ) {
     // Honor explicitly supplied external overrides if provided (e.g. legacy
     // unit tests), while opening every tool natively inside Staff Workbench
@@ -558,10 +551,7 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
       return;
     }
 
-    _push(
-      context,
-      _buildToolPage(tool, perms, isPreview, embedded: false),
-    );
+    _push(context, _buildToolPage(tool, perms, embedded: false));
   }
 
   @override
@@ -581,10 +571,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
     final colors = theme.colorScheme;
     final hasAnyAccess =
         perms.canModerateQueue || perms.isStaff || perms.isBdStaff;
-    final isPreview = _isPreviewPermissions(
-      perms,
-      widget.permissionsController,
-    );
     final sections = _buildSections(perms);
     final useTwoPane = shouldUseTwoPane(
       context,
@@ -604,6 +590,7 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
         signedInChild: !hasAnyAccess || activeTool == null
             ? Center(
                 child: SingleChildScrollView(
+                  controller: primaryScrollController,
                   padding: const EdgeInsets.all(24),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 420),
@@ -635,27 +622,25 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
                 left: _buildMasterRail(
                   context,
                   perms: perms,
-                  isPreview: isPreview,
                   sections: sections,
                   activeTool: activeTool,
                 ),
-                right: StaffEmbeddedPaneScope(
-                  embedded: true,
-                  child: KeyedSubtree(
-                    key: ValueKey(
-                      'staff_workbench_detail_pane_${activeTool.name}',
-                    ),
-                    child: _buildToolPage(
-                      activeTool,
-                      perms,
-                      isPreview,
-                      embedded: true,
+                right: AppScrollToTopScope(
+                  controller: _embeddedToolScrollToTopController,
+                  child: StaffEmbeddedPaneScope(
+                    embedded: true,
+                    child: KeyedSubtree(
+                      key: ValueKey(
+                        'staff_workbench_detail_pane_${activeTool.name}',
+                      ),
+                      child: _buildToolPage(activeTool, perms, embedded: true),
                     ),
                   ),
                 ),
               )
             : ListView(
                 key: const ValueKey('staff_hub_list'),
+                controller: primaryScrollController,
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
                 children: [
                   _buildRoleBanner(context, perms),
@@ -676,12 +661,8 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
                             icon: spec.icon,
                             title: spec.title,
                             subtitle: spec.subtitle,
-                            onTap: () => _handleNarrowToolTap(
-                              context,
-                              spec.tool,
-                              perms,
-                              isPreview,
-                            ),
+                            onTap: () =>
+                                _handleNarrowToolTap(context, spec.tool, perms),
                           ),
                       ],
                     ),
@@ -695,7 +676,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
   Widget _buildMasterRail(
     BuildContext context, {
     required UserPermissions perms,
-    required bool isPreview,
     required List<_StaffToolSectionSpec> sections,
     required StaffWorkbenchTool activeTool,
   }) {
@@ -705,6 +685,7 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
       color: colors.surfaceContainerLow,
       child: ListView(
         key: const ValueKey('staff_hub_rail_list'),
+        controller: primaryScrollController,
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
         children: [
           _buildRoleBanner(context, perms, compact: true),
@@ -726,7 +707,10 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
                 title: spec.title,
                 selected: spec.tool == activeTool,
                 onTap: () {
-                  if (_selectedTool == spec.tool) return;
+                  if (activeTool == spec.tool) {
+                    _embeddedToolScrollToTopController.scrollToTop();
+                    return;
+                  }
                   setState(() => _selectedTool = spec.tool);
                 },
               ),
@@ -745,10 +729,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isPreview = _isPreviewPermissions(
-      perms,
-      widget.permissionsController,
-    );
     final badges = <String>[
       if (perms.canApprovePosts) 'Approver',
       if (perms.isStaff) 'Staff',
@@ -774,11 +754,7 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
                 CircleAvatar(
                   backgroundColor: colors.primary,
                   foregroundColor: colors.onPrimary,
-                  child: Icon(
-                    isPreview
-                        ? Icons.visibility_outlined
-                        : Icons.verified_user_rounded,
-                  ),
+                  child: const Icon(Icons.verified_user_rounded),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -792,19 +768,16 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
                         children: [
                           Text(
                             perms.username ??
-                                widget.accountRepository.activeAccount?.username ??
+                                widget
+                                    .accountRepository
+                                    .activeAccount
+                                    ?.username ??
                                 'Staff Account',
                             style: theme.textTheme.titleMedium?.copyWith(
                               color: colors.onPrimaryContainer,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if (isPreview)
-                            const AppStatusPill(
-                              key: ValueKey('staff_hub_preview_badge'),
-                              label: 'Preview Mode',
-                              tone: AppStatusTone.tertiary,
-                            ),
                         ],
                       ),
                       Text(
@@ -820,19 +793,6 @@ class _StaffWorkbenchHubScreenState extends State<StaffWorkbenchHubScreen> {
                 ),
               ],
             ),
-            if (isPreview) ...[
-              const SizedBox(height: 12),
-              const KeyedSubtree(
-                key: ValueKey('staff_hub_preview_notice'),
-                child: ExpressiveBannerCard(
-                  tone: ExpressiveBannerTone.info,
-                  message:
-                      'Staff Preview Mode unlocks staff screens locally so you can '
-                      'explore the UI. Live server requests still require real '
-                      'staff permissions on e621/e926.',
-                ),
-              ),
-            ],
             if (!compact && badges.isNotEmpty) ...[
               const SizedBox(height: 12),
               Wrap(
@@ -938,13 +898,11 @@ class _StaffMaintenanceToolsScreen extends StatefulWidget {
   const _StaffMaintenanceToolsScreen({
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
 
   @override
@@ -953,7 +911,8 @@ class _StaffMaintenanceToolsScreen extends StatefulWidget {
 }
 
 class _StaffMaintenanceToolsScreenState
-    extends State<_StaffMaintenanceToolsScreen> {
+    extends State<_StaffMaintenanceToolsScreen>
+    with AppScrollToTopStateMixin {
   final _newOwnerController = TextEditingController();
   final _searchController = TextEditingController();
   final _dnpController = TextEditingController();
@@ -994,14 +953,7 @@ class _StaffMaintenanceToolsScreenState
       _showStaffSnack(context, 'Bulk reowner job submitted.');
     } catch (error) {
       if (mounted) {
-        _showStaffSnack(
-          context,
-          _errorText(
-            error,
-            requiredRole: 'Staff+',
-            isPreviewMode: widget.isPreviewMode,
-          ),
-        );
+        _showStaffSnack(context, _errorText(error, requiredRole: 'Staff+'));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1023,14 +975,7 @@ class _StaffMaintenanceToolsScreenState
       _showStaffSnack(context, 'Stuck DNP cleanup submitted.');
     } catch (error) {
       if (mounted) {
-        _showStaffSnack(
-          context,
-          _errorText(
-            error,
-            requiredRole: 'Staff+',
-            isPreviewMode: widget.isPreviewMode,
-          ),
-        );
+        _showStaffSnack(context, _errorText(error, requiredRole: 'Staff+'));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1051,10 +996,10 @@ class _StaffMaintenanceToolsScreenState
       body: ListingSignInGate(
         accountRepository: widget.accountRepository,
         sectionTitle: 'Bulk Reowner & Stuck DNP',
-        description:
-            'Sign in as Staff+ to reassign post uploaders or fix stuck DNP tags.',
+        description: 'Sign in as Staff+ to reassign post uploaders or fix stuck DNP tags.',
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         signedInChild: ListView(
+          controller: primaryScrollController,
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
           children: [
             Center(
@@ -1063,15 +1008,6 @@ class _StaffMaintenanceToolsScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.isPreviewMode) ...[
-                      const ExpressiveBannerCard(
-                        tone: ExpressiveBannerTone.info,
-                        message:
-                            'Staff Preview Mode is active. Running live bulk '
-                            'maintenance jobs requires real Staff+ permissions.',
-                      ),
-                      const SizedBox(height: 12),
-                    ],
                     Card(
                       key: const ValueKey('staff_bulk_reowner_card'),
                       elevation: 0,
@@ -1109,9 +1045,8 @@ class _StaffMaintenanceToolsScreenState
                               contentPadding: EdgeInsets.zero,
                               value: _reownerVersions,
                               title: const Text('Reowner post versions'),
-                              onChanged: (v) => setState(
-                                () => _reownerVersions = v ?? false,
-                              ),
+                              onChanged: (v) =>
+                                  setState(() => _reownerVersions = v ?? false),
                             ),
                             CheckboxListTile(
                               contentPadding: EdgeInsets.zero,
@@ -1153,8 +1088,7 @@ class _StaffMaintenanceToolsScreenState
                             const AppSectionHeader(
                               icon: Icons.cleaning_services_rounded,
                               title: 'Stuck DNP Cleanup',
-                              subtitle:
-                                  'Recalculate stuck avoid_posting / conditional_dnp tags',
+                              subtitle: 'Recalculate stuck avoid_posting / conditional_dnp tags',
                             ),
                             const SizedBox(height: 12),
                             TextField(
@@ -1201,7 +1135,6 @@ class _UserStaffLookupScreen extends StatefulWidget {
     required this.accountRepository,
     required this.apiClient,
     required this.permissions,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenUser,
     this.onOpenTagSearch,
@@ -1210,7 +1143,6 @@ class _UserStaffLookupScreen extends StatefulWidget {
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final UserPermissions permissions;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(String idOrName)? onOpenUser;
   final void Function(String query)? onOpenTagSearch;
@@ -1219,7 +1151,8 @@ class _UserStaffLookupScreen extends StatefulWidget {
   State<_UserStaffLookupScreen> createState() => _UserStaffLookupScreenState();
 }
 
-class _UserStaffLookupScreenState extends State<_UserStaffLookupScreen> {
+class _UserStaffLookupScreenState extends State<_UserStaffLookupScreen>
+    with AppScrollToTopStateMixin {
   final _userIdController = TextEditingController();
   final _userNameController = TextEditingController();
   int? _inspectedUserId;
@@ -1359,6 +1292,7 @@ class _UserStaffLookupScreenState extends State<_UserStaffLookupScreen> {
                     )
                   : Center(
                       child: SingleChildScrollView(
+                        controller: primaryScrollController,
                         padding: const EdgeInsets.all(24),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 420),
@@ -1394,7 +1328,6 @@ class PostDisapprovalsLogScreen extends StatefulWidget {
     required this.accountRepository,
     required this.apiClient,
     this.permissions,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenPostId,
     this.onOpenUser,
@@ -1403,7 +1336,6 @@ class PostDisapprovalsLogScreen extends StatefulWidget {
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final UserPermissions? permissions;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(int postId)? onOpenPostId;
   final void Function(String idOrName)? onOpenUser;
@@ -1413,7 +1345,8 @@ class PostDisapprovalsLogScreen extends StatefulWidget {
       _PostDisapprovalsLogScreenState();
 }
 
-class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
+class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen>
+    with AppScrollToTopStateMixin {
   CancelToken? _cancelToken;
   final _searchController = TextEditingController();
   String? _selectedReason;
@@ -1427,9 +1360,6 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
   static const int _pageSize = 40;
 
   StaffModerationApi get _staffApi => StaffModerationApi(widget.apiClient);
-
-  bool get _isPreview =>
-      widget.isPreviewMode || _isPreviewPermissions(widget.permissions);
 
   @override
   void initState() {
@@ -1472,7 +1402,9 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
     });
 
     final rawQuery = _searchController.text.trim();
-    final cleanedId = rawQuery.startsWith('#') ? rawQuery.substring(1) : rawQuery;
+    final cleanedId = rawQuery.startsWith('#')
+        ? rawQuery.substring(1)
+        : rawQuery;
     final parsedPostId = int.tryParse(cleanedId);
     final creatorName =
         rawQuery.isNotEmpty && (parsedPostId == null || parsedPostId <= 0)
@@ -1500,21 +1432,13 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Approver / Janitor+',
-          isPreviewMode: _isPreview,
-        );
+        _error = _errorText(error, requiredRole: 'Approver / Janitor+');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Approver / Janitor+',
-          isPreviewMode: _isPreview,
-        );
+        _error = _errorText(error, requiredRole: 'Approver / Janitor+');
         _isLoading = false;
       });
     }
@@ -1540,8 +1464,7 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
       body: ListingSignInGate(
         accountRepository: widget.accountRepository,
         sectionTitle: 'Post Disapprovals',
-        description:
-            'Sign in with Approver or Janitor+ permissions to browse post disapprovals.',
+        description: 'Sign in with Approver or Janitor+ permissions to browse post disapprovals.',
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         signedInChild: Column(
           children: [
@@ -1555,13 +1478,15 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
                     ('other', 'Other'),
                   ])
                     ChoiceChip(
-                      key: ValueKey(
-                        'disapprovals_reason_${item.$1 ?? 'all'}',
-                      ),
+                      key: ValueKey('disapprovals_reason_${item.$1 ?? 'all'}'),
                       label: Text(item.$2),
                       selected: _selectedReason == item.$1,
                       onSelected: (selected) {
-                        if (!selected || _selectedReason == item.$1) return;
+                        if (_selectedReason == item.$1) {
+                          scrollToTop();
+                          return;
+                        }
+                        if (!selected) return;
                         setState(() => _selectedReason = item.$1);
                         _loadPage(1);
                       },
@@ -1590,6 +1515,7 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           12,
@@ -1626,11 +1552,12 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
                                           size: 16,
                                         ),
                                         label: Text('Post #${entry.postId}'),
-                                        onPressed: widget.onOpenPostId != null &&
+                                        onPressed:
+                                            widget.onOpenPostId != null &&
                                                 entry.postId > 0
                                             ? () => widget.onOpenPostId!(
-                                                  entry.postId,
-                                                )
+                                                entry.postId,
+                                              )
                                             : null,
                                       ),
                                       AppStatusPill(
@@ -1655,13 +1582,14 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
                                           key: ValueKey(
                                             'disapproval_creator_${entry.id}',
                                           ),
-                                          borderRadius:
-                                              BorderRadius.circular(12),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
                                           onTap: widget.onOpenUser != null
                                               ? () => widget.onOpenUser!(
-                                                    entry.creatorName ??
-                                                        '${entry.userId}',
-                                                  )
+                                                  entry.creatorName ??
+                                                      '${entry.userId}',
+                                                )
                                               : null,
                                           child: Center(
                                             widthFactor: 1,
@@ -1669,21 +1597,21 @@ class _PostDisapprovalsLogScreenState extends State<PostDisapprovalsLogScreen> {
                                             child: Padding(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                horizontal: 4,
-                                                vertical: 8,
-                                              ),
+                                                    horizontal: 4,
+                                                    vertical: 8,
+                                                  ),
                                               child: Text(
                                                 'By ${entry.displayCreator}',
                                                 style: Theme.of(context)
                                                     .textTheme
                                                     .labelMedium
                                                     ?.copyWith(
-                                                      color: widget
-                                                                  .onOpenUser !=
+                                                      color:
+                                                          widget.onOpenUser !=
                                                               null
                                                           ? colors.primary
                                                           : colors
-                                                              .onSurfaceVariant,
+                                                                .onSurfaceVariant,
                                                       fontWeight:
                                                           FontWeight.w600,
                                                     ),
@@ -1776,7 +1704,6 @@ class TicketModerationScreen extends StatefulWidget {
     required this.accountRepository,
     required this.apiClient,
     this.permissions,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenPostId,
     this.onOpenUser,
@@ -1788,7 +1715,6 @@ class TicketModerationScreen extends StatefulWidget {
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final UserPermissions? permissions;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(int postId)? onOpenPostId;
   final void Function(String idOrName)? onOpenUser;
@@ -1800,7 +1726,8 @@ class TicketModerationScreen extends StatefulWidget {
   State<TicketModerationScreen> createState() => _TicketModerationScreenState();
 }
 
-class _TicketModerationScreenState extends State<TicketModerationScreen> {
+class _TicketModerationScreenState extends State<TicketModerationScreen>
+    with AppScrollToTopStateMixin {
   CancelToken? _cancelToken;
   _TicketQueueFilter _filter = _TicketQueueFilter.unclaimed;
   String? _selectedQtype;
@@ -1820,8 +1747,6 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
   TicketsNewsMascotsApi get _ticketsApi =>
       TicketsNewsMascotsApi(widget.apiClient);
   StaffModerationApi get _staffApi => StaffModerationApi(widget.apiClient);
-  bool get _isPreview =>
-      widget.isPreviewMode || _isPreviewPermissions(widget.permissions);
 
   @override
   void initState() {
@@ -1897,7 +1822,9 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
               ? fetched
                     .where((t) => t.claimantId == widget.permissions!.userId)
                     .toList(growable: false)
-              : fetched.where((t) => t.claimantId != null).toList(growable: false),
+              : fetched
+                    .where((t) => t.claimantId != null)
+                    .toList(growable: false),
         _TicketQueueFilter.pending =>
           fetched.where((t) => t.isPending).toList(growable: false),
         _TicketQueueFilter.resolved =>
@@ -1915,21 +1842,13 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Moderator+',
-          isPreviewMode: _isPreview,
-        );
+        _error = _errorText(error, requiredRole: 'Moderator+');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Moderator+',
-          isPreviewMode: _isPreview,
-        );
+        _error = _errorText(error, requiredRole: 'Moderator+');
         _isLoading = false;
       });
     }
@@ -2014,9 +1933,7 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
                   DropdownButtonFormField<String>(
                     key: const ValueKey('ticket_resolve_status_dropdown'),
                     initialValue: selectedStatus,
-                    decoration: const InputDecoration(
-                      labelText: 'Status',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Status'),
                     items: const [
                       DropdownMenuItem(
                         value: 'approved',
@@ -2088,57 +2005,57 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
               ),
             ),
             actions: [
-            TextButton(
-              onPressed: isSubmitting
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const ValueKey('ticket_resolve_submit_button'),
-              onPressed: isSubmitting
-                  ? null
-                  : () async {
-                      final body = responseController.text.trim();
-                      if (body.isEmpty) {
-                        _showStaffSnack(
-                          context,
-                          'Please enter a response before saving.',
-                        );
-                        return;
-                      }
-                      setDialogState(() => isSubmitting = true);
-                      try {
-                        await _staffApi.updateTicket(
-                          account: account,
-                          ticketId: ticket.id,
-                          response: body,
-                          status: selectedStatus,
-                          recordType: selectedRecordType,
-                          sendUpdateDmail: sendUpdateDmail,
-                        );
-                        if (dialogContext.mounted) {
-                          Navigator.of(dialogContext).pop(true);
+              TextButton(
+                onPressed: isSubmitting
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                key: const ValueKey('ticket_resolve_submit_button'),
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        final body = responseController.text.trim();
+                        if (body.isEmpty) {
+                          _showStaffSnack(
+                            context,
+                            'Please enter a response before saving.',
+                          );
+                          return;
                         }
-                      } catch (error) {
-                        if (context.mounted) {
-                          _showStaffSnack(context, _errorText(error));
+                        setDialogState(() => isSubmitting = true);
+                        try {
+                          await _staffApi.updateTicket(
+                            account: account,
+                            ticketId: ticket.id,
+                            response: body,
+                            status: selectedStatus,
+                            recordType: selectedRecordType,
+                            sendUpdateDmail: sendUpdateDmail,
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop(true);
+                          }
+                        } catch (error) {
+                          if (context.mounted) {
+                            _showStaffSnack(context, _errorText(error));
+                          }
+                          if (dialogContext.mounted) {
+                            setDialogState(() => isSubmitting = false);
+                          }
                         }
-                        if (dialogContext.mounted) {
-                          setDialogState(() => isSubmitting = false);
-                        }
-                      }
-                    },
-              child: isSubmitting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Save Resolution'),
-            ),
-          ],
-        );
+                      },
+                child: isSubmitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Save Resolution'),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -2281,6 +2198,7 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           12,
@@ -2295,9 +2213,12 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
                     ),
                   ),
                   Positioned(
-                    left: 0,
+                    left: shouldDockFloatingActionsTopRight(context) ? null : 0,
                     right: 0,
-                    bottom: 0,
+                    top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+                    bottom: shouldDockFloatingActionsTopRight(context)
+                        ? null
+                        : 0,
                     child: ListingFloatingBottomActions(
                       pager: ListingPagerBar(
                         page: _page,
@@ -2336,7 +2257,11 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
       label: Text(label),
       selected: _filter == filter,
       onSelected: (selected) {
-        if (!selected || _filter == filter) return;
+        if (_filter == filter) {
+          scrollToTop();
+          return;
+        }
+        if (!selected) return;
         setState(() => _filter = filter);
         _loadPage(1);
       },
@@ -2419,10 +2344,7 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
                 if (isClaimed && widget.onOpenUser != null)
                   ActionChip(
                     key: ValueKey('ticket_mod_claimant_${ticket.id}'),
-                    avatar: const Icon(
-                      Icons.assignment_ind_outlined,
-                      size: 16,
-                    ),
+                    avatar: const Icon(Icons.assignment_ind_outlined, size: 16),
                     label: Text('Claimed (#${ticket.claimantId})'),
                     onPressed: () => widget.onOpenUser!('${ticket.claimantId}'),
                   )
@@ -2578,7 +2500,10 @@ class _TicketModerationScreenState extends State<TicketModerationScreen> {
                 FilledButton.icon(
                   key: ValueKey('ticket_resolve_button_${ticket.id}'),
                   onPressed: busy ? null : () => _openResolveDialog(ticket),
-                  icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                  icon: const Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 18,
+                  ),
                   label: const Text('Resolve'),
                 ),
               ],
@@ -2601,20 +2526,19 @@ class EditHistoriesScreen extends StatefulWidget {
     super.key,
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
 
   @override
   State<EditHistoriesScreen> createState() => _EditHistoriesScreenState();
 }
 
-class _EditHistoriesScreenState extends State<EditHistoriesScreen> {
+class _EditHistoriesScreenState extends State<EditHistoriesScreen>
+    with AppScrollToTopStateMixin {
   CancelToken? _cancelToken;
   String? _selectedType; // null = All, or Blip / Comment / ForumPost
   final _editorController = TextEditingController();
@@ -2694,21 +2618,13 @@ class _EditHistoriesScreenState extends State<EditHistoriesScreen> {
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Moderator+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Moderator+');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Moderator+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Moderator+');
         _isLoading = false;
       });
     }
@@ -2836,7 +2752,6 @@ class _EditHistoriesScreenState extends State<EditHistoriesScreen> {
                           _errorText(
                             snapshot.error!,
                             requiredRole: 'Moderator+',
-                            isPreviewMode: widget.isPreviewMode,
                           ),
                         ),
                       ),
@@ -2906,7 +2821,11 @@ class _EditHistoriesScreenState extends State<EditHistoriesScreen> {
                     label: const Text('All'),
                     selected: _selectedType == null,
                     onSelected: (selected) {
-                      if (!selected || _selectedType == null) return;
+                      if (_selectedType == null) {
+                        scrollToTop();
+                        return;
+                      }
+                      if (!selected) return;
                       setState(() => _selectedType = null);
                       _loadPage(1);
                     },
@@ -2917,7 +2836,11 @@ class _EditHistoriesScreenState extends State<EditHistoriesScreen> {
                       label: Text(type),
                       selected: _selectedType == type,
                       onSelected: (selected) {
-                        if (!selected || _selectedType == type) return;
+                        if (_selectedType == type) {
+                          scrollToTop();
+                          return;
+                        }
+                        if (!selected) return;
                         setState(() => _selectedType = type);
                         _loadPage(1);
                       },
@@ -2947,6 +2870,7 @@ class _EditHistoriesScreenState extends State<EditHistoriesScreen> {
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           12,
@@ -3030,7 +2954,6 @@ class VoteAuditModerationScreen extends StatefulWidget {
     required this.accountRepository,
     required this.apiClient,
     required this.permissions,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenPostId,
     this.onOpenUser,
@@ -3039,7 +2962,6 @@ class VoteAuditModerationScreen extends StatefulWidget {
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final UserPermissions permissions;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(int postId)? onOpenPostId;
   final void Function(String idOrName)? onOpenUser;
@@ -3050,9 +2972,14 @@ class VoteAuditModerationScreen extends StatefulWidget {
 }
 
 class _VoteAuditModerationScreenState extends State<VoteAuditModerationScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AppScrollToTopStateMixin {
   late final TabController _tabController;
+  final AppScrollToTopController _tabsScrollToTopController =
+      AppScrollToTopController();
   int _activeTabIndex = 0;
+
+  @override
+  bool scrollToTop() => _tabsScrollToTopController.scrollToTop();
 
   @override
   void initState() {
@@ -3088,8 +3015,6 @@ class _VoteAuditModerationScreenState extends State<VoteAuditModerationScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isPreview =
-        widget.isPreviewMode || _isPreviewPermissions(widget.permissions);
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: !StaffEmbeddedPaneScope.isEmbeddedOf(
@@ -3100,8 +3025,7 @@ class _VoteAuditModerationScreenState extends State<VoteAuditModerationScreen>
       body: ListingSignInGate(
         accountRepository: widget.accountRepository,
         sectionTitle: 'Vote Audit',
-        description:
-            'Sign in as Moderator+ to inspect post and comment votes.',
+        description: 'Sign in as Moderator+ to inspect post and comment votes.',
         onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
         signedInChild: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3110,6 +3034,7 @@ class _VoteAuditModerationScreenState extends State<VoteAuditModerationScreen>
               key: const ValueKey('vote_audit_segmented_bar'),
               selectedValue: _activeTabIndex,
               onSelected: _selectTab,
+              onReselected: (_) => scrollToTop(),
               options: const [
                 AppSegmentedPillOption(
                   value: 0,
@@ -3126,28 +3051,31 @@ class _VoteAuditModerationScreenState extends State<VoteAuditModerationScreen>
               ],
             ),
             Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _VoteAuditTab(
-                    isPostVotes: true,
-                    accountRepository: widget.accountRepository,
-                    apiClient: widget.apiClient,
-                    permissions: widget.permissions,
-                    isPreviewMode: isPreview,
-                    onOpenPostId: widget.onOpenPostId,
-                    onOpenUser: widget.onOpenUser,
-                  ),
-                  _VoteAuditTab(
-                    isPostVotes: false,
-                    accountRepository: widget.accountRepository,
-                    apiClient: widget.apiClient,
-                    permissions: widget.permissions,
-                    isPreviewMode: isPreview,
-                    onOpenUser: widget.onOpenUser,
-                  ),
-                ],
+              child: AppScrollToTopScope(
+                controller: _tabsScrollToTopController,
+                child: TabBarView(
+                  controller: _tabController,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    _VoteAuditTab(
+                      isPostVotes: true,
+                      isActiveTab: _activeTabIndex == 0,
+                      accountRepository: widget.accountRepository,
+                      apiClient: widget.apiClient,
+                      permissions: widget.permissions,
+                      onOpenPostId: widget.onOpenPostId,
+                      onOpenUser: widget.onOpenUser,
+                    ),
+                    _VoteAuditTab(
+                      isPostVotes: false,
+                      isActiveTab: _activeTabIndex == 1,
+                      accountRepository: widget.accountRepository,
+                      apiClient: widget.apiClient,
+                      permissions: widget.permissions,
+                      onOpenUser: widget.onOpenUser,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -3180,19 +3108,19 @@ class _VoteAuditRowData {
 class _VoteAuditTab extends StatefulWidget {
   const _VoteAuditTab({
     required this.isPostVotes,
+    required this.isActiveTab,
     required this.accountRepository,
     required this.apiClient,
     required this.permissions,
-    this.isPreviewMode = false,
     this.onOpenPostId,
     this.onOpenUser,
   });
 
   final bool isPostVotes;
+  final bool isActiveTab;
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final UserPermissions permissions;
-  final bool isPreviewMode;
   final void Function(int postId)? onOpenPostId;
   final void Function(String idOrName)? onOpenUser;
 
@@ -3201,7 +3129,9 @@ class _VoteAuditTab extends StatefulWidget {
 }
 
 class _VoteAuditTabState extends State<_VoteAuditTab>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, AppScrollToTopStateMixin {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
   CancelToken? _cancelToken;
   final _searchController = TextEditingController();
   final _targetIdController = TextEditingController();
@@ -3248,7 +3178,9 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
       _targetIdController.clear();
       _userNameController.clear();
     } else {
-      final cleanedId = trimmed.startsWith('#') ? trimmed.substring(1) : trimmed;
+      final cleanedId = trimmed.startsWith('#')
+          ? trimmed.substring(1)
+          : trimmed;
       final parsedId = int.tryParse(cleanedId);
       if (parsedId != null && parsedId > 0) {
         _targetIdController.text = '$parsedId';
@@ -3263,80 +3195,82 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
 
   Future<void> _openFilterSheet() async {
     final kindKey = widget.isPostVotes ? 'post' : 'comment';
-    final result = await showAdaptiveModalSheet<({String targetId, String user})>(
-      context: context,
-      bottomSheetHeightFactor: null,
-      builder: (sheetContext) => DialogControllerScope(
-        initialTexts: [_targetIdController.text, _userNameController.text],
-        builder: (context, controllers, _) {
-          final targetCtrl = controllers[0];
-          final userCtrl = controllers[1];
-          return SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ExpressiveHeaderBar(
-                  icon: Icons.tune_rounded,
-                  title: widget.isPostVotes
-                      ? 'Filter Post Votes'
-                      : 'Filter Comment Votes',
-                ),
-                const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        key: ValueKey('vote_audit_${kindKey}_target_field'),
-                        controller: targetCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: widget.isPostVotes
-                              ? 'Post ID'
-                              : 'Comment ID',
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        key: ValueKey('vote_audit_${kindKey}_user_field'),
-                        controller: userCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Voter username',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+    final result =
+        await showAdaptiveModalSheet<({String targetId, String user})>(
+          context: context,
+          bottomSheetHeightFactor: null,
+          builder: (sheetContext) => DialogControllerScope(
+            initialTexts: [_targetIdController.text, _userNameController.text],
+            builder: (context, controllers, _) {
+              final targetCtrl = controllers[0];
+              final userCtrl = controllers[1];
+              return SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ExpressiveHeaderBar(
+                      icon: Icons.tune_rounded,
+                      title: widget.isPostVotes
+                          ? 'Filter Post Votes'
+                          : 'Filter Comment Votes',
+                    ),
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          TextButton(
-                            onPressed: () => Navigator.of(
-                              sheetContext,
-                            ).pop((targetId: '', user: '')),
-                            child: const Text('Clear'),
+                          TextField(
+                            key: ValueKey('vote_audit_${kindKey}_target_field'),
+                            controller: targetCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: widget.isPostVotes
+                                  ? 'Post ID'
+                                  : 'Comment ID',
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                          FilledButton(
-                            onPressed: () => Navigator.of(sheetContext).pop((
-                              targetId: targetCtrl.text.trim(),
-                              user: userCtrl.text.trim(),
-                            )),
-                            child: const Text('Apply'),
+                          const SizedBox(height: 12),
+                          TextField(
+                            key: ValueKey('vote_audit_${kindKey}_user_field'),
+                            controller: userCtrl,
+                            decoration: const InputDecoration(
+                              labelText: 'Voter username',
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(sheetContext)
+                                        .pop((targetId: '', user: '')),
+                                child: const Text('Clear'),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                onPressed: () => Navigator.of(sheetContext)
+                                    .pop((
+                                      targetId: targetCtrl.text.trim(),
+                                      user: userCtrl.text.trim(),
+                                    )),
+                                child: const Text('Apply'),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
+              );
+            },
+          ),
+        );
     if (result == null || !mounted) return;
     setState(() {
       _targetIdController.text = result.targetId;
@@ -3426,21 +3360,13 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Moderator+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Moderator+');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Moderator+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Moderator+');
         _isLoading = false;
       });
     }
@@ -3462,14 +3388,7 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
       await _loadPage(_page);
     } catch (error) {
       if (mounted) {
-        _showStaffSnack(
-          context,
-          _errorText(
-            error,
-            requiredRole: 'Moderator+',
-            isPreviewMode: widget.isPreviewMode,
-          ),
-        );
+        _showStaffSnack(context, _errorText(error, requiredRole: 'Moderator+'));
       }
     } finally {
       if (mounted) setState(() => _isMutating = false);
@@ -3503,14 +3422,7 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
       await _loadPage(_page);
     } catch (error) {
       if (mounted) {
-        _showStaffSnack(
-          context,
-          _errorText(
-            error,
-            requiredRole: 'Admin',
-            isPreviewMode: widget.isPreviewMode,
-          ),
-        );
+        _showStaffSnack(context, _errorText(error, requiredRole: 'Admin'));
       }
     } finally {
       if (mounted) setState(() => _isMutating = false);
@@ -3573,7 +3485,9 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
                           ),
                         if (widget.permissions.isAdmin)
                           FilledButton.icon(
-                            key: ValueKey('vote_audit_${kindKey}_delete_button'),
+                            key: ValueKey(
+                              'vote_audit_${kindKey}_delete_button',
+                            ),
                             style: FilledButton.styleFrom(
                               backgroundColor: colors.error,
                               foregroundColor: colors.onError,
@@ -3611,6 +3525,10 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
                 label: const Text('Any score'),
                 selected: _scoreFilter == null,
                 onSelected: (_) {
+                  if (_scoreFilter == null) {
+                    scrollToTop();
+                    return;
+                  }
                   setState(() => _scoreFilter = null);
                   _loadPage(1);
                 },
@@ -3619,6 +3537,10 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
                 label: const Text('Upvote (+1)'),
                 selected: _scoreFilter == 1,
                 onSelected: (_) {
+                  if (_scoreFilter == 1) {
+                    scrollToTop();
+                    return;
+                  }
                   setState(() => _scoreFilter = 1);
                   _loadPage(1);
                 },
@@ -3627,6 +3549,10 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
                 label: const Text('Downvote (-1)'),
                 selected: _scoreFilter == -1,
                 onSelected: (_) {
+                  if (_scoreFilter == -1) {
+                    scrollToTop();
+                    return;
+                  }
                   setState(() => _scoreFilter = -1);
                   _loadPage(1);
                 },
@@ -3648,6 +3574,7 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
                 child: RefreshIndicator(
                   onRefresh: () => _loadPage(_page),
                   child: ListView.separated(
+                    controller: primaryScrollController,
                     padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                     itemCount: _rows.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -3750,7 +3677,8 @@ class _VoteAuditTabState extends State<_VoteAuditTab>
                                 ),
                             ],
                           ),
-                          subtitle: widget.onOpenUser != null &&
+                          subtitle:
+                              widget.onOpenUser != null &&
                                   (row.userName?.trim().isNotEmpty == true ||
                                       row.userId > 0)
                               ? Wrap(
@@ -3929,7 +3857,8 @@ class _UserStaffToolsSheetContent extends StatefulWidget {
 }
 
 class _UserStaffToolsSheetContentState
-    extends State<_UserStaffToolsSheetContent> {
+    extends State<_UserStaffToolsSheetContent>
+    with AppScrollToTopStateMixin {
   CancelToken? _cancelToken;
   StaffModerationApi get _staffApi => StaffModerationApi(widget.apiClient);
 
@@ -4226,8 +4155,8 @@ class _UserStaffToolsSheetContentState
     await showDialog<void>(
       context: context,
       builder: (dialogContext) {
-        final maxDialogHeight =
-            (MediaQuery.sizeOf(dialogContext).height * 0.48).clamp(180.0, 420.0);
+        final maxDialogHeight = (MediaQuery.sizeOf(dialogContext).height * 0.48)
+            .clamp(180.0, 420.0);
         return ExpressiveDialog(
           icon: Icons.mail_lock_rounded,
           title: 'Audit DMails • $_displayName',
@@ -4261,9 +4190,8 @@ class _UserStaffToolsSheetContentState
                       children: [
                         Text(
                           mail.title,
-                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -4273,7 +4201,10 @@ class _UserStaffToolsSheetContentState
                           style: Theme.of(context).textTheme.labelSmall,
                         ),
                         const SizedBox(height: 8),
-                        DTextView(text: mail.body, baseHost: widget.account.host),
+                        DTextView(
+                          text: mail.body,
+                          baseHost: widget.account.host,
+                        ),
                       ],
                     );
                   },
@@ -4329,20 +4260,25 @@ class _UserStaffToolsSheetContentState
                   TextField(
                     key: const ValueKey('admin_edit_user_name_field'),
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Username',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Username'),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
                     key: const ValueKey('admin_edit_user_level_dropdown'),
-                    initialValue: const [10, 20, 30, 40, 50, 60, 70, 80]
-                            .contains(selectedLevel)
+                    initialValue:
+                        const [
+                          10,
+                          20,
+                          30,
+                          40,
+                          50,
+                          60,
+                          70,
+                          80,
+                        ].contains(selectedLevel)
                         ? selectedLevel
                         : 20,
-                    decoration: const InputDecoration(
-                      labelText: 'User Level',
-                    ),
+                    decoration: const InputDecoration(labelText: 'User Level'),
                     items: const [
                       DropdownMenuItem(value: 10, child: Text('10 - Blocked')),
                       DropdownMenuItem(value: 20, child: Text('20 - Member')),
@@ -4535,6 +4471,7 @@ class _UserStaffToolsSheetContentState
           Expanded(
             child: ListView(
               key: const ValueKey('user_staff_tools_sheet_list'),
+              controller: primaryScrollController,
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
                 // 1. User Alts Correlation Card (Mod+)
@@ -4593,9 +4530,10 @@ class _UserStaffToolsSheetContentState
                                     contentPadding: EdgeInsets.zero,
                                     title: Text(
                                       '${alt.displayUser} (#${alt.userId})',
-                                      style: theme.textTheme.bodyLarge?.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                                      style: theme.textTheme.bodyLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                     ),
                                     subtitle: Text(
                                       'Score: ${alt.score.toStringAsFixed(2)} • '
@@ -4739,8 +4677,9 @@ class _UserStaffToolsSheetContentState
                               backgroundColor: colors.error,
                               foregroundColor: colors.onError,
                             ),
-                            onPressed:
-                                _runningCleanup ? null : _runSpammerCleanup,
+                            onPressed: _runningCleanup
+                                ? null
+                                : _runSpammerCleanup,
                             icon: const Icon(Icons.bolt_rounded, size: 18),
                             label: Text(
                               _runningCleanup
@@ -4784,7 +4723,10 @@ class _UserStaffToolsSheetContentState
                                     }
                                   }
                                 },
-                                icon: const Icon(Icons.history_rounded, size: 16),
+                                icon: const Icon(
+                                  Icons.history_rounded,
+                                  size: 16,
+                                ),
                                 label: const Text('Revert Tag Edits'),
                               ),
                               OutlinedButton.icon(
@@ -4855,9 +4797,7 @@ class _UserStaffToolsSheetContentState
                                   selected: _feedbackCategory == value,
                                   onSelected: (selected) {
                                     if (selected) {
-                                      setState(
-                                        () => _feedbackCategory = value,
-                                      );
+                                      setState(() => _feedbackCategory = value);
                                     }
                                   },
                                 ),
@@ -4876,8 +4816,9 @@ class _UserStaffToolsSheetContentState
                           const SizedBox(height: 12),
                           FilledButton.tonalIcon(
                             key: const ValueKey('feedback_submit_button'),
-                            onPressed:
-                                _submittingFeedback ? null : _submitFeedback,
+                            onPressed: _submittingFeedback
+                                ? null
+                                : _submitFeedback,
                             icon: const Icon(
                               Icons.rate_review_rounded,
                               size: 18,
@@ -4918,8 +4859,7 @@ class _UserStaffToolsSheetContentState
                             maxLines: 4,
                             decoration: const InputDecoration(
                               labelText: 'Staff note (required to disable)',
-                              hintText:
-                                  'Document reason before disabling uploads or karma-free…',
+                              hintText: 'Document reason before disabling uploads or karma-free…',
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -5051,8 +4991,9 @@ class _UserStaffToolsSheetContentState
                                 key: const ValueKey(
                                   'inline_staff_note_add_button',
                                 ),
-                                onPressed:
-                                    _submittingNote ? null : _createInlineNote,
+                                onPressed: _submittingNote
+                                    ? null
+                                    : _createInlineNote,
                                 child: const Text('Add'),
                               );
                               if (constraints.maxWidth < 340 ||
@@ -5156,9 +5097,6 @@ class _UserStaffToolsSheetContentState
                                 apiClient: widget.apiClient,
                                 initialAccount: widget.account,
                                 initialUser: _idOrName,
-                                isPreviewMode: _isPreviewPermissions(
-                                  widget.permissions,
-                                ),
                                 onOpenUser: widget.onOpenUser,
                                 onOpenTagSearch: widget.onOpenTagSearch,
                               ),
@@ -5193,8 +5131,7 @@ class _UserStaffToolsSheetContentState
                           final ok = await _confirmStaffAction(
                             context,
                             title: 'Flush all favorites for $_displayName?',
-                            message:
-                                'Removes every favorite from this user account.',
+                            message: 'Removes every favorite from this user account.',
                             confirmLabel: 'Flush Favorites',
                             isDestructive: true,
                           );
@@ -5243,7 +5180,6 @@ class StaffNotesScreen extends StatefulWidget {
     required this.accountRepository,
     required this.apiClient,
     this.initialUserName,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenUser,
   });
@@ -5251,7 +5187,6 @@ class StaffNotesScreen extends StatefulWidget {
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final String? initialUserName;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(String idOrName)? onOpenUser;
 
@@ -5259,7 +5194,8 @@ class StaffNotesScreen extends StatefulWidget {
   State<StaffNotesScreen> createState() => _StaffNotesScreenState();
 }
 
-class _StaffNotesScreenState extends State<StaffNotesScreen> {
+class _StaffNotesScreenState extends State<StaffNotesScreen>
+    with AppScrollToTopStateMixin<StaffNotesScreen> {
   CancelToken? _cancelToken;
   late final TextEditingController _userController;
   final _bodyController = TextEditingController();
@@ -5332,21 +5268,13 @@ class _StaffNotesScreenState extends State<StaffNotesScreen> {
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     }
@@ -5469,11 +5397,7 @@ class _StaffNotesScreenState extends State<StaffNotesScreen> {
                           if (context.mounted) {
                             _showStaffSnack(
                               context,
-                              _errorText(
-                                error,
-                                requiredRole: 'Staff+',
-                                isPreviewMode: widget.isPreviewMode,
-                              ),
+                              _errorText(error, requiredRole: 'Staff+'),
                             );
                           }
                           if (dialogContext.mounted) {
@@ -5650,6 +5574,7 @@ class _StaffNotesScreenState extends State<StaffNotesScreen> {
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           12,
@@ -5690,8 +5615,9 @@ class _StaffNotesScreenState extends State<StaffNotesScreen> {
                                             key: ValueKey(
                                               'staff_note_target_user_${note.id}',
                                             ),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
                                             onTap: () => widget.onOpenUser!(
                                               note.userName ?? '${note.userId}',
                                             ),
@@ -5701,9 +5627,9 @@ class _StaffNotesScreenState extends State<StaffNotesScreen> {
                                               child: Padding(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 4,
-                                                  vertical: 8,
-                                                ),
+                                                      horizontal: 4,
+                                                      vertical: 8,
+                                                    ),
                                                 child: Row(
                                                   mainAxisSize:
                                                       MainAxisSize.min,
@@ -5772,8 +5698,8 @@ class _StaffNotesScreenState extends State<StaffNotesScreen> {
                                         ),
                                         onPressed: () =>
                                             _openCreateOrEditDialog(
-                                          existing: note,
-                                        ),
+                                              existing: note,
+                                            ),
                                         icon: const Icon(
                                           Icons.edit_rounded,
                                           size: 16,
@@ -5787,8 +5713,7 @@ class _StaffNotesScreenState extends State<StaffNotesScreen> {
                                         onPressed: () => _toggleDelete(note),
                                         icon: Icon(
                                           note.isDeleted
-                                              ? Icons
-                                                    .restore_from_trash_rounded
+                                              ? Icons.restore_from_trash_rounded
                                               : Icons.delete_outline_rounded,
                                           size: 16,
                                         ),
@@ -5868,21 +5793,20 @@ class StaffWikisScreen extends StatefulWidget {
     required this.accountRepository,
     required this.apiClient,
     this.permissions,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final UserPermissions? permissions;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
 
   @override
   State<StaffWikisScreen> createState() => _StaffWikisScreenState();
 }
 
-class _StaffWikisScreenState extends State<StaffWikisScreen> {
+class _StaffWikisScreenState extends State<StaffWikisScreen>
+    with AppScrollToTopStateMixin<StaffWikisScreen> {
   CancelToken? _cancelToken;
   final _titleController = TextEditingController();
   List<StaffWikiEntry> _wikis = const [];
@@ -5945,21 +5869,13 @@ class _StaffWikisScreenState extends State<StaffWikisScreen> {
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     }
@@ -5989,9 +5905,7 @@ class _StaffWikisScreenState extends State<StaffWikisScreen> {
                   TextField(
                     key: const ValueKey('staff_wiki_editor_title'),
                     controller: titleCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Title',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Title'),
                   ),
                   const SizedBox(height: 12),
                   DTextComposerField(
@@ -6006,53 +5920,53 @@ class _StaffWikisScreenState extends State<StaffWikisScreen> {
               ),
             ),
             actions: [
-            TextButton(
-              onPressed: saving
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const ValueKey('staff_wiki_editor_submit'),
-              onPressed: saving
-                  ? null
-                  : () async {
-                      if (titleCtrl.text.trim().isEmpty) return;
-                      setDialogState(() => saving = true);
-                      try {
-                        final resolvedBody = resolveDTextForSubmit(
-                          bodyCtrl.text,
-                        ).dtext;
-                        if (existing == null) {
-                          await _staffApi.createStaffWiki(
-                            account: account,
-                            title: titleCtrl.text.trim(),
-                            body: resolvedBody,
-                          );
-                        } else {
-                          await _staffApi.updateStaffWiki(
-                            account: account,
-                            wikiId: existing.id,
-                            title: titleCtrl.text.trim(),
-                            body: resolvedBody,
-                          );
+              TextButton(
+                onPressed: saving
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                key: const ValueKey('staff_wiki_editor_submit'),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (titleCtrl.text.trim().isEmpty) return;
+                        setDialogState(() => saving = true);
+                        try {
+                          final resolvedBody = resolveDTextForSubmit(
+                            bodyCtrl.text,
+                          ).dtext;
+                          if (existing == null) {
+                            await _staffApi.createStaffWiki(
+                              account: account,
+                              title: titleCtrl.text.trim(),
+                              body: resolvedBody,
+                            );
+                          } else {
+                            await _staffApi.updateStaffWiki(
+                              account: account,
+                              wikiId: existing.id,
+                              title: titleCtrl.text.trim(),
+                              body: resolvedBody,
+                            );
+                          }
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop(true);
+                          }
+                        } catch (error) {
+                          if (context.mounted) {
+                            _showStaffSnack(context, _errorText(error));
+                          }
+                          if (dialogContext.mounted) {
+                            setDialogState(() => saving = false);
+                          }
                         }
-                        if (dialogContext.mounted) {
-                          Navigator.of(dialogContext).pop(true);
-                        }
-                      } catch (error) {
-                        if (context.mounted) {
-                          _showStaffSnack(context, _errorText(error));
-                        }
-                        if (dialogContext.mounted) {
-                          setDialogState(() => saving = false);
-                        }
-                      }
-                    },
-              child: Text(existing == null ? 'Create' : 'Save'),
-            ),
-          ],
-        );
+                      },
+                child: Text(existing == null ? 'Create' : 'Save'),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -6076,8 +5990,6 @@ class _StaffWikisScreenState extends State<StaffWikisScreen> {
           account: account,
           apiClient: widget.apiClient,
           permissions: widget.permissions,
-          isPreviewMode:
-              widget.isPreviewMode || _isPreviewPermissions(widget.permissions),
         ),
       ),
     );
@@ -6119,6 +6031,7 @@ class _StaffWikisScreenState extends State<StaffWikisScreen> {
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                   itemCount: _wikis.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -6197,20 +6110,19 @@ class _StaffWikiDetailScreen extends StatefulWidget {
     required this.account,
     required this.apiClient,
     this.permissions,
-    this.isPreviewMode = false,
   });
 
   final StaffWikiEntry wiki;
   final SiteAccount account;
   final E621ApiClient apiClient;
   final UserPermissions? permissions;
-  final bool isPreviewMode;
 
   @override
   State<_StaffWikiDetailScreen> createState() => _StaffWikiDetailScreenState();
 }
 
-class _StaffWikiDetailScreenState extends State<_StaffWikiDetailScreen> {
+class _StaffWikiDetailScreenState extends State<_StaffWikiDetailScreen>
+    with AppScrollToTopStateMixin<_StaffWikiDetailScreen> {
   late StaffWikiEntry _wiki;
   List<StaffWikiVersionEntry> _versions = const [];
   bool _loadingVersions = true;
@@ -6331,14 +6243,7 @@ class _StaffWikiDetailScreenState extends State<_StaffWikiDetailScreen> {
       );
     } catch (error) {
       if (mounted) {
-        _showStaffSnack(
-          context,
-          _errorText(
-            error,
-            requiredRole: 'Staff+',
-            isPreviewMode: widget.isPreviewMode,
-          ),
-        );
+        _showStaffSnack(context, _errorText(error, requiredRole: 'Staff+'));
       }
     } finally {
       if (mounted) setState(() => _mutating = false);
@@ -6491,8 +6396,7 @@ class _StaffWikiDetailScreenState extends State<_StaffWikiDetailScreen> {
     final ok = await _confirmStaffAction(
       context,
       title: 'Revert to version #${version.id}?',
-      message:
-          'Restores "${version.title}" from revision #${version.id}.',
+      message: 'Restores "${version.title}" from revision #${version.id}.',
       confirmLabel: 'Revert',
     );
     if (!ok || !mounted) return;
@@ -6577,6 +6481,7 @@ class _StaffWikiDetailScreenState extends State<_StaffWikiDetailScreen> {
           ],
         ),
         body: ListView(
+          controller: primaryScrollController,
           padding: const EdgeInsets.all(12),
           children: [
             Wrap(
@@ -6816,9 +6721,7 @@ class _StaffWikiDetailScreenState extends State<_StaffWikiDetailScreen> {
                         children: [
                           for (final version in _versions)
                             ListTile(
-                              key: ValueKey(
-                                'staff_wiki_version_${version.id}',
-                              ),
+                              key: ValueKey('staff_wiki_version_${version.id}'),
                               contentPadding: EdgeInsets.zero,
                               title: Text(
                                 'Revision #${version.id} • ${version.title}',
@@ -6868,21 +6771,20 @@ class StaffFilesScreen extends StatefulWidget {
     required this.accountRepository,
     required this.apiClient,
     this.storageService,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final AppStorageService? storageService;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
 
   @override
   State<StaffFilesScreen> createState() => _StaffFilesScreenState();
 }
 
-class _StaffFilesScreenState extends State<StaffFilesScreen> {
+class _StaffFilesScreenState extends State<StaffFilesScreen>
+    with AppScrollToTopStateMixin<StaffFilesScreen> {
   CancelToken? _cancelToken;
   final _filenameController = TextEditingController();
   List<StaffFileEntry> _files = const [];
@@ -6947,21 +6849,13 @@ class _StaffFilesScreenState extends State<StaffFilesScreen> {
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     }
@@ -7044,51 +6938,54 @@ class _StaffFilesScreenState extends State<StaffFilesScreen> {
               ),
             ),
             actions: [
-            TextButton(
-              onPressed: uploading
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              key: const ValueKey('staff_file_upload_submit'),
-              onPressed: uploading
-                  ? null
-                  : () async {
-                      final path = pathCtrl.text.trim();
-                      if (path.isEmpty) {
-                        _showStaffSnack(context, 'Pick or enter a file path.');
-                        return;
-                      }
-                      setDialogState(() => uploading = true);
-                      try {
-                        await _staffApi.uploadStaffFile(
-                          account: account,
-                          filePath: path,
-                          filename: picked?.name,
-                          title: titleCtrl.text.trim().isEmpty
-                              ? null
-                              : titleCtrl.text.trim(),
-                          description: descCtrl.text.trim().isEmpty
-                              ? null
-                              : descCtrl.text.trim(),
-                        );
-                        if (dialogContext.mounted) {
-                          Navigator.of(dialogContext).pop(true);
+              TextButton(
+                onPressed: uploading
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                key: const ValueKey('staff_file_upload_submit'),
+                onPressed: uploading
+                    ? null
+                    : () async {
+                        final path = pathCtrl.text.trim();
+                        if (path.isEmpty) {
+                          _showStaffSnack(
+                            context,
+                            'Pick or enter a file path.',
+                          );
+                          return;
                         }
-                      } catch (error) {
-                        if (context.mounted) {
-                          _showStaffSnack(context, _errorText(error));
+                        setDialogState(() => uploading = true);
+                        try {
+                          await _staffApi.uploadStaffFile(
+                            account: account,
+                            filePath: path,
+                            filename: picked?.name,
+                            title: titleCtrl.text.trim().isEmpty
+                                ? null
+                                : titleCtrl.text.trim(),
+                            description: descCtrl.text.trim().isEmpty
+                                ? null
+                                : descCtrl.text.trim(),
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop(true);
+                          }
+                        } catch (error) {
+                          if (context.mounted) {
+                            _showStaffSnack(context, _errorText(error));
+                          }
+                          if (dialogContext.mounted) {
+                            setDialogState(() => uploading = false);
+                          }
                         }
-                        if (dialogContext.mounted) {
-                          setDialogState(() => uploading = false);
-                        }
-                      }
-                    },
-              child: const Text('Upload'),
-            ),
-          ],
-        );
+                      },
+                child: const Text('Upload'),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -7120,56 +7017,52 @@ class _StaffFilesScreenState extends State<StaffFilesScreen> {
               children: [
                 TextField(
                   controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Title',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Title'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: descCtrl,
                   minLines: 2,
                   maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Description',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Description'),
                 ),
               ],
             ),
             actions: [
-            TextButton(
-              onPressed: saving
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      setDialogState(() => saving = true);
-                      try {
-                        await _staffApi.updateStaffFile(
-                          account: account,
-                          fileId: file.id,
-                          title: titleCtrl.text.trim(),
-                          description: descCtrl.text.trim(),
-                        );
-                        if (dialogContext.mounted) {
-                          Navigator.of(dialogContext).pop(true);
+              TextButton(
+                onPressed: saving
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setDialogState(() => saving = true);
+                        try {
+                          await _staffApi.updateStaffFile(
+                            account: account,
+                            fileId: file.id,
+                            title: titleCtrl.text.trim(),
+                            description: descCtrl.text.trim(),
+                          );
+                          if (dialogContext.mounted) {
+                            Navigator.of(dialogContext).pop(true);
+                          }
+                        } catch (error) {
+                          if (context.mounted) {
+                            _showStaffSnack(context, _errorText(error));
+                          }
+                          if (dialogContext.mounted) {
+                            setDialogState(() => saving = false);
+                          }
                         }
-                      } catch (error) {
-                        if (context.mounted) {
-                          _showStaffSnack(context, _errorText(error));
-                        }
-                        if (dialogContext.mounted) {
-                          setDialogState(() => saving = false);
-                        }
-                      }
-                    },
-              child: const Text('Save'),
-            ),
-          ],
-        );
+                      },
+                child: const Text('Save'),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -7236,6 +7129,7 @@ class _StaffFilesScreenState extends State<StaffFilesScreen> {
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                   itemCount: _files.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -7348,7 +7242,6 @@ class VoteTrendsScreen extends StatefulWidget {
     this.initialAccount,
     required this.apiClient,
     this.initialUser,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenPostId,
     this.onOpenUser,
@@ -7359,7 +7252,6 @@ class VoteTrendsScreen extends StatefulWidget {
   final SiteAccount? initialAccount;
   final E621ApiClient apiClient;
   final String? initialUser;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(int postId)? onOpenPostId;
   final void Function(String idOrName)? onOpenUser;
@@ -7369,7 +7261,8 @@ class VoteTrendsScreen extends StatefulWidget {
   State<VoteTrendsScreen> createState() => _VoteTrendsScreenState();
 }
 
-class _VoteTrendsScreenState extends State<VoteTrendsScreen> {
+class _VoteTrendsScreenState extends State<VoteTrendsScreen>
+    with AppScrollToTopStateMixin<VoteTrendsScreen> {
   CancelToken? _cancelToken;
   late final TextEditingController _userController;
   final _limitController = TextEditingController();
@@ -7474,21 +7367,13 @@ class _VoteTrendsScreenState extends State<VoteTrendsScreen> {
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     }
@@ -7693,6 +7578,7 @@ class _VoteTrendsScreenState extends State<VoteTrendsScreen> {
                 child: RefreshIndicator(
                   onRefresh: _runQuery,
                   child: ListView(
+                    controller: primaryScrollController,
                     padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                     children: [
                       if (uploaders.isNotEmpty) ...[
@@ -7854,14 +7740,12 @@ class TakedownWorkbenchScreen extends StatefulWidget {
     super.key,
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenPostId,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(int postId)? onOpenPostId;
 
@@ -7870,7 +7754,8 @@ class TakedownWorkbenchScreen extends StatefulWidget {
       _TakedownWorkbenchScreenState();
 }
 
-class _TakedownWorkbenchScreenState extends State<TakedownWorkbenchScreen> {
+class _TakedownWorkbenchScreenState extends State<TakedownWorkbenchScreen>
+    with AppScrollToTopStateMixin<TakedownWorkbenchScreen> {
   CancelToken? _cancelToken;
   String? _statusFilter = 'pending';
   final _vericodeController = TextEditingController();
@@ -7936,21 +7821,13 @@ class _TakedownWorkbenchScreenState extends State<TakedownWorkbenchScreen> {
     } on DioException catch (error) {
       if (CancelToken.isCancel(error) || !mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'BD Staff',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'BD Staff');
         _isLoading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'BD Staff',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'BD Staff');
         _isLoading = false;
       });
     }
@@ -8011,7 +7888,11 @@ class _TakedownWorkbenchScreenState extends State<TakedownWorkbenchScreen> {
                       label: Text(entry.$2),
                       selected: _statusFilter == entry.$1,
                       onSelected: (selected) {
-                        if (!selected || _statusFilter == entry.$1) return;
+                        if (_statusFilter == entry.$1) {
+                          scrollToTop();
+                          return;
+                        }
+                        if (!selected) return;
                         setState(() => _statusFilter = entry.$1);
                         _loadPage(1);
                       },
@@ -8031,6 +7912,7 @@ class _TakedownWorkbenchScreenState extends State<TakedownWorkbenchScreen> {
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           12,
@@ -8132,7 +8014,8 @@ class _TakedownDetailScreen extends StatefulWidget {
   State<_TakedownDetailScreen> createState() => _TakedownDetailScreenState();
 }
 
-class _TakedownDetailScreenState extends State<_TakedownDetailScreen> {
+class _TakedownDetailScreenState extends State<_TakedownDetailScreen>
+    with AppScrollToTopStateMixin<_TakedownDetailScreen> {
   late TakedownItem _takedown;
   final _addIdsController = TextEditingController();
   final _addTagsController = TextEditingController();
@@ -8389,6 +8272,7 @@ class _TakedownDetailScreenState extends State<_TakedownDetailScreen> {
           ],
         ),
         body: ListView(
+          controller: primaryScrollController,
           padding: const EdgeInsets.all(12),
           children: [
             Card(
@@ -8529,7 +8413,10 @@ class _TakedownDetailScreenState extends State<_TakedownDetailScreen> {
                         FilledButton.tonalIcon(
                           key: const ValueKey('takedown_add_tags_button'),
                           onPressed: _busy ? null : _addByTags,
-                          icon: const Icon(Icons.playlist_add_rounded, size: 18),
+                          icon: const Icon(
+                            Icons.playlist_add_rounded,
+                            size: 18,
+                          ),
                           label: const Text('Add by Tags'),
                         ),
                         if (_matchingCount != null)
@@ -8704,7 +8591,6 @@ class AdminGovernanceScreen extends StatefulWidget {
     required this.accountRepository,
     required this.apiClient,
     this.initialTabIndex = 0,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
     this.onOpenUser,
   });
@@ -8712,7 +8598,6 @@ class AdminGovernanceScreen extends StatefulWidget {
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
   final int initialTabIndex;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
   final void Function(String idOrName)? onOpenUser;
 
@@ -8721,9 +8606,16 @@ class AdminGovernanceScreen extends StatefulWidget {
 }
 
 class _AdminGovernanceScreenState extends State<AdminGovernanceScreen>
-    with SingleTickerProviderStateMixin {
+    with
+        SingleTickerProviderStateMixin,
+        AppScrollToTopStateMixin<AdminGovernanceScreen> {
+  final AppScrollToTopController _tabsScrollToTopController =
+      AppScrollToTopController();
   late final TabController _tabController;
   late int _activeTabIndex;
+
+  @override
+  bool scrollToTop() => _tabsScrollToTopController.scrollToTop();
 
   @override
   void initState() {
@@ -8782,6 +8674,7 @@ class _AdminGovernanceScreenState extends State<AdminGovernanceScreen>
               key: const ValueKey('admin_governance_segmented_bar'),
               selectedValue: _activeTabIndex,
               onSelected: _selectTab,
+              onReselected: (_) => scrollToTop(),
               options: const [
                 AppSegmentedPillOption(
                   value: 0,
@@ -8816,42 +8709,45 @@ class _AdminGovernanceScreenState extends State<AdminGovernanceScreen>
               ],
             ),
             Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  _AdminIpBansTab(
-                    accountRepository: widget.accountRepository,
-                    apiClient: widget.apiClient,
-                    isPreviewMode: widget.isPreviewMode,
-                  ),
-                  _AdminEmailBlacklistsTab(
-                    accountRepository: widget.accountRepository,
-                    apiClient: widget.apiClient,
-                    isPreviewMode: widget.isPreviewMode,
-                  ),
-                  _AdminSearchTrendsTab(
-                    accountRepository: widget.accountRepository,
-                    apiClient: widget.apiClient,
-                    isPreviewMode: widget.isPreviewMode,
-                  ),
-                  _AdminExceptionLogsTab(
-                    accountRepository: widget.accountRepository,
-                    apiClient: widget.apiClient,
-                    isPreviewMode: widget.isPreviewMode,
-                  ),
-                  _AdminIpAndAltListTab(
-                    accountRepository: widget.accountRepository,
-                    apiClient: widget.apiClient,
-                    isPreviewMode: widget.isPreviewMode,
-                    onOpenUser: widget.onOpenUser,
-                  ),
-                  _AdminNewsUpdatesTab(
-                    accountRepository: widget.accountRepository,
-                    apiClient: widget.apiClient,
-                    isPreviewMode: widget.isPreviewMode,
-                  ),
-                ],
+              child: AppScrollToTopScope(
+                controller: _tabsScrollToTopController,
+                child: TabBarView(
+                  controller: _tabController,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    _AdminIpBansTab(
+                      accountRepository: widget.accountRepository,
+                      apiClient: widget.apiClient,
+                      isActiveTab: _activeTabIndex == 0,
+                    ),
+                    _AdminEmailBlacklistsTab(
+                      accountRepository: widget.accountRepository,
+                      apiClient: widget.apiClient,
+                      isActiveTab: _activeTabIndex == 1,
+                    ),
+                    _AdminSearchTrendsTab(
+                      accountRepository: widget.accountRepository,
+                      apiClient: widget.apiClient,
+                      isActiveTab: _activeTabIndex == 2,
+                    ),
+                    _AdminExceptionLogsTab(
+                      accountRepository: widget.accountRepository,
+                      apiClient: widget.apiClient,
+                      isActiveTab: _activeTabIndex == 3,
+                    ),
+                    _AdminIpAndAltListTab(
+                      accountRepository: widget.accountRepository,
+                      apiClient: widget.apiClient,
+                      onOpenUser: widget.onOpenUser,
+                      isActiveTab: _activeTabIndex == 4,
+                    ),
+                    _AdminNewsUpdatesTab(
+                      accountRepository: widget.accountRepository,
+                      apiClient: widget.apiClient,
+                      isActiveTab: _activeTabIndex == 5,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -8867,19 +8763,23 @@ class _AdminIpBansTab extends StatefulWidget {
   const _AdminIpBansTab({
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
+    this.isActiveTab = true,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
+  final bool isActiveTab;
 
   @override
   State<_AdminIpBansTab> createState() => _AdminIpBansTabState();
 }
 
 class _AdminIpBansTabState extends State<_AdminIpBansTab>
-    with AutomaticKeepAliveClientMixin {
+    with
+        AutomaticKeepAliveClientMixin,
+        AppScrollToTopStateMixin<_AdminIpBansTab> {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
   CancelToken? _cancelToken;
   final _ipSearchCtrl = TextEditingController();
   List<IpBanEntry> _items = const [];
@@ -8942,11 +8842,7 @@ class _AdminIpBansTabState extends State<_AdminIpBansTab>
     } catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Admin',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Admin');
         _isLoading = false;
       });
     }
@@ -8982,9 +8878,7 @@ class _AdminIpBansTabState extends State<_AdminIpBansTab>
                 TextField(
                   key: const ValueKey('admin_ip_ban_reason_field'),
                   controller: reasonCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Reason'),
                 ),
               ],
             ),
@@ -9055,14 +8949,7 @@ class _AdminIpBansTabState extends State<_AdminIpBansTab>
       }
     } catch (error) {
       if (mounted) {
-        _showStaffSnack(
-          context,
-          _errorText(
-            error,
-            requiredRole: 'Admin',
-            isPreviewMode: widget.isPreviewMode,
-          ),
-        );
+        _showStaffSnack(context, _errorText(error, requiredRole: 'Admin'));
       }
     }
   }
@@ -9089,6 +8976,7 @@ class _AdminIpBansTabState extends State<_AdminIpBansTab>
           child: RefreshIndicator(
             onRefresh: () => _loadPage(_page),
             child: ListView.separated(
+              controller: primaryScrollController,
               padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
               itemCount: _items.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -9169,12 +9057,12 @@ class _AdminEmailBlacklistsTab extends StatefulWidget {
   const _AdminEmailBlacklistsTab({
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
+    this.isActiveTab = true,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
+  final bool isActiveTab;
 
   @override
   State<_AdminEmailBlacklistsTab> createState() =>
@@ -9182,7 +9070,11 @@ class _AdminEmailBlacklistsTab extends StatefulWidget {
 }
 
 class _AdminEmailBlacklistsTabState extends State<_AdminEmailBlacklistsTab>
-    with AutomaticKeepAliveClientMixin {
+    with
+        AutomaticKeepAliveClientMixin,
+        AppScrollToTopStateMixin<_AdminEmailBlacklistsTab> {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
   CancelToken? _cancelToken;
   final _domainCtrl = TextEditingController();
   List<EmailBlacklistEntry> _items = const [];
@@ -9245,11 +9137,7 @@ class _AdminEmailBlacklistsTabState extends State<_AdminEmailBlacklistsTab>
     } catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Admin',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Admin');
         _isLoading = false;
       });
     }
@@ -9285,9 +9173,7 @@ class _AdminEmailBlacklistsTabState extends State<_AdminEmailBlacklistsTab>
                 TextField(
                   key: const ValueKey('admin_email_blacklist_reason_field'),
                   controller: reasonCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Reason'),
                 ),
               ],
             ),
@@ -9360,14 +9246,7 @@ class _AdminEmailBlacklistsTabState extends State<_AdminEmailBlacklistsTab>
       }
     } catch (error) {
       if (mounted) {
-        _showStaffSnack(
-          context,
-          _errorText(
-            error,
-            requiredRole: 'Admin',
-            isPreviewMode: widget.isPreviewMode,
-          ),
-        );
+        _showStaffSnack(context, _errorText(error, requiredRole: 'Admin'));
       }
     }
   }
@@ -9394,6 +9273,7 @@ class _AdminEmailBlacklistsTabState extends State<_AdminEmailBlacklistsTab>
           child: RefreshIndicator(
             onRefresh: () => _loadPage(_page),
             child: ListView.separated(
+              controller: primaryScrollController,
               padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
               itemCount: _items.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -9405,9 +9285,8 @@ class _AdminEmailBlacklistsTabState extends State<_AdminEmailBlacklistsTab>
                   child: ListTile(
                     title: Text(
                       entry.domain,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.bodyLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
                       '${entry.reason} • Admin #${entry.creatorId}',
@@ -9469,19 +9348,23 @@ class _AdminSearchTrendsTab extends StatefulWidget {
   const _AdminSearchTrendsTab({
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
+    this.isActiveTab = true,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
+  final bool isActiveTab;
 
   @override
   State<_AdminSearchTrendsTab> createState() => _AdminSearchTrendsTabState();
 }
 
 class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
-    with AutomaticKeepAliveClientMixin {
+    with
+        AutomaticKeepAliveClientMixin,
+        AppScrollToTopStateMixin<_AdminSearchTrendsTab> {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
   bool _showBlacklist = false;
   List<SearchTrendHourlyEntry> _hourlies = const [];
   List<SearchTrendBlacklistEntry> _blacklists = const [];
@@ -9538,11 +9421,7 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
     } catch (error) {
       if (!mounted || gen != _hourliesGen) return;
       setState(() {
-        _hourliesError = _errorText(
-          error,
-          requiredRole: 'Admin',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _hourliesError = _errorText(error, requiredRole: 'Admin');
         _loadingHourlies = false;
       });
     }
@@ -9568,11 +9447,7 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
     } catch (error) {
       if (!mounted || gen != _blacklistsGen) return;
       setState(() {
-        _blacklistsError = _errorText(
-          error,
-          requiredRole: 'Admin',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _blacklistsError = _errorText(error, requiredRole: 'Admin');
         _loadingBlacklists = false;
       });
     }
@@ -9667,20 +9542,21 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
                     : () async {
                         setDialogState(() => saving = true);
                         try {
-                          final msg = await _staffApi.updateSearchTrendsSettings(
-                            account: account,
-                            trendsEnabled: enabled,
-                            trendsDisplayed: displayed,
-                            trendsMinToday: int.tryParse(
-                              minTodayCtrl.text.trim(),
-                            ),
-                            trendsMinDelta: int.tryParse(
-                              minDeltaCtrl.text.trim(),
-                            ),
-                            trendsMinRatio: double.tryParse(
-                              minRatioCtrl.text.trim(),
-                            ),
-                          );
+                          final msg = await _staffApi
+                              .updateSearchTrendsSettings(
+                                account: account,
+                                trendsEnabled: enabled,
+                                trendsDisplayed: displayed,
+                                trendsMinToday: int.tryParse(
+                                  minTodayCtrl.text.trim(),
+                                ),
+                                trendsMinDelta: int.tryParse(
+                                  minDeltaCtrl.text.trim(),
+                                ),
+                                trendsMinRatio: double.tryParse(
+                                  minRatioCtrl.text.trim(),
+                                ),
+                              );
                           if (dialogContext.mounted) {
                             Navigator.of(dialogContext).pop();
                           }
@@ -9724,17 +9600,13 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
                 TextField(
                   key: const ValueKey('admin_trend_blacklist_tag_field'),
                   controller: tagCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Tag',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Tag'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   key: const ValueKey('admin_trend_blacklist_reason_field'),
                   controller: reasonCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Reason'),
                 ),
               ],
             ),
@@ -9809,13 +9681,25 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
                 key: const ValueKey('admin_trends_hourly_chip'),
                 label: Text('Hourly (${_hourlies.length})'),
                 selected: !_showBlacklist,
-                onSelected: (_) => setState(() => _showBlacklist = false),
+                onSelected: (_) {
+                  if (!_showBlacklist) {
+                    scrollToTop();
+                    return;
+                  }
+                  setState(() => _showBlacklist = false);
+                },
               ),
               ChoiceChip(
                 key: const ValueKey('admin_trends_blacklist_chip'),
                 label: Text('Blacklist (${_blacklists.length})'),
                 selected: _showBlacklist,
-                onSelected: (_) => setState(() => _showBlacklist = true),
+                onSelected: (_) {
+                  if (_showBlacklist) {
+                    scrollToTop();
+                    return;
+                  }
+                  setState(() => _showBlacklist = true);
+                },
               ),
             ],
           ),
@@ -9825,8 +9709,9 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
             children: [
               ListingStateBody(
                 isLoading: isLoadingActive,
-                isEmpty:
-                    _showBlacklist ? _blacklists.isEmpty : _hourlies.isEmpty,
+                isEmpty: _showBlacklist
+                    ? _blacklists.isEmpty
+                    : _hourlies.isEmpty,
                 error: activeError,
                 emptyLabel: _showBlacklist
                     ? 'No blacklisted trend tags.'
@@ -9836,6 +9721,7 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
                   onRefresh: activeReload,
                   child: _showBlacklist
                       ? ListView.separated(
+                          controller: primaryScrollController,
                           padding: EdgeInsets.fromLTRB(
                             12,
                             12,
@@ -9876,7 +9762,6 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
                                           _errorText(
                                             error,
                                             requiredRole: 'Admin',
-                                            isPreviewMode: widget.isPreviewMode,
                                           ),
                                         );
                                       }
@@ -9892,6 +9777,7 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
                           },
                         )
                       : ListView.separated(
+                          controller: primaryScrollController,
                           padding: EdgeInsets.fromLTRB(
                             12,
                             12,
@@ -9926,9 +9812,10 @@ class _AdminSearchTrendsTabState extends State<_AdminSearchTrendsTab>
                 ),
               ),
               Positioned(
-                left: 0,
+                left: shouldDockFloatingActionsTopRight(context) ? null : 0,
                 right: 0,
-                bottom: 0,
+                top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+                bottom: shouldDockFloatingActionsTopRight(context) ? null : 0,
                 child: ListingFloatingBottomActions(
                   createButton: _showBlacklist
                       ? ListingCreateButton(
@@ -9974,19 +9861,23 @@ class _AdminExceptionLogsTab extends StatefulWidget {
   const _AdminExceptionLogsTab({
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
+    this.isActiveTab = true,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
+  final bool isActiveTab;
 
   @override
   State<_AdminExceptionLogsTab> createState() => _AdminExceptionLogsTabState();
 }
 
 class _AdminExceptionLogsTabState extends State<_AdminExceptionLogsTab>
-    with AutomaticKeepAliveClientMixin {
+    with
+        AutomaticKeepAliveClientMixin,
+        AppScrollToTopStateMixin<_AdminExceptionLogsTab> {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
   CancelToken? _cancelToken;
   final _codeCtrl = TextEditingController();
   final _classCtrl = TextEditingController();
@@ -10055,11 +9946,7 @@ class _AdminExceptionLogsTabState extends State<_AdminExceptionLogsTab>
     } catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Admin',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Admin');
         _isLoading = false;
       });
     }
@@ -10111,9 +9998,9 @@ class _AdminExceptionLogsTabState extends State<_AdminExceptionLogsTab>
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           TextButton(
-                            onPressed: () => Navigator.of(
-                              sheetContext,
-                            ).pop((cls: '', user: '')),
+                            onPressed: () =>
+                                Navigator.of(sheetContext)
+                                    .pop((cls: '', user: '')),
                             child: const Text('Clear'),
                           ),
                           const SizedBox(width: 8),
@@ -10194,6 +10081,7 @@ class _AdminExceptionLogsTabState extends State<_AdminExceptionLogsTab>
                 child: RefreshIndicator(
                   onRefresh: () => _loadPage(_page),
                   child: ListView.separated(
+                    controller: primaryScrollController,
                     padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                     itemCount: _logs.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -10300,21 +10188,25 @@ class _AdminIpAndAltListTab extends StatefulWidget {
   const _AdminIpAndAltListTab({
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
     this.onOpenUser,
+    this.isActiveTab = true,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
   final void Function(String idOrName)? onOpenUser;
+  final bool isActiveTab;
 
   @override
   State<_AdminIpAndAltListTab> createState() => _AdminIpAndAltListTabState();
 }
 
 class _AdminIpAndAltListTabState extends State<_AdminIpAndAltListTab>
-    with AutomaticKeepAliveClientMixin {
+    with
+        AutomaticKeepAliveClientMixin,
+        AppScrollToTopStateMixin<_AdminIpAndAltListTab> {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
   final _searchCtrl = TextEditingController();
   final _userNameCtrl = TextEditingController();
   final _ipAddrCtrl = TextEditingController();
@@ -10415,9 +10307,9 @@ class _AdminIpAndAltListTabState extends State<_AdminIpAndAltListTab>
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           TextButton(
-                            onPressed: () => Navigator.of(
-                              sheetContext,
-                            ).pop((user: '', ip: '')),
+                            onPressed: () =>
+                                Navigator.of(sheetContext)
+                                    .pop((user: '', ip: '')),
                             child: const Text('Clear'),
                           ),
                           const SizedBox(width: 8),
@@ -10481,11 +10373,7 @@ class _AdminIpAndAltListTabState extends State<_AdminIpAndAltListTab>
     } catch (error) {
       if (!mounted || gen != _ipsGen) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Admin',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Admin');
         _loadingIps = false;
       });
     }
@@ -10509,11 +10397,7 @@ class _AdminIpAndAltListTabState extends State<_AdminIpAndAltListTab>
     } catch (error) {
       if (!mounted || gen != _altsGen) return;
       setState(() {
-        _altError = _errorText(
-          error,
-          requiredRole: 'Admin',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _altError = _errorText(error, requiredRole: 'Admin');
         _loadingAlts = false;
       });
     }
@@ -10559,6 +10443,7 @@ class _AdminIpAndAltListTabState extends State<_AdminIpAndAltListTab>
                   }
                 },
                 child: ListView(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                   children: [
                     const AppSectionHeader(
@@ -10716,19 +10601,23 @@ class _AdminNewsUpdatesTab extends StatefulWidget {
   const _AdminNewsUpdatesTab({
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
+    this.isActiveTab = true,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
+  final bool isActiveTab;
 
   @override
   State<_AdminNewsUpdatesTab> createState() => _AdminNewsUpdatesTabState();
 }
 
 class _AdminNewsUpdatesTabState extends State<_AdminNewsUpdatesTab>
-    with AutomaticKeepAliveClientMixin {
+    with
+        AutomaticKeepAliveClientMixin,
+        AppScrollToTopStateMixin<_AdminNewsUpdatesTab> {
+  @override
+  bool get isScrollToTopActive => mounted && widget.isActiveTab;
   List<NewsUpdateItem> _news = const [];
   bool _isLoading = true;
   String? _error;
@@ -10784,11 +10673,7 @@ class _AdminNewsUpdatesTabState extends State<_AdminNewsUpdatesTab>
     } catch (error) {
       if (!mounted || gen != _loadGen) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Admin',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Admin');
         _isLoading = false;
       });
     }
@@ -10898,14 +10783,7 @@ class _AdminNewsUpdatesTabState extends State<_AdminNewsUpdatesTab>
       }
     } catch (error) {
       if (mounted) {
-        _showStaffSnack(
-          context,
-          _errorText(
-            error,
-            requiredRole: 'Admin',
-            isPreviewMode: widget.isPreviewMode,
-          ),
-        );
+        _showStaffSnack(context, _errorText(error, requiredRole: 'Admin'));
       }
     }
   }
@@ -10934,6 +10812,7 @@ class _AdminNewsUpdatesTabState extends State<_AdminNewsUpdatesTab>
           child: RefreshIndicator(
             onRefresh: () => _loadPage(_page),
             child: ListView.separated(
+              controller: primaryScrollController,
               padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
               itemCount: _news.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -10984,9 +10863,10 @@ class _AdminNewsUpdatesTabState extends State<_AdminNewsUpdatesTab>
           ),
         ),
         Positioned(
-          left: 0,
+          left: shouldDockFloatingActionsTopRight(context) ? null : 0,
           right: 0,
-          bottom: 0,
+          top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+          bottom: shouldDockFloatingActionsTopRight(context) ? null : 0,
           child: ListingFloatingBottomActions(
             pager: ListingPagerBar(
               page: _page,
@@ -11024,20 +10904,19 @@ class _AutomodDmailsScreen extends StatefulWidget {
   const _AutomodDmailsScreen({
     required this.accountRepository,
     required this.apiClient,
-    this.isPreviewMode = false,
     this.onOpenAccountSwitcher,
   });
 
   final AccountRepository accountRepository;
   final E621ApiClient apiClient;
-  final bool isPreviewMode;
   final VoidCallback? onOpenAccountSwitcher;
 
   @override
   State<_AutomodDmailsScreen> createState() => _AutomodDmailsScreenState();
 }
 
-class _AutomodDmailsScreenState extends State<_AutomodDmailsScreen> {
+class _AutomodDmailsScreenState extends State<_AutomodDmailsScreen>
+    with AppScrollToTopStateMixin<_AutomodDmailsScreen> {
   CancelToken? _cancelToken;
   final _titleController = TextEditingController();
   final _toNameController = TextEditingController();
@@ -11107,11 +10986,7 @@ class _AutomodDmailsScreenState extends State<_AutomodDmailsScreen> {
     } catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
-        _error = _errorText(
-          error,
-          requiredRole: 'Staff+',
-          isPreviewMode: widget.isPreviewMode,
-        );
+        _error = _errorText(error, requiredRole: 'Staff+');
         _isLoading = false;
       });
     }
@@ -11156,7 +11031,8 @@ class _AutomodDmailsScreenState extends State<_AutomodDmailsScreen> {
                   children: [
                     TextButton(
                       onPressed: () =>
-                          Navigator.of(sheetContext).pop((toName: '', body: '')),
+                          Navigator.of(sheetContext)
+                              .pop((toName: '', body: '')),
                       child: const Text('Clear'),
                     ),
                     const SizedBox(width: 8),
@@ -11226,9 +11102,7 @@ class _AutomodDmailsScreenState extends State<_AutomodDmailsScreen> {
                       ),
                     if (_messageController.text.trim().isNotEmpty)
                       InputChip(
-                        label: Text(
-                          'Body: ${_messageController.text.trim()}',
-                        ),
+                        label: Text('Body: ${_messageController.text.trim()}'),
                         onPressed: _openFilterSheet,
                         onDeleted: () {
                           setState(() => _messageController.clear());
@@ -11250,6 +11124,7 @@ class _AutomodDmailsScreenState extends State<_AutomodDmailsScreen> {
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           16,
                           12,
@@ -11628,19 +11503,7 @@ void _showStaffSnack(BuildContext context, String message) {
     ..showSnackBar(SnackBar(content: Text(message)));
 }
 
-bool _isPreviewPermissions(
-  UserPermissions? perms, [
-  UserPermissionsController? controller,
-]) {
-  return (controller?.staffPreviewOverride ?? false) ||
-      (perms?.levelString.contains('Preview') ?? false);
-}
-
-String _errorText(
-  Object error, {
-  String? requiredRole,
-  bool isPreviewMode = false,
-}) {
+String _errorText(Object error, {String? requiredRole}) {
   int? statusCode;
   String fallback;
   if (error is ApiException) {
@@ -11664,12 +11527,9 @@ String _errorText(
 
   if (statusCode == 403) {
     final role = requiredRole ?? 'e621 Staff+';
-    final previewNote = isPreviewMode
-        ? ' Staff Preview Mode lets you browse the UI, but the server requires '
-              'real $role permissions.'
-        : ' Your current e621/e926 account does not have $role server '
-              'permissions.';
-    return 'Access denied (403): $role permissions are required.$previewNote';
+    return 'Access denied (403): $role permissions are required. '
+        'Your current e621/e926 account does not have $role server '
+        'permissions.';
   }
   return fallback;
 }

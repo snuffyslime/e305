@@ -13,6 +13,7 @@ import '../../data/accounts/site_account.dart';
 import '../../data/accounts/user_permissions.dart';
 import '../../data/ai_tagger/ai_tagger_service.dart';
 import '../../data/api/e621_api_client.dart';
+import '../../data/cache/image_cache_service.dart';
 import '../../data/community/sets_and_pools_api.dart';
 import '../../data/feed/feed_engine.dart';
 import '../../data/feed/user_signal_store.dart';
@@ -190,6 +191,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
   late Listenable _pageListenable;
   late Listenable _pageViewListenable;
   final Map<int, _PostPageKeyboardHandle> _pageKeyboardHandles = {};
+  final Map<int, PostVideoResumePosition> _videoPositions = {};
   late String _activeSearchQuery;
   String? _lastAccountId;
 
@@ -264,7 +266,8 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
       postDownloadQueue: widget.postDownloadQueue,
       viewHistoryRepository: widget.viewHistoryRepository,
       userSignalStore: widget.userSignalStore,
-      shouldRecordView: () => widget.settingsRepository.settings.markViewedOnOpen,
+      shouldRecordView: () =>
+          widget.settingsRepository.settings.markViewedOnOpen,
       onPostUpdated: widget.onPostUpdated,
     );
     _postCountNotifier = ValueNotifier<int>(_controller.posts.length);
@@ -732,7 +735,11 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
 
       try {
         await precacheImage(
-          CachedPostImage.providerFor(url, cacheWidth: cacheWidth),
+          CachedPostImage.providerFor(
+            url,
+            cacheWidth: cacheWidth,
+            priority: ImageFetchPriority.low,
+          ),
           context,
           onError: (_, _) {
             _precachedUrls.remove(cacheKey);
@@ -826,10 +833,9 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
 
       // Hydrate newly prefetched details, uploader names, related posts, and
       // notes into controller & state so swiping shows all info on Frame 0!
-      _controller.hydrateCachedPosts(
-        [for (final p in toPrefetch) p.id],
-        notify: !_isPageViewScrolling,
-      );
+      _controller.hydrateCachedPosts([
+        for (final p in toPrefetch) p.id,
+      ], notify: !_isPageViewScrolling);
       var anyNewNotes = false;
       for (final post in toPrefetch) {
         if (!_fetchedNotesPostIds.contains(post.id) &&
@@ -1217,8 +1223,8 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
       apiClient: widget.apiClient,
       account: account,
       idOrName: artistName,
-      isStaff: _currentPermissions.isStaff || _isStaffPreviewEnabled,
-      isAdmin: _currentPermissions.isAdmin || _isStaffPreviewEnabled,
+      isStaff: _currentPermissions.isStaff,
+      isAdmin: _currentPermissions.isAdmin,
       onSearchPosts: _handleTagSearchNavigation,
       onOpenWiki: _openWikiArticle,
       onOpenPostId: _openPostById,
@@ -1539,7 +1545,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
       apiClient: widget.apiClient,
       account: account,
       postId: postId,
-      isAdmin: _currentPermissions.isAdmin || _isStaffPreviewEnabled,
+      isAdmin: _currentPermissions.isAdmin,
       onTapTag: _handleTagSearchNavigation,
       onOpenPostId: _openPostById,
       onOpenUser: (username) => _openUserProfile(username, null),
@@ -1611,8 +1617,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
         builder: (_) => AppealsScreen(
           apiClient: widget.apiClient,
           account: account,
-          isJanitorPlus:
-              _currentPermissions.isJanitorPlus || _isStaffPreviewEnabled,
+          isJanitorPlus: _currentPermissions.isJanitorPlus,
           onOpenPostId: _openPostById,
           onOpenUser: (username) => _openUserProfile(username, null),
         ),
@@ -1845,9 +1850,11 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
   }
 
   Future<void> _handleToggleFavorite(int postId) async {
+    final settings = widget.settingsRepository.settings;
     final outcome = await _controller.toggleFavorite(
       postId,
-      upvoteOnFavorite: widget.settingsRepository.settings.upvoteOnFavorite,
+      upvoteOnFavorite: settings.upvoteOnFavorite,
+      downloadOnFavorite: settings.downloadOnFavorite,
     );
     if (!mounted) return;
     _handleActionOutcome(outcome);
@@ -1872,6 +1879,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
         final outcome = await _controller.toggleFavorite(
           postId,
           upvoteOnFavorite: settings.upvoteOnFavorite,
+          downloadOnFavorite: settings.downloadOnFavorite,
         );
         if (!mounted) return;
         if (outcome.status == PostActionStatus.ok && outcome.message != null) {
@@ -1915,13 +1923,9 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
         tagDatabaseRepository: widget.tagDatabaseRepository,
       );
 
-  // TODO(pre-release): Remove temporary staff UI preview before publishing.
-  bool get _isStaffPreviewEnabled =>
-      widget.permissionsController?.staffPreviewOverride == true;
-
   Future<void> _handleEditPost(int postId) async {
     final account = widget.accountRepository.activeAccount;
-    if (account == null || (account.isAnonymous && !_isStaffPreviewEnabled)) {
+    if (account == null || account.isAnonymous) {
       _handleActionOutcome(
         const PostActionOutcome(
           PostActionStatus.requiresAuth,
@@ -1973,7 +1977,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
 
   Future<void> _handleEditTagCategories(int postId) async {
     final account = widget.accountRepository.activeAccount;
-    if (account == null || (account.isAnonymous && !_isStaffPreviewEnabled)) {
+    if (account == null || account.isAnonymous) {
       _handleActionOutcome(
         const PostActionOutcome(
           PostActionStatus.requiresAuth,
@@ -2091,10 +2095,9 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop((
-                  reason: selectedReason,
-                  note: messageController.text,
-                )),
+                onPressed: () => Navigator.of(
+                  dialogContext,
+                ).pop((reason: selectedReason, note: messageController.text)),
                 child: const Text('Disapprove'),
               ),
             ],
@@ -2125,12 +2128,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
 
     final result =
         await showDialog<
-          ({
-            String reason,
-            bool moveFavorites,
-            bool copySources,
-            bool copyTags,
-          })
+          ({String reason, bool moveFavorites, bool copySources, bool copyTags})
         >(
           context: context,
           builder: (dialogContext) => DialogControllerScope(
@@ -2194,8 +2192,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
                       final trimmed = reasonController.text.trim();
                       if (trimmed.isEmpty) {
                         setDialogState(
-                          () =>
-                              reasonError = 'Please enter a deletion reason.',
+                          () => reasonError = 'Please enter a deletion reason.',
                         );
                         return;
                       }
@@ -2351,8 +2348,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
     final canOpenMoreStaffActions =
         canApprovePosts ||
         _currentPermissions.isJanitorPlus ||
-        _currentPermissions.isAdmin ||
-        _isStaffPreviewEnabled;
+        _currentPermissions.isAdmin;
     final detail = _controller.detailFor(post.id);
     final isVideo = detail?.isVideo ?? post.isVideo;
     final isActivePage = index == _activePageIndexNotifier.value;
@@ -2387,14 +2383,17 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
       leftHandedMode: settings.leftHandedMode,
       autoRotateWidescreenVideos: settings.autoRotateWidescreenVideos,
       autoRotateWidescreenImages: settings.autoRotateWidescreenImages,
+      videoLongPressSpeed: settings.videoLongPressSpeed,
       confirmRemoveFromPool: settings.confirmRemoveFromPool,
-      resolution: settings.effectiveViewerResolution(isMobileData: isMobileData),
+      resolution: settings.effectiveViewerResolution(
+        isMobileData: isMobileData,
+      ),
       gridResolution: settings.effectiveGridResolution(
         isMobileData: isMobileData,
       ),
       hasDoubleTapAction: settings.doubleTapAction != DoubleTapAction.none,
       isSignedIn: isSignedIn,
-      canEditTagCategories: isSignedIn || _isStaffPreviewEnabled,
+      canEditTagCategories: isSignedIn,
       canModeratePost: canApprovePosts,
       canOpenMoreStaffActions: canOpenMoreStaffActions,
       account: activeAccount,
@@ -2502,7 +2501,9 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
       return true;
     }
     if (key == LogicalKeyboardKey.keyJ) {
-      if (isVideo && handle != null && handle.videoController.hasAttachedPlayer) {
+      if (isVideo &&
+          handle != null &&
+          handle.videoController.hasAttachedPlayer) {
         unawaited(
           handle.videoController.seekRelative(const Duration(seconds: -5)),
         );
@@ -2511,7 +2512,9 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
       return false;
     }
     if (key == LogicalKeyboardKey.keyL) {
-      if (isVideo && handle != null && handle.videoController.hasAttachedPlayer) {
+      if (isVideo &&
+          handle != null &&
+          handle.videoController.hasAttachedPlayer) {
         unawaited(
           handle.videoController.seekRelative(const Duration(seconds: 5)),
         );
@@ -2535,14 +2538,18 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
       return true;
     }
     if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.keyK) {
-      if (isVideo && handle != null && handle.videoController.hasAttachedPlayer) {
+      if (isVideo &&
+          handle != null &&
+          handle.videoController.hasAttachedPlayer) {
         unawaited(handle.videoController.togglePlayPause());
         return true;
       }
       return false;
     }
     if (key == LogicalKeyboardKey.keyM) {
-      if (isVideo && handle != null && handle.videoController.hasAttachedPlayer) {
+      if (isVideo &&
+          handle != null &&
+          handle.videoController.hasAttachedPlayer) {
         unawaited(handle.videoController.toggleMute());
         return true;
       }
@@ -2593,9 +2600,7 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
       return true;
     }
     if (key == LogicalKeyboardKey.keyY) {
-      unawaited(
-        _copyToClipboard('Post link', _controller.postUrlFor(post.id)),
-      );
+      unawaited(_copyToClipboard('Post link', _controller.postUrlFor(post.id)));
       return true;
     }
     if (key == LogicalKeyboardKey.keyA) {
@@ -2668,7 +2673,9 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
                       itemBuilder: (context, index) {
                         final post = _controller.posts[index];
                         return RepaintBoundary(
-                          key: ValueKey('post_page_repaint_boundary_${post.id}'),
+                          key: ValueKey(
+                            'post_page_repaint_boundary_${post.id}',
+                          ),
                           child: _PostViewerPageScope(
                             key: ValueKey('post_page_scope_${post.id}'),
                             listenable: _pageListenable,
@@ -2678,194 +2685,218 @@ class _PostViewerScreenState extends State<PostViewerScreen> {
                               return ExcludeFocus(
                                 excluding: !snapshot.isActive,
                                 child: _PostViewerPage(
-                                key: ValueKey('post_page_${snapshot.postId}'),
-                                isWide: snapshot.isWide,
-                                leftHandedMode: snapshot.leftHandedMode,
-                                autoRotateWidescreenVideos:
-                                    snapshot.autoRotateWidescreenVideos,
-                                autoRotateWidescreenImages:
-                                    snapshot.autoRotateWidescreenImages,
-                                confirmRemoveFromPool:
-                                    snapshot.confirmRemoveFromPool,
-                                onNeverAskRemoveFromPoolAgain: () => unawaited(
-                                  widget.settingsRepository
-                                      .setConfirmRemoveFromPool(false),
-                                ),
-                                isActive: snapshot.isActive,
-                                isSettled: snapshot.isSettled,
-                                deferSuggestionsFetch:
-                                    snapshot.deferSuggestionsFetch,
-                                heroTag: snapshot.heroTag,
-                            onMediaZoomChanged: (zoomed) {
-                              if (_isMediaZoomed != zoomed && mounted) {
-                                _isMediaZoomed = zoomed;
-                                _isMediaZoomedNotifier.value = zoomed;
-                              }
-                            },
-                            hasPrevious: snapshot.hasPrevious,
-                            hasNext: snapshot.hasNext,
-                            onPrevious: () => _goToIndex(index - 1),
-                            onNext: () => _goToIndex(index + 1),
-                            onScrollSwitchPost:
-                                (snapshot.hasPrevious || snapshot.hasNext)
-                                ? _handleMediaScrollSwitch
-                                : null,
-                            summary: snapshot.summary,
-                            detail: snapshot.detail,
-                            isLoadingDetail: snapshot.isLoadingDetail,
-                            detailError: snapshot.detailError,
-                            onRetryDetail: () => _controller.loadPost(
-                              snapshot.postId,
-                              forceRefresh: true,
-                            ),
-                            relatedState: snapshot.relatedState,
-                            uploaderName: snapshot.uploaderName,
-                            ourVote: snapshot.ourVote,
-                            isVoting: snapshot.isVoting,
-                            isTogglingFavorite: snapshot.isTogglingFavorite,
-                            resolution: snapshot.resolution,
-                            gridResolution: snapshot.gridResolution,
-                            videoPlayerBuilder: widget.videoPlayerBuilder,
-                            downloadStatesListenable:
-                                _controller.downloadStatesListenable,
-                            canDownload: snapshot.canDownload,
-                            onShare: () => _handleSharePost(snapshot.postId),
-                            onCopyLink: () => _copyToClipboard(
-                              'Post link',
-                              _controller.postUrlFor(snapshot.postId),
-                            ),
-                            onEdit: () => _handleEditPost(snapshot.postId),
-                            onNotInterested: widget.onDismissFromFeed != null
-                                ? () => _handleNotInterested(snapshot.postId)
-                                : null,
-                            onDismissViewer: () =>
-                                Navigator.of(context).maybePop(),
-                            onUpvote: () => _handleVote(snapshot.postId, 1),
-                            onDownvote: () => _handleVote(snapshot.postId, -1),
-                            onToggleFavorite: () =>
-                                _handleToggleFavorite(snapshot.postId),
-                            onDownload: () => _handleDownload(snapshot.postId),
-                            onDoubleTapMedia: snapshot.hasDoubleTapAction
-                                ? () => _handleDoubleTap(snapshot.postId)
-                                : null,
-                            onOpenFullscreen:
-                                ({required autoRotateIfWidescreen}) =>
-                                    unawaited(
-                                      _openFullscreenGalleryForPost(
-                                        snapshot.postId,
-                                        autoRotateIfWidescreen:
-                                            autoRotateIfWidescreen,
+                                  key: ValueKey('post_page_${snapshot.postId}'),
+                                  isWide: snapshot.isWide,
+                                  leftHandedMode: snapshot.leftHandedMode,
+                                  autoRotateWidescreenVideos:
+                                      snapshot.autoRotateWidescreenVideos,
+                                  autoRotateWidescreenImages:
+                                      snapshot.autoRotateWidescreenImages,
+                                  videoLongPressSpeed:
+                                      snapshot.videoLongPressSpeed,
+                                  confirmRemoveFromPool:
+                                      snapshot.confirmRemoveFromPool,
+                                  onNeverAskRemoveFromPoolAgain: () =>
+                                      unawaited(
+                                        widget.settingsRepository
+                                            .setConfirmRemoveFromPool(false),
                                       ),
-                                    ),
-                            onEditTagCategories: snapshot.canEditTagCategories
-                                ? () =>
-                                      _handleEditTagCategories(snapshot.postId)
-                                : null,
-                            canModeratePost: snapshot.canModeratePost,
-                            isModerating: snapshot.isModerating,
-                            onApprovePost: () =>
-                                _handleApprovePost(snapshot.postId),
-                            onUnapprovePost: () =>
-                                _handleUnapprovePost(snapshot.postId),
-                            onDisapprovePost: () =>
-                                _handleDisapprovePost(snapshot.postId),
-                            onDeletePost: () =>
-                                _handleDeletePost(snapshot.postId),
-                            onUndeletePost: () =>
-                                _handleUndeletePost(snapshot.postId),
-                            onOpenInBrowser: () => _openExternalUrl(
-                              _controller.postUrlFor(snapshot.postId),
-                            ),
-                            onTagTap: (tag) {
-                              if (widget.onTagSelected != null) {
-                                widget.onTagSelected!(tag);
-                              } else {
-                                _copyToClipboard('Tag', tag);
-                              }
-                            },
-                            onTagDoubleTap: _handleTagDoubleTap,
-                            onTagLongPress: (tag) =>
-                                _handleTagLongPress(snapshot.postId, tag),
-                            onOpenRelatedPost: _openRelatedPost,
-                            onOpenSuggestedPost: _openSuggestedPost,
-                            feedEngine: widget.enableSuggestionsStrip
-                                ? widget.feedEngine
-                                : null,
-                            suggestionsCache: _suggestionsCache,
-                            onOpenSourceUrl: _openExternalUrl,
-                            onCopyText: _copyToClipboard,
-                            // Wave 1–6 wiring
-                            account: snapshot.account,
-                            apiClient: widget.apiClient,
-                            storageService: _storageService,
-                            notes: snapshot.notes,
-                            showNotes: snapshot.showNotes,
-                            comicReadingMode: snapshot.comicReadingMode,
-                            isEditingNotes: snapshot.isEditingNotes,
-                            selectedNoteId: snapshot.selectedNoteId,
-                            feedReasonTags: snapshot.feedReasonTags,
-                            onSelectNote: (note) {
-                              if (!mounted) return;
-                              _selectedNoteId = note?.id;
-                              _notesUiNotifier.notify();
-                            },
-                            onNoteMovedOrResized: _handleNoteMovedOrResized,
-                            onNotesChanged: (nextNotes) {
-                              if (!mounted) return;
-                              _storeNotes(snapshot.postId, nextNotes);
-                              _notesUiNotifier.notify();
-                            },
-                            onToggleShowNotes: (value) {
-                              if (!mounted) return;
-                              _showNotes = value;
-                              _notesUiNotifier.notify();
-                            },
-                            onToggleComicReadingMode: (value) {
-                              if (!mounted) return;
-                              _comicReadingMode = value;
-                              _notesUiNotifier.notify();
-                            },
-                            onOpenUrl: widget.urlLauncher,
-                            onOpenPool: _openPool,
-                            onOpenPoolId: _openPoolById,
-                            onOpenPostId: _openPostById,
-                            onOpenUser: _openUserProfile,
-                            onOpenArtistProfile: _openArtistProfile,
-                            onOpenWiki: _openWikiArticle,
-                            onSaveToSet: () =>
-                                _handleSaveToSet(snapshot.postId),
-                            onReverseSearch: () =>
-                                _handleReverseSearch(snapshot.postId),
-                            onOpenAppeals: _handleOpenAppeals,
-                            onSetAsAvatar: () =>
-                                _handleSetAsAvatar(snapshot.postId),
-                            onOpenFavoriters: () =>
-                                _handleOpenFavoriters(snapshot.postId),
-                            onOpenMoreStaffActions:
-                                snapshot.canOpenMoreStaffActions
-                                ? () =>
-                                      _handleOpenMoreStaffActions(snapshot.postId)
-                                : null,
-                            onPostMutated: () {
-                              unawaited(
-                                _controller.loadPost(
-                                  snapshot.postId,
-                                  forceRefresh: true,
+                                  isActive: snapshot.isActive,
+                                  isSettled: snapshot.isSettled,
+                                  deferSuggestionsFetch:
+                                      snapshot.deferSuggestionsFetch,
+                                  heroTag: snapshot.heroTag,
+                                  onMediaZoomChanged: (zoomed) {
+                                    if (_isMediaZoomed != zoomed && mounted) {
+                                      _isMediaZoomed = zoomed;
+                                      _isMediaZoomedNotifier.value = zoomed;
+                                    }
+                                  },
+                                  hasPrevious: snapshot.hasPrevious,
+                                  hasNext: snapshot.hasNext,
+                                  onPrevious: () => _goToIndex(index - 1),
+                                  onNext: () => _goToIndex(index + 1),
+                                  onScrollSwitchPost:
+                                      (snapshot.hasPrevious || snapshot.hasNext)
+                                      ? _handleMediaScrollSwitch
+                                      : null,
+                                  summary: snapshot.summary,
+                                  detail: snapshot.detail,
+                                  isLoadingDetail: snapshot.isLoadingDetail,
+                                  detailError: snapshot.detailError,
+                                  onRetryDetail: () => _controller.loadPost(
+                                    snapshot.postId,
+                                    forceRefresh: true,
+                                  ),
+                                  relatedState: snapshot.relatedState,
+                                  uploaderName: snapshot.uploaderName,
+                                  ourVote: snapshot.ourVote,
+                                  isVoting: snapshot.isVoting,
+                                  isTogglingFavorite:
+                                      snapshot.isTogglingFavorite,
+                                  resolution: snapshot.resolution,
+                                  gridResolution: snapshot.gridResolution,
+                                  videoPlayerBuilder: widget.videoPlayerBuilder,
+                                  videoResumePosition:
+                                      (snapshot.detail?.isVideo ??
+                                          snapshot.summary.isVideo)
+                                      ? _videoPositions.putIfAbsent(
+                                          snapshot.postId,
+                                          PostVideoResumePosition.new,
+                                        )
+                                      : null,
+                                  downloadStatesListenable:
+                                      _controller.downloadStatesListenable,
+                                  canDownload: snapshot.canDownload,
+                                  onShare: () =>
+                                      _handleSharePost(snapshot.postId),
+                                  onCopyLink: () => _copyToClipboard(
+                                    'Post link',
+                                    _controller.postUrlFor(snapshot.postId),
+                                  ),
+                                  onEdit: () =>
+                                      _handleEditPost(snapshot.postId),
+                                  onNotInterested:
+                                      widget.onDismissFromFeed != null
+                                      ? () => _handleNotInterested(
+                                          snapshot.postId,
+                                        )
+                                      : null,
+                                  onDismissViewer: () =>
+                                      Navigator.of(context).maybePop(),
+                                  onUpvote: () =>
+                                      _handleVote(snapshot.postId, 1),
+                                  onDownvote: () =>
+                                      _handleVote(snapshot.postId, -1),
+                                  onToggleFavorite: () =>
+                                      _handleToggleFavorite(snapshot.postId),
+                                  onDownload: () =>
+                                      _handleDownload(snapshot.postId),
+                                  onDoubleTapMedia: snapshot.hasDoubleTapAction
+                                      ? () => _handleDoubleTap(snapshot.postId)
+                                      : null,
+                                  onOpenFullscreen:
+                                      ({required autoRotateIfWidescreen}) =>
+                                          unawaited(
+                                            _openFullscreenGalleryForPost(
+                                              snapshot.postId,
+                                              autoRotateIfWidescreen:
+                                                  autoRotateIfWidescreen,
+                                            ),
+                                          ),
+                                  onEditTagCategories:
+                                      snapshot.canEditTagCategories
+                                      ? () => _handleEditTagCategories(
+                                          snapshot.postId,
+                                        )
+                                      : null,
+                                  canModeratePost: snapshot.canModeratePost,
+                                  isModerating: snapshot.isModerating,
+                                  onApprovePost: () =>
+                                      _handleApprovePost(snapshot.postId),
+                                  onUnapprovePost: () =>
+                                      _handleUnapprovePost(snapshot.postId),
+                                  onDisapprovePost: () =>
+                                      _handleDisapprovePost(snapshot.postId),
+                                  onDeletePost: () =>
+                                      _handleDeletePost(snapshot.postId),
+                                  onUndeletePost: () =>
+                                      _handleUndeletePost(snapshot.postId),
+                                  onOpenInBrowser: () => _openExternalUrl(
+                                    _controller.postUrlFor(snapshot.postId),
+                                  ),
+                                  onTagTap: (tag) {
+                                    if (widget.onTagSelected != null) {
+                                      widget.onTagSelected!(tag);
+                                    } else {
+                                      _copyToClipboard('Tag', tag);
+                                    }
+                                  },
+                                  onTagDoubleTap: _handleTagDoubleTap,
+                                  onTagLongPress: (tag) =>
+                                      _handleTagLongPress(snapshot.postId, tag),
+                                  onOpenRelatedPost: _openRelatedPost,
+                                  onOpenSuggestedPost: _openSuggestedPost,
+                                  feedEngine: widget.enableSuggestionsStrip
+                                      ? widget.feedEngine
+                                      : null,
+                                  suggestionsCache: _suggestionsCache,
+                                  onOpenSourceUrl: _openExternalUrl,
+                                  onCopyText: _copyToClipboard,
+                                  // Wave 1–6 wiring
+                                  account: snapshot.account,
+                                  apiClient: widget.apiClient,
+                                  storageService: _storageService,
+                                  notes: snapshot.notes,
+                                  showNotes: snapshot.showNotes,
+                                  comicReadingMode: snapshot.comicReadingMode,
+                                  isEditingNotes: snapshot.isEditingNotes,
+                                  selectedNoteId: snapshot.selectedNoteId,
+                                  feedReasonTags: snapshot.feedReasonTags,
+                                  onSelectNote: (note) {
+                                    if (!mounted) return;
+                                    _selectedNoteId = note?.id;
+                                    _notesUiNotifier.notify();
+                                  },
+                                  onNoteMovedOrResized:
+                                      _handleNoteMovedOrResized,
+                                  onNotesChanged: (nextNotes) {
+                                    if (!mounted) return;
+                                    _storeNotes(snapshot.postId, nextNotes);
+                                    _notesUiNotifier.notify();
+                                  },
+                                  onToggleShowNotes: (value) {
+                                    if (!mounted) return;
+                                    _showNotes = value;
+                                    _notesUiNotifier.notify();
+                                  },
+                                  onToggleComicReadingMode: (value) {
+                                    if (!mounted) return;
+                                    _comicReadingMode = value;
+                                    _notesUiNotifier.notify();
+                                  },
+                                  onOpenUrl: widget.urlLauncher,
+                                  onOpenPool: _openPool,
+                                  onOpenPoolId: _openPoolById,
+                                  onOpenPostId: _openPostById,
+                                  onOpenUser: _openUserProfile,
+                                  onOpenArtistProfile: _openArtistProfile,
+                                  onOpenWiki: _openWikiArticle,
+                                  onSaveToSet: () =>
+                                      _handleSaveToSet(snapshot.postId),
+                                  onReverseSearch: () =>
+                                      _handleReverseSearch(snapshot.postId),
+                                  onOpenAppeals: _handleOpenAppeals,
+                                  onSetAsAvatar: () =>
+                                      _handleSetAsAvatar(snapshot.postId),
+                                  onOpenFavoriters: () =>
+                                      _handleOpenFavoriters(snapshot.postId),
+                                  onOpenMoreStaffActions:
+                                      snapshot.canOpenMoreStaffActions
+                                      ? () => _handleOpenMoreStaffActions(
+                                          snapshot.postId,
+                                        )
+                                      : null,
+                                  onPostMutated: () {
+                                    unawaited(
+                                      _controller.loadPost(
+                                        snapshot.postId,
+                                        forceRefresh: true,
+                                      ),
+                                    );
+                                  },
+                                  onRegisterKeyboardHandle: (postId, handle) {
+                                    _pageKeyboardHandles[postId] = handle;
+                                  },
+                                  onUnregisterKeyboardHandle: (postId, handle) {
+                                    if (identical(
+                                      _pageKeyboardHandles[postId],
+                                      handle,
+                                    )) {
+                                      _pageKeyboardHandles.remove(postId);
+                                    }
+                                  },
                                 ),
-                              );
-                            },
-                            onRegisterKeyboardHandle: (postId, handle) {
-                              _pageKeyboardHandles[postId] = handle;
-                            },
-                            onUnregisterKeyboardHandle: (postId, handle) {
-                              if (identical(
-                                _pageKeyboardHandles[postId],
-                                handle,
-                              )) {
-                                _pageKeyboardHandles.remove(postId);
-                              }
-                            },
-                          ),
                               );
                             },
                           ),
@@ -2888,11 +2919,7 @@ Widget _buildPostAppBarTitle({required int postId, required String rating}) {
     mainAxisSize: MainAxisSize.min,
     children: [
       Flexible(
-        child: Text(
-          '#$postId',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: Text('#$postId', maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       const SizedBox(width: 4),
       AppRatingBadge(rating: rating, compact: true),
@@ -3244,7 +3271,9 @@ class _PostViewerBottomDockState extends State<_PostViewerBottomDock> {
             onToggleFavorite: () => widget.onToggleFavorite(s.postId),
             leftHandedMode: s.leftHandedMode,
             onReverseSearch: () => widget.onReverseSearch(s.postId),
-            onSaveToSet: s.isSignedIn ? () => widget.onSaveToSet(s.postId) : null,
+            onSaveToSet: s.isSignedIn
+                ? () => widget.onSaveToSet(s.postId)
+                : null,
             onOpenFavoriters: !s.hideFavs
                 ? () => widget.onOpenFavoriters(s.postId)
                 : null,
@@ -3283,6 +3312,7 @@ class _PostPageSnapshot {
     required this.leftHandedMode,
     required this.autoRotateWidescreenVideos,
     required this.autoRotateWidescreenImages,
+    required this.videoLongPressSpeed,
     required this.confirmRemoveFromPool,
     required this.resolution,
     required this.gridResolution,
@@ -3322,6 +3352,7 @@ class _PostPageSnapshot {
   final bool leftHandedMode;
   final bool autoRotateWidescreenVideos;
   final bool autoRotateWidescreenImages;
+  final double videoLongPressSpeed;
   final bool confirmRemoveFromPool;
   final ImageResolution resolution;
   final ImageResolution gridResolution;
@@ -3364,6 +3395,7 @@ class _PostPageSnapshot {
         other.leftHandedMode == leftHandedMode &&
         other.autoRotateWidescreenVideos == autoRotateWidescreenVideos &&
         other.autoRotateWidescreenImages == autoRotateWidescreenImages &&
+        other.videoLongPressSpeed == videoLongPressSpeed &&
         other.confirmRemoveFromPool == confirmRemoveFromPool &&
         other.resolution == resolution &&
         other.gridResolution == gridResolution &&
@@ -3467,6 +3499,7 @@ class _PostViewerPage extends StatefulWidget {
     required this.leftHandedMode,
     required this.autoRotateWidescreenVideos,
     required this.autoRotateWidescreenImages,
+    required this.videoLongPressSpeed,
     required this.confirmRemoveFromPool,
     required this.onNeverAskRemoveFromPoolAgain,
     required this.isActive,
@@ -3491,6 +3524,7 @@ class _PostViewerPage extends StatefulWidget {
     required this.resolution,
     required this.gridResolution,
     required this.videoPlayerBuilder,
+    this.videoResumePosition,
     required this.downloadStatesListenable,
     required this.canDownload,
     required this.onShare,
@@ -3559,6 +3593,7 @@ class _PostViewerPage extends StatefulWidget {
   final bool leftHandedMode;
   final bool autoRotateWidescreenVideos;
   final bool autoRotateWidescreenImages;
+  final double videoLongPressSpeed;
   final bool confirmRemoveFromPool;
   final VoidCallback onNeverAskRemoveFromPoolAgain;
   final bool isActive;
@@ -3583,6 +3618,7 @@ class _PostViewerPage extends StatefulWidget {
   final ImageResolution resolution;
   final ImageResolution gridResolution;
   final PostVideoPlayerBuilder? videoPlayerBuilder;
+  final PostVideoResumePosition? videoResumePosition;
   final ValueListenable<Map<int, PostDownloadState>> downloadStatesListenable;
   final bool canDownload;
   final VoidCallback onShare;
@@ -3779,12 +3815,14 @@ class _PostViewerPageState extends State<_PostViewerPage> {
       onScrollSwitchPost: widget.onScrollSwitchPost,
       onOpenFullscreen: widget.onOpenFullscreen,
       videoPlayerBuilder: widget.videoPlayerBuilder,
+      videoResumePosition: widget.videoResumePosition,
       fillHeight: widget.isWide,
       bottomOverlayClearance: widget.isWide
           ? 0.0
           : (dockChromeClearance + bottomInset),
       autoRotateWidescreenVideos: widget.autoRotateWidescreenVideos,
       autoRotateWidescreenImages: widget.autoRotateWidescreenImages,
+      videoLongPressSpeed: widget.videoLongPressSpeed,
       notes: widget.notes,
       showNotes: widget.showNotes,
       comicReadingMode: widget.comicReadingMode,
@@ -3991,10 +4029,7 @@ class _PostViewerPageState extends State<_PostViewerPage> {
             : null,
         leadingWidth: 48,
         titleSpacing: 4,
-        title: _buildPostAppBarTitle(
-          postId: widget.summary.id,
-          rating: rating,
-        ),
+        title: _buildPostAppBarTitle(postId: widget.summary.id, rating: rating),
         actions: _buildPostAppBarActions(
           postId: widget.summary.id,
           canDownload: widget.canDownload,

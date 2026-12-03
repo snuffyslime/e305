@@ -125,25 +125,22 @@ enum SearchBarButton {
     'Semantic search',
     'Show semantic search toggle and Find tags buttons',
   ),
-  filters(
-    'filters',
-    'Filters',
-    'Open rating, sort order, and media filters',
-  ),
-  refresh(
-    'refresh',
-    'Refresh',
-    'Reload posts in the current feed',
-  ),
+  filters('filters', 'Filters', 'Open rating, sort order, and media filters'),
+  refresh('refresh', 'Refresh', 'Reload posts in the current feed'),
   saveSearch(
     'save_search',
     'Save this search',
     'Save the current search query to your account',
   ),
+  forkSearch(
+    'fork_search',
+    'Fork this search',
+    'Compare two search branches and open saved search forks',
+  ),
   sectionActions(
     'section_actions',
     'Section quick actions',
-    'Followed tags settings button',
+    'Followed tags settings, mark all viewed, and Feed options',
   ),
   clearSearch(
     'clear_search',
@@ -190,6 +187,7 @@ class AppSettings {
     this.followedTagsSyncIntervalMinutes,
     this.imageCacheMaxSizeMb = defaultImageCacheMaxSizeMb,
     this.upvoteOnFavorite = false,
+    this.downloadOnFavorite = false,
     this.doubleTapAction = DoubleTapAction.favorite,
     this.backupDirectory,
     this.backupDirectoryLabel,
@@ -222,9 +220,11 @@ class AppSettings {
     this.hiddenSearchBarButtons = defaultHiddenSearchBarButtons,
     this.leftHandedMode = false,
     this.desktopRailExpanded = false,
-    this.autoRotateWidescreenVideos = true,
-    this.autoRotateWidescreenImages = true,
+    this.autoRotateWidescreenVideos = false,
+    this.autoRotateWidescreenImages = false,
     this.videoMuted = true,
+    this.videoLongPressSpeed = defaultVideoLongPressSpeed,
+    this.showNewPostPills = true,
     this.confirmRemoveFromPool = true,
     this.quickEditTags = const [],
     this.searchBarMode = SearchBarMode.tags,
@@ -257,6 +257,28 @@ class AppSettings {
   static const int defaultPostsPerPage = 100;
   static const int maxPostsPerPage = 320;
   static const List<int> postsPerPagePresets = [40, 80, 100, 160, 320];
+
+  /// Supported playback speed multipliers while long-pressing a video.
+  static const double defaultVideoLongPressSpeed = 2.0;
+  static const List<double> videoLongPressSpeedPresets = [1.5, 2.0, 2.5, 3.0];
+
+  /// Snaps [raw] to the nearest supported [videoLongPressSpeedPresets] value,
+  /// defaulting to [defaultVideoLongPressSpeed] (`2.0`) when null/non-finite.
+  static double sanitizeVideoLongPressSpeed(double? raw) {
+    if (raw == null || !raw.isFinite) {
+      return defaultVideoLongPressSpeed;
+    }
+    var best = videoLongPressSpeedPresets.first;
+    var bestDiff = (raw - best).abs();
+    for (final preset in videoLongPressSpeedPresets.skip(1)) {
+      final diff = (raw - preset).abs();
+      if (diff < bestDiff) {
+        best = preset;
+        bestDiff = diff;
+      }
+    }
+    return best;
+  }
 
   /// Image disk cache limits in megabytes (`32 MB` – `50 GB`, default `1 GB`).
   static const int minImageCacheMaxSizeMb = 32;
@@ -355,6 +377,9 @@ class AppSettings {
 
   /// Whether favoriting a post should also automatically upvote it.
   final bool upvoteOnFavorite;
+
+  /// Whether favoriting a post should also automatically download its original file.
+  final bool downloadOnFavorite;
 
   /// Action triggered when double-tapping a post in search grids or the post viewer.
   final DoubleTapAction doubleTapAction;
@@ -483,6 +508,13 @@ class AppSettings {
   /// install) and remember the latest mute state across posts and restarts.
   final bool videoMuted;
 
+  /// Temporary playback speed multiplier applied while long-pressing a video
+  /// (`1.5`, `2.0`, `2.5`, or `3.0`; defaults to `2.0`).
+  final double videoLongPressSpeed;
+
+  /// Whether newly arrived posts display a "NEW" badge pill in feeds.
+  final bool showNewPostPills;
+
   /// Whether tapping Remove on a post's pool banner asks for confirmation
   /// before removing the post from the pool.
   final bool confirmRemoveFromPool;
@@ -556,9 +588,7 @@ class AppSettings {
     for (var i = 0; i < drawerSectionOrder.length; i++) {
       rankByKey.putIfAbsent(drawerSectionOrder[i], () => i);
     }
-    final indexed = [
-      for (var i = 0; i < list.length; i++) (list[i], i),
-    ];
+    final indexed = [for (var i = 0; i < list.length; i++) (list[i], i)];
     indexed.sort((a, b) {
       final rankA = rankByKey[a.$1.storageKey];
       final rankB = rankByKey[b.$1.storageKey];
@@ -650,6 +680,7 @@ class AppSettings {
     bool clearFollowedTagsSyncInterval = false,
     int? imageCacheMaxSizeMb,
     bool? upvoteOnFavorite,
+    bool? downloadOnFavorite,
     DoubleTapAction? doubleTapAction,
     String? backupDirectory,
     bool clearBackupDirectory = false,
@@ -696,6 +727,8 @@ class AppSettings {
     bool? autoRotateWidescreenVideos,
     bool? autoRotateWidescreenImages,
     bool? videoMuted,
+    double? videoLongPressSpeed,
+    bool? showNewPostPills,
     bool? confirmRemoveFromPool,
     List<String>? quickEditTags,
     SearchBarMode? searchBarMode,
@@ -746,14 +779,14 @@ class AppSettings {
           this.preloadViewerResolutionOnMobileData,
       tagDbWifiOnly: tagDbWifiOnly ?? this.tagDbWifiOnly,
       postsPerPage: postsPerPage ?? this.postsPerPage,
-      followedTagsSyncMode:
-          followedTagsSyncMode ?? this.followedTagsSyncMode,
+      followedTagsSyncMode: followedTagsSyncMode ?? this.followedTagsSyncMode,
       followedTagsSyncIntervalMinutes: clearFollowedTagsSyncInterval
           ? null
           : (followedTagsSyncIntervalMinutes ??
                 this.followedTagsSyncIntervalMinutes),
       imageCacheMaxSizeMb: imageCacheMaxSizeMb ?? this.imageCacheMaxSizeMb,
       upvoteOnFavorite: upvoteOnFavorite ?? this.upvoteOnFavorite,
+      downloadOnFavorite: downloadOnFavorite ?? this.downloadOnFavorite,
       doubleTapAction: doubleTapAction ?? this.doubleTapAction,
       backupDirectory: clearBackupDirectory
           ? null
@@ -825,6 +858,10 @@ class AppSettings {
       autoRotateWidescreenImages:
           autoRotateWidescreenImages ?? this.autoRotateWidescreenImages,
       videoMuted: videoMuted ?? this.videoMuted,
+      videoLongPressSpeed: videoLongPressSpeed != null
+          ? sanitizeVideoLongPressSpeed(videoLongPressSpeed)
+          : this.videoLongPressSpeed,
+      showNewPostPills: showNewPostPills ?? this.showNewPostPills,
       confirmRemoveFromPool:
           confirmRemoveFromPool ?? this.confirmRemoveFromPool,
       quickEditTags: quickEditTags ?? this.quickEditTags,
@@ -877,6 +914,7 @@ class AppSettings {
     'followedTagsSyncIntervalMinutes': followedTagsSyncIntervalMinutes,
     'imageCacheMaxSizeMb': imageCacheMaxSizeMb,
     'upvoteOnFavorite': upvoteOnFavorite,
+    'downloadOnFavorite': downloadOnFavorite,
     'doubleTapAction': doubleTapAction.name,
     'backupDirectory': backupDirectory,
     'backupDirectoryLabel': backupDirectoryLabel,
@@ -912,6 +950,8 @@ class AppSettings {
     'autoRotateWidescreenVideos': autoRotateWidescreenVideos,
     'autoRotateWidescreenImages': autoRotateWidescreenImages,
     'videoMuted': videoMuted,
+    'videoLongPressSpeed': videoLongPressSpeed,
+    'showNewPostPills': showNewPostPills,
     'confirmRemoveFromPool': confirmRemoveFromPool,
     'quickEditTags': quickEditTags,
     'searchBarMode': searchBarMode.name,
@@ -924,6 +964,454 @@ class AppSettings {
     'customThemePalette': customThemePalette.name,
     'customAppIcon': customAppIcon.name,
   };
+
+  /// Deserializes [AppSettings] from a backup/export JSON map.
+  factory AppSettings.fromJson(Map<String, dynamic> json) {
+    final rawCols = (json['gridColumns'] as num?)?.toInt();
+    final cols = (rawCols != null && rawCols >= 1 && rawCols <= 6)
+        ? rawCols
+        : null;
+    final legacySquareGridTiles = json['squareGridTiles'] is bool
+        ? json['squareGridTiles'] as bool
+        : false;
+    final rawPosts =
+        (json['postsPerPage'] as num?)?.toInt() ?? defaultPostsPerPage;
+    final rawInterval = (json['followedTagsSyncIntervalMinutes'] as num?)
+        ?.toInt();
+    final rawCacheMb =
+        (json['imageCacheMaxSizeMb'] as num?)?.toInt() ??
+        defaultImageCacheMaxSizeMb;
+    final backupDir = SettingsRepository._nonEmptyString(
+      json['backupDirectory'] as String?,
+    );
+    final backupLabel = backupDir == null
+        ? null
+        : SettingsRepository._nonEmptyString(
+            json['backupDirectoryLabel'] as String?,
+          );
+    final downloadDir = SettingsRepository._nonEmptyString(
+      json['downloadDirectory'] as String?,
+    );
+    final downloadLabel = downloadDir == null
+        ? null
+        : SettingsRepository._nonEmptyString(
+            json['downloadDirectoryLabel'] as String?,
+          );
+    final rawTemplate = (json['downloadFilenameTemplate'] as String?)?.trim();
+    final isSupporter = json['isSupporter'] is bool
+        ? json['isSupporter'] as bool
+        : false;
+    final supporterSource = isSupporter
+        ? SettingsRepository._nonEmptyString(json['supporterSource'] as String?)
+        : null;
+
+    return AppSettings(
+      gridColumns: cols,
+      postGridViewMode: SettingsRepository._parsePostGridViewMode(
+        json['postGridViewMode'] as String?,
+        legacySquareGridTiles: legacySquareGridTiles,
+      ),
+      dimViewedPosts: json['dimViewedPosts'] is bool
+          ? json['dimViewedPosts'] as bool
+          : false,
+      hideViewedPosts: json['hideViewedPosts'] is bool
+          ? json['hideViewedPosts'] as bool
+          : false,
+      markViewedFromGrid: json['markViewedFromGrid'] is bool
+          ? json['markViewedFromGrid'] as bool
+          : false,
+      markViewedOnOpen: json['markViewedOnOpen'] is bool
+          ? json['markViewedOnOpen'] as bool
+          : true,
+      animateGridVideos: json['animateGridVideos'] is bool
+          ? json['animateGridVideos'] as bool
+          : false,
+      lowDataWifiGrid: json['lowDataWifiGrid'] is bool
+          ? json['lowDataWifiGrid'] as bool
+          : false,
+      lowDataMobileGrid: json['lowDataMobileGrid'] is bool
+          ? json['lowDataMobileGrid'] as bool
+          : false,
+      preferMarkdownInput: json['preferMarkdownInput'] is bool
+          ? json['preferMarkdownInput'] as bool
+          : false,
+      lastDismissedNewsId: (json['lastDismissedNewsId'] as num?)?.toInt(),
+      themeMode: SettingsRepository._parseThemeMode(
+        json['themeMode'] as String?,
+      ),
+      useDynamicColor: json['useDynamicColor'] is bool
+          ? json['useDynamicColor'] as bool
+          : true,
+      gridResolution: SettingsRepository._parseResolution(
+        json['gridResolution'] as String?,
+        fallback: ImageResolution.preview,
+      ),
+      viewerResolution: SettingsRepository._parseResolution(
+        json['viewerResolution'] as String?,
+        fallback: ImageResolution.sample,
+      ),
+      mobileGridResolution: SettingsRepository._parseResolution(
+        json['mobileGridResolution'] as String?,
+        fallback: ImageResolution.preview,
+      ),
+      mobileViewerResolution: SettingsRepository._parseResolution(
+        json['mobileViewerResolution'] as String?,
+        fallback: ImageResolution.sample,
+      ),
+      preloadImagesOnWifi: json['preloadImagesOnWifi'] is bool
+          ? json['preloadImagesOnWifi'] as bool
+          : true,
+      preloadImagesOnMobileData: json['preloadImagesOnMobileData'] is bool
+          ? json['preloadImagesOnMobileData'] as bool
+          : false,
+      preloadViewerResolutionOnWifi:
+          json['preloadViewerResolutionOnWifi'] is bool
+          ? json['preloadViewerResolutionOnWifi'] as bool
+          : false,
+      preloadViewerResolutionOnMobileData:
+          json['preloadViewerResolutionOnMobileData'] is bool
+          ? json['preloadViewerResolutionOnMobileData'] as bool
+          : false,
+      tagDbWifiOnly: json['tagDbWifiOnly'] is bool
+          ? json['tagDbWifiOnly'] as bool
+          : true,
+      postsPerPage: rawPosts.clamp(minPostsPerPage, maxPostsPerPage),
+      followedTagsSyncMode: SettingsRepository._parseFollowedTagsSyncMode(
+        json['followedTagsSyncMode'] as String?,
+      ),
+      followedTagsSyncIntervalMinutes: (rawInterval != null && rawInterval > 0)
+          ? rawInterval.clamp(
+              minFollowedTagsSyncIntervalMinutes,
+              maxFollowedTagsSyncIntervalMinutes,
+            )
+          : null,
+      imageCacheMaxSizeMb: rawCacheMb.clamp(
+        minImageCacheMaxSizeMb,
+        maxImageCacheMaxSizeMb,
+      ),
+      upvoteOnFavorite: json['upvoteOnFavorite'] is bool
+          ? json['upvoteOnFavorite'] as bool
+          : false,
+      downloadOnFavorite: json['downloadOnFavorite'] is bool
+          ? json['downloadOnFavorite'] as bool
+          : false,
+      doubleTapAction: SettingsRepository._parseDoubleTapAction(
+        json['doubleTapAction'] as String?,
+      ),
+      backupDirectory: backupDir,
+      backupDirectoryLabel: backupLabel,
+      includeApiKeysInBackup: json['includeApiKeysInBackup'] is bool
+          ? json['includeApiKeysInBackup'] as bool
+          : false,
+      downloadDirectory: downloadDir,
+      downloadDirectoryLabel: downloadLabel,
+      downloadFilenameTemplate: (rawTemplate != null && rawTemplate.isNotEmpty)
+          ? rawTemplate
+          : defaultDownloadFilenameTemplate,
+      hasAcknowledgedUploadGuidelines:
+          json['hasAcknowledgedUploadGuidelines'] is bool
+          ? json['hasAcknowledgedUploadGuidelines'] as bool
+          : false,
+      aiTaggingEnabled: json['aiTaggingEnabled'] is bool
+          ? json['aiTaggingEnabled'] as bool
+          : false,
+      hasAcknowledgedAiTaggingWarning:
+          json['hasAcknowledgedAiTaggingWarning'] is bool
+          ? json['hasAcknowledgedAiTaggingWarning'] as bool
+          : false,
+      aiTaggerProvider: SettingsRepository._parseAiTaggerProvider(
+        json['aiTaggerProvider'] as String?,
+      ),
+      aiHuggingFacePresetId:
+          SettingsRepository._nonEmptyString(
+            json['aiHuggingFacePresetId'] as String?,
+          ) ??
+          HuggingFaceTaggerPreset.defaultPresetId,
+      aiCustomHuggingFaceRepo: SettingsRepository._nonEmptyString(
+        json['aiCustomHuggingFaceRepo'] as String?,
+      ),
+      aiCustomHuggingFaceModelFile: SettingsRepository._nonEmptyString(
+        json['aiCustomHuggingFaceModelFile'] as String?,
+      ),
+      aiCustomHuggingFaceTagsFile: SettingsRepository._nonEmptyString(
+        json['aiCustomHuggingFaceTagsFile'] as String?,
+      ),
+      aiCustomHuggingFacePreprocess: SettingsRepository._parseHfPreprocessMode(
+        json['aiCustomHuggingFacePreprocess'] as String?,
+      ),
+      aiHuggingFaceToken: SettingsRepository._nonEmptyString(
+        json['aiHuggingFaceToken'] as String?,
+      ),
+      aiConfidenceThreshold:
+          ((json['aiConfidenceThreshold'] as num?)?.toDouble() ??
+                  defaultAiConfidenceThreshold)
+              .clamp(minAiConfidenceThreshold, maxAiConfidenceThreshold),
+      aiMaxSuggestedTags:
+          ((json['aiMaxSuggestedTags'] as num?)?.toInt() ??
+                  defaultAiMaxSuggestedTags)
+              .clamp(minAiMaxSuggestedTags, maxAiMaxSuggestedTags),
+      aiOnlyDatabaseVerifiedTags: json['aiOnlyDatabaseVerifiedTags'] is bool
+          ? json['aiOnlyDatabaseVerifiedTags'] as bool
+          : true,
+      geminiApiKey: SettingsRepository._nonEmptyString(
+        json['geminiApiKey'] as String?,
+      ),
+      geminiModel:
+          SettingsRepository._nonEmptyString(json['geminiModel'] as String?) ??
+          defaultGeminiModel,
+      claudeApiKey: SettingsRepository._nonEmptyString(
+        json['claudeApiKey'] as String?,
+      ),
+      claudeModel:
+          SettingsRepository._nonEmptyString(json['claudeModel'] as String?) ??
+          defaultClaudeModel,
+      openaiApiKey: SettingsRepository._nonEmptyString(
+        json['openaiApiKey'] as String?,
+      ),
+      openaiModel:
+          SettingsRepository._nonEmptyString(json['openaiModel'] as String?) ??
+          defaultOpenAiModel,
+      openaiBaseUrl: SettingsRepository._sanitizeOpenAiBaseUrlOrDefault(
+        SettingsRepository._nonEmptyString(json['openaiBaseUrl'] as String?),
+      ),
+      drawerVisibilityOverrides:
+          SettingsRepository._parseDrawerVisibilityOverridesMap(
+            json['drawerVisibilityOverrides'],
+          ),
+      drawerSectionOrder: SettingsRepository._parseDrawerSectionOrderList(
+        json['drawerSectionOrder'],
+      ),
+      hiddenSearchBarButtons: SettingsRepository._parseHiddenSearchBarButtons(
+        json['hiddenSearchBarButtons'],
+      ),
+      leftHandedMode: json['leftHandedMode'] is bool
+          ? json['leftHandedMode'] as bool
+          : false,
+      desktopRailExpanded: json['desktopRailExpanded'] is bool
+          ? json['desktopRailExpanded'] as bool
+          : false,
+      autoRotateWidescreenVideos: json['autoRotateWidescreenVideos'] is bool
+          ? json['autoRotateWidescreenVideos'] as bool
+          : false,
+      autoRotateWidescreenImages: json['autoRotateWidescreenImages'] is bool
+          ? json['autoRotateWidescreenImages'] as bool
+          : false,
+      videoMuted: json['videoMuted'] is bool
+          ? json['videoMuted'] as bool
+          : true,
+      videoLongPressSpeed: sanitizeVideoLongPressSpeed(
+        (json['videoLongPressSpeed'] as num?)?.toDouble(),
+      ),
+      showNewPostPills: json['showNewPostPills'] is bool
+          ? json['showNewPostPills'] as bool
+          : true,
+      confirmRemoveFromPool: json['confirmRemoveFromPool'] is bool
+          ? json['confirmRemoveFromPool'] as bool
+          : true,
+      quickEditTags: List<String>.unmodifiable(
+        (json['quickEditTags'] is List
+            ? (json['quickEditTags'] as List)
+                  .whereType<String>()
+                  .map((t) => t.trim().toLowerCase())
+                  .where((t) => t.isNotEmpty)
+                  .toSet()
+                  .toList(growable: false)
+            : const <String>[]),
+      ),
+      searchBarMode: SettingsRepository._parseSearchBarMode(
+        json['searchBarMode'] as String?,
+      ),
+      hasSeenGesturesGuide: json['hasSeenGesturesGuide'] is bool
+          ? json['hasSeenGesturesGuide'] as bool
+          : false,
+      hasSeenSearchCheatsheetGuide: json['hasSeenSearchCheatsheetGuide'] is bool
+          ? json['hasSeenSearchCheatsheetGuide'] as bool
+          : false,
+      hasSeenKeyboardShortcutsGuide:
+          json['hasSeenKeyboardShortcutsGuide'] is bool
+          ? json['hasSeenKeyboardShortcutsGuide'] as bool
+          : false,
+      isSupporter: isSupporter,
+      supporterSource: supporterSource,
+      useAmoledDark: json['useAmoledDark'] is bool
+          ? json['useAmoledDark'] as bool
+          : false,
+      customThemePalette: AppThemePalettes.parseId(
+        json['customThemePalette'] as String?,
+      ),
+      customAppIcon: AppIconOptions.parseId(json['customAppIcon'] as String?),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is AppSettings &&
+        other.gridColumns == gridColumns &&
+        other.postGridViewMode == postGridViewMode &&
+        other.dimViewedPosts == dimViewedPosts &&
+        other.hideViewedPosts == hideViewedPosts &&
+        other.markViewedFromGrid == markViewedFromGrid &&
+        other.markViewedOnOpen == markViewedOnOpen &&
+        other.animateGridVideos == animateGridVideos &&
+        other.lowDataWifiGrid == lowDataWifiGrid &&
+        other.lowDataMobileGrid == lowDataMobileGrid &&
+        other.preferMarkdownInput == preferMarkdownInput &&
+        other.lastDismissedNewsId == lastDismissedNewsId &&
+        other.themeMode == themeMode &&
+        other.useDynamicColor == useDynamicColor &&
+        other.gridResolution == gridResolution &&
+        other.viewerResolution == viewerResolution &&
+        other.mobileGridResolution == mobileGridResolution &&
+        other.mobileViewerResolution == mobileViewerResolution &&
+        other.preloadImagesOnWifi == preloadImagesOnWifi &&
+        other.preloadImagesOnMobileData == preloadImagesOnMobileData &&
+        other.preloadViewerResolutionOnWifi == preloadViewerResolutionOnWifi &&
+        other.preloadViewerResolutionOnMobileData ==
+            preloadViewerResolutionOnMobileData &&
+        other.tagDbWifiOnly == tagDbWifiOnly &&
+        other.postsPerPage == postsPerPage &&
+        other.followedTagsSyncMode == followedTagsSyncMode &&
+        other.followedTagsSyncIntervalMinutes ==
+            followedTagsSyncIntervalMinutes &&
+        other.imageCacheMaxSizeMb == imageCacheMaxSizeMb &&
+        other.upvoteOnFavorite == upvoteOnFavorite &&
+        other.downloadOnFavorite == downloadOnFavorite &&
+        other.doubleTapAction == doubleTapAction &&
+        other.backupDirectory == backupDirectory &&
+        other.backupDirectoryLabel == backupDirectoryLabel &&
+        other.includeApiKeysInBackup == includeApiKeysInBackup &&
+        other.downloadDirectory == downloadDirectory &&
+        other.downloadDirectoryLabel == downloadDirectoryLabel &&
+        other.downloadFilenameTemplate == downloadFilenameTemplate &&
+        other.hasAcknowledgedUploadGuidelines ==
+            hasAcknowledgedUploadGuidelines &&
+        other.aiTaggingEnabled == aiTaggingEnabled &&
+        other.hasAcknowledgedAiTaggingWarning ==
+            hasAcknowledgedAiTaggingWarning &&
+        other.aiTaggerProvider == aiTaggerProvider &&
+        other.aiHuggingFacePresetId == aiHuggingFacePresetId &&
+        other.aiCustomHuggingFaceRepo == aiCustomHuggingFaceRepo &&
+        other.aiCustomHuggingFaceModelFile == aiCustomHuggingFaceModelFile &&
+        other.aiCustomHuggingFaceTagsFile == aiCustomHuggingFaceTagsFile &&
+        other.aiCustomHuggingFacePreprocess == aiCustomHuggingFacePreprocess &&
+        other.aiHuggingFaceToken == aiHuggingFaceToken &&
+        other.aiConfidenceThreshold == aiConfidenceThreshold &&
+        other.aiMaxSuggestedTags == aiMaxSuggestedTags &&
+        other.aiOnlyDatabaseVerifiedTags == aiOnlyDatabaseVerifiedTags &&
+        other.geminiApiKey == geminiApiKey &&
+        other.geminiModel == geminiModel &&
+        other.claudeApiKey == claudeApiKey &&
+        other.claudeModel == claudeModel &&
+        other.openaiApiKey == openaiApiKey &&
+        other.openaiModel == openaiModel &&
+        other.openaiBaseUrl == openaiBaseUrl &&
+        mapEquals(other.drawerVisibilityOverrides, drawerVisibilityOverrides) &&
+        listEquals(other.drawerSectionOrder, drawerSectionOrder) &&
+        setEquals(other.hiddenSearchBarButtons, hiddenSearchBarButtons) &&
+        other.leftHandedMode == leftHandedMode &&
+        other.desktopRailExpanded == desktopRailExpanded &&
+        other.autoRotateWidescreenVideos == autoRotateWidescreenVideos &&
+        other.autoRotateWidescreenImages == autoRotateWidescreenImages &&
+        other.videoMuted == videoMuted &&
+        other.videoLongPressSpeed == videoLongPressSpeed &&
+        other.showNewPostPills == showNewPostPills &&
+        other.confirmRemoveFromPool == confirmRemoveFromPool &&
+        listEquals(other.quickEditTags, quickEditTags) &&
+        other.searchBarMode == searchBarMode &&
+        other.hasSeenGesturesGuide == hasSeenGesturesGuide &&
+        other.hasSeenSearchCheatsheetGuide == hasSeenSearchCheatsheetGuide &&
+        other.hasSeenKeyboardShortcutsGuide == hasSeenKeyboardShortcutsGuide &&
+        other.isSupporter == isSupporter &&
+        other.supporterSource == supporterSource &&
+        other.useAmoledDark == useAmoledDark &&
+        other.customThemePalette == customThemePalette &&
+        other.customAppIcon == customAppIcon;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    gridColumns,
+    postGridViewMode,
+    dimViewedPosts,
+    hideViewedPosts,
+    markViewedFromGrid,
+    markViewedOnOpen,
+    animateGridVideos,
+    lowDataWifiGrid,
+    lowDataMobileGrid,
+    preferMarkdownInput,
+    lastDismissedNewsId,
+    themeMode,
+    useDynamicColor,
+    gridResolution,
+    viewerResolution,
+    mobileGridResolution,
+    mobileViewerResolution,
+    preloadImagesOnWifi,
+    preloadImagesOnMobileData,
+    preloadViewerResolutionOnWifi,
+    preloadViewerResolutionOnMobileData,
+    tagDbWifiOnly,
+    postsPerPage,
+    followedTagsSyncMode,
+    followedTagsSyncIntervalMinutes,
+    imageCacheMaxSizeMb,
+    upvoteOnFavorite,
+    downloadOnFavorite,
+    doubleTapAction,
+    backupDirectory,
+    backupDirectoryLabel,
+    includeApiKeysInBackup,
+    downloadDirectory,
+    downloadDirectoryLabel,
+    downloadFilenameTemplate,
+    hasAcknowledgedUploadGuidelines,
+    aiTaggingEnabled,
+    hasAcknowledgedAiTaggingWarning,
+    aiTaggerProvider,
+    aiHuggingFacePresetId,
+    aiCustomHuggingFaceRepo,
+    aiCustomHuggingFaceModelFile,
+    aiCustomHuggingFaceTagsFile,
+    aiCustomHuggingFacePreprocess,
+    aiHuggingFaceToken,
+    aiConfidenceThreshold,
+    aiMaxSuggestedTags,
+    aiOnlyDatabaseVerifiedTags,
+    geminiApiKey,
+    geminiModel,
+    claudeApiKey,
+    claudeModel,
+    openaiApiKey,
+    openaiModel,
+    openaiBaseUrl,
+    Object.hashAllUnordered(
+      drawerVisibilityOverrides.entries.map(
+        (entry) => Object.hash(entry.key, entry.value),
+      ),
+    ),
+    Object.hashAll(drawerSectionOrder),
+    Object.hashAllUnordered(hiddenSearchBarButtons),
+    leftHandedMode,
+    desktopRailExpanded,
+    autoRotateWidescreenVideos,
+    autoRotateWidescreenImages,
+    videoMuted,
+    videoLongPressSpeed,
+    showNewPostPills,
+    confirmRemoveFromPool,
+    Object.hashAll(quickEditTags),
+    searchBarMode,
+    hasSeenGesturesGuide,
+    hasSeenSearchCheatsheetGuide,
+    hasSeenKeyboardShortcutsGuide,
+    isSupporter,
+    supporterSource,
+    useAmoledDark,
+    customThemePalette,
+    customAppIcon,
+  ]);
 }
 
 /// Persists [AppSettings] in [SharedPreferences] (and secrets in
@@ -963,10 +1451,11 @@ class SettingsRepository extends ChangeNotifier {
       'e305.settings.image_cache_max_mb.v1';
   static const String _upvoteOnFavoriteKey =
       'e305.settings.upvote_on_favorite.v1';
+  static const String downloadOnFavoriteKey =
+      'e305.settings.download_on_favorite.v1';
   static const String _doubleTapActionKey =
       'e305.settings.double_tap_action.v1';
-  static const String _backupDirectoryKey =
-      'e305.settings.backup_directory.v1';
+  static const String _backupDirectoryKey = 'e305.settings.backup_directory.v1';
   static const String _backupDirectoryLabelKey =
       'e305.settings.backup_directory_label.v1';
   static const String _includeApiKeysInBackupKey =
@@ -986,8 +1475,7 @@ class SettingsRepository extends ChangeNotifier {
   static const String _aiTaggerProviderKey =
       'e305.settings.ai_tagger_provider.v1';
   static const String _aiHfPresetIdKey = 'e305.settings.ai_hf_preset_id.v1';
-  static const String _aiCustomHfRepoKey =
-      'e305.settings.ai_custom_hf_repo.v1';
+  static const String _aiCustomHfRepoKey = 'e305.settings.ai_custom_hf_repo.v1';
   static const String _aiCustomHfModelFileKey =
       'e305.settings.ai_custom_hf_model_file.v1';
   static const String _aiCustomHfTagsFileKey =
@@ -1022,10 +1510,13 @@ class SettingsRepository extends ChangeNotifier {
   static const String _autoRotateWidescreenImagesKey =
       'e305.settings.auto_rotate_widescreen_images.v1';
   static const String _videoMutedKey = 'e305.settings.video_muted.v1';
+  static const String videoLongPressSpeedKey =
+      'e305.settings.video_long_press_speed.v1';
+  static const String showNewPostPillsKey =
+      'e305.settings.show_new_post_pills.v1';
   static const String _confirmRemoveFromPoolKey =
       'e305.settings.confirm_remove_from_pool.v1';
-  static const String _quickEditTagsKey =
-      'e305.settings.quick_edit_tags.v1';
+  static const String _quickEditTagsKey = 'e305.settings.quick_edit_tags.v1';
   static const String _searchBarModeKey = 'e305.settings.search_bar_mode.v1';
   static const String _hasSeenGesturesGuideKey =
       'e305.onboarding.gestures_guide_seen.v1';
@@ -1139,7 +1630,8 @@ class SettingsRepository extends ChangeNotifier {
       fallback: ImageResolution.sample,
     );
     final preloadImagesOnWifi = _prefs.getBool(_preloadWifiKey) ?? true;
-    final preloadImagesOnMobileData = _prefs.getBool(_preloadMobileKey) ?? false;
+    final preloadImagesOnMobileData =
+        _prefs.getBool(_preloadMobileKey) ?? false;
     final preloadViewerResolutionOnWifi =
         _prefs.getBool(_preloadViewerWifiKey) ?? false;
     final preloadViewerResolutionOnMobileData =
@@ -1167,6 +1659,7 @@ class SettingsRepository extends ChangeNotifier {
       AppSettings.maxImageCacheMaxSizeMb,
     );
     final upvoteOnFavorite = _prefs.getBool(_upvoteOnFavoriteKey) ?? false;
+    final downloadOnFavorite = _prefs.getBool(downloadOnFavoriteKey) ?? false;
     final doubleTapAction = _parseDoubleTapAction(
       _prefs.getString(_doubleTapActionKey),
     );
@@ -1241,7 +1734,9 @@ class SettingsRepository extends ChangeNotifier {
     final openaiModel =
         _nonEmptyString(_prefs.getString(_openaiModelKey)) ??
         AppSettings.defaultOpenAiModel;
-    final rawOpenAiBaseUrl = _nonEmptyString(_prefs.getString(_openaiBaseUrlKey));
+    final rawOpenAiBaseUrl = _nonEmptyString(
+      _prefs.getString(_openaiBaseUrlKey),
+    );
     final openaiBaseUrl = _sanitizeOpenAiBaseUrlOrDefault(rawOpenAiBaseUrl);
 
     final legacySecrets = <String, String>{
@@ -1296,10 +1791,14 @@ class SettingsRepository extends ChangeNotifier {
     final leftHandedMode = _prefs.getBool(_leftHandedModeKey) ?? false;
     final desktopRailExpanded = _prefs.getBool(desktopRailExpandedKey) ?? false;
     final autoRotateWidescreenVideos =
-        _prefs.getBool(_autoRotateWidescreenVideosKey) ?? true;
+        _prefs.getBool(_autoRotateWidescreenVideosKey) ?? false;
     final autoRotateWidescreenImages =
-        _prefs.getBool(_autoRotateWidescreenImagesKey) ?? true;
+        _prefs.getBool(_autoRotateWidescreenImagesKey) ?? false;
     final videoMuted = _prefs.getBool(_videoMutedKey) ?? true;
+    final videoLongPressSpeed = AppSettings.sanitizeVideoLongPressSpeed(
+      _prefs.getDouble(videoLongPressSpeedKey),
+    );
+    final showNewPostPills = _prefs.getBool(showNewPostPillsKey) ?? true;
     final confirmRemoveFromPool =
         _prefs.getBool(_confirmRemoveFromPoolKey) ?? true;
     final quickEditTags = List<String>.unmodifiable(
@@ -1348,6 +1847,7 @@ class SettingsRepository extends ChangeNotifier {
       followedTagsSyncIntervalMinutes: followedTagsSyncIntervalMinutes,
       imageCacheMaxSizeMb: imageCacheMaxSizeMb,
       upvoteOnFavorite: upvoteOnFavorite,
+      downloadOnFavorite: downloadOnFavorite,
       doubleTapAction: doubleTapAction,
       backupDirectory: backupDirectory,
       backupDirectoryLabel: backupDirectory == null
@@ -1387,6 +1887,8 @@ class SettingsRepository extends ChangeNotifier {
       autoRotateWidescreenVideos: autoRotateWidescreenVideos,
       autoRotateWidescreenImages: autoRotateWidescreenImages,
       videoMuted: videoMuted,
+      videoLongPressSpeed: videoLongPressSpeed,
+      showNewPostPills: showNewPostPills,
       confirmRemoveFromPool: confirmRemoveFromPool,
       quickEditTags: quickEditTags,
       searchBarMode: searchBarMode,
@@ -1553,6 +2055,24 @@ class SettingsRepository extends ChangeNotifier {
     _settings = _settings.copyWith(videoMuted: muted);
     VideoPlaybackPreferences.isMuted = muted;
     await _prefs.setBool(_videoMutedKey, muted);
+    notifyListeners();
+  }
+
+  /// Sets the playback speed multiplier applied while long-pressing a video
+  /// (`1.5`, `2.0`, `2.5`, or `3.0`).
+  Future<void> setVideoLongPressSpeed(double speed) async {
+    final sanitized = AppSettings.sanitizeVideoLongPressSpeed(speed);
+    if (_settings.videoLongPressSpeed == sanitized) return;
+    _settings = _settings.copyWith(videoLongPressSpeed: sanitized);
+    await _prefs.setDouble(videoLongPressSpeedKey, sanitized);
+    notifyListeners();
+  }
+
+  /// Toggles displaying a "NEW" badge pill on newly arrived posts in feeds.
+  Future<void> setShowNewPostPills(bool enabled) async {
+    if (_settings.showNewPostPills == enabled) return;
+    _settings = _settings.copyWith(showNewPostPills: enabled);
+    await _prefs.setBool(showNewPostPillsKey, enabled);
     notifyListeners();
   }
 
@@ -1934,6 +2454,14 @@ class SettingsRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Enables or disables automatically downloading a post when favoriting it.
+  Future<void> setDownloadOnFavorite(bool enabled) async {
+    if (_settings.downloadOnFavorite == enabled) return;
+    await _prefs.setBool(downloadOnFavoriteKey, enabled);
+    _settings = _settings.copyWith(downloadOnFavorite: enabled);
+    notifyListeners();
+  }
+
   /// Sets the action triggered by double-tapping a post in grids or the viewer.
   Future<void> setDoubleTapAction(DoubleTapAction action) async {
     if (_settings.doubleTapAction == action) return;
@@ -2064,8 +2592,8 @@ class SettingsRepository extends ChangeNotifier {
 
   /// Sets the selected HuggingFace ONNX tagger preset ID (or `'custom'`).
   Future<void> setAiHuggingFacePresetId(String presetId) async {
-    final clean = _nonEmptyString(presetId) ??
-        HuggingFaceTaggerPreset.defaultPresetId;
+    final clean =
+        _nonEmptyString(presetId) ?? HuggingFaceTaggerPreset.defaultPresetId;
     if (_settings.aiHuggingFacePresetId == clean) return;
     await _prefs.setString(_aiHfPresetIdKey, clean);
     _settings = _settings.copyWith(aiHuggingFacePresetId: clean);
@@ -2155,8 +2683,7 @@ class SettingsRepository extends ChangeNotifier {
   /// Saves Google Gemini Cloud API key and model name.
   Future<void> setGeminiCloudConfig({String? apiKey, String? model}) async {
     final cleanKey = _nonEmptyString(apiKey);
-    final cleanModel =
-        _nonEmptyString(model) ?? AppSettings.defaultGeminiModel;
+    final cleanModel = _nonEmptyString(model) ?? AppSettings.defaultGeminiModel;
     if (_settings.geminiApiKey == cleanKey &&
         _settings.geminiModel == cleanModel) {
       return;
@@ -2176,8 +2703,7 @@ class SettingsRepository extends ChangeNotifier {
   /// Saves Anthropic Claude API key and model name.
   Future<void> setClaudeConfig({String? apiKey, String? model}) async {
     final cleanKey = _nonEmptyString(apiKey);
-    final cleanModel =
-        _nonEmptyString(model) ?? AppSettings.defaultClaudeModel;
+    final cleanModel = _nonEmptyString(model) ?? AppSettings.defaultClaudeModel;
     if (_settings.claudeApiKey == cleanKey &&
         _settings.claudeModel == cleanModel) {
       return;
@@ -2201,8 +2727,7 @@ class SettingsRepository extends ChangeNotifier {
     String? baseUrl,
   }) async {
     final cleanKey = _nonEmptyString(apiKey);
-    final cleanModel =
-        _nonEmptyString(model) ?? AppSettings.defaultOpenAiModel;
+    final cleanModel = _nonEmptyString(model) ?? AppSettings.defaultOpenAiModel;
     final rawUrl = _nonEmptyString(baseUrl);
     final cleanUrl = rawUrl == null
         ? AppSettings.defaultOpenAiBaseUrl
@@ -2228,15 +2753,16 @@ class SettingsRepository extends ChangeNotifier {
 
   /// Restores all persisted settings from a backup JSON map.
   ///
-  /// When [preserveBackupDirectory] is `true` and the current device already
-  /// has a custom backup directory set, that local backup directory selection
-  /// is kept intact so future backups remain accessible on this device.
+  /// Local device directory paths (`backupDirectory` and `downloadDirectory`)
+  /// are never overwritten from untrusted backup payloads.
   Future<void> restoreFromJson(
     Map<String, dynamic> json, {
     bool preserveBackupDirectory = true,
   }) async {
     final currentBackupDir = _settings.backupDirectory;
     final currentBackupLabel = _settings.backupDirectoryLabel;
+    final currentDownloadDir = _settings.downloadDirectory;
+    final currentDownloadLabel = _settings.downloadDirectoryLabel;
 
     final rawCols = (json['gridColumns'] as num?)?.toInt();
     final cols = (rawCols != null && rawCols >= 1 && rawCols <= 6)
@@ -2324,8 +2850,8 @@ class SettingsRepository extends ChangeNotifier {
     final syncMode = _parseFollowedTagsSyncMode(
       json['followedTagsSyncMode'] as String?,
     );
-    final rawInterval =
-        (json['followedTagsSyncIntervalMinutes'] as num?)?.toInt();
+    final rawInterval = (json['followedTagsSyncIntervalMinutes'] as num?)
+        ?.toInt();
     final syncInterval = (rawInterval != null && rawInterval > 0)
         ? rawInterval.clamp(
             AppSettings.minFollowedTagsSyncIntervalMinutes,
@@ -2342,6 +2868,9 @@ class SettingsRepository extends ChangeNotifier {
     final upvoteOnFavorite = json['upvoteOnFavorite'] is bool
         ? json['upvoteOnFavorite'] as bool
         : false;
+    final downloadOnFavorite = json['downloadOnFavorite'] is bool
+        ? json['downloadOnFavorite'] as bool
+        : false;
     final doubleTapAction = _parseDoubleTapAction(
       json['doubleTapAction'] as String?,
     );
@@ -2349,21 +2878,17 @@ class SettingsRepository extends ChangeNotifier {
         ? json['includeApiKeysInBackup'] as bool
         : false;
 
-    final restoredBackupDir =
-        (preserveBackupDirectory && currentBackupDir != null)
-        ? currentBackupDir
-        : _nonEmptyString(json['backupDirectory'] as String?);
-    final restoredBackupLabel =
-        (preserveBackupDirectory && currentBackupDir != null)
-        ? currentBackupLabel
-        : _nonEmptyString(json['backupDirectoryLabel'] as String?);
+    // Never overwrite local device directory selections with untrusted paths
+    // from backup JSON; directories are device-specific and security-sensitive.
+    final restoredBackupDir = currentBackupDir;
+    final restoredBackupLabel = restoredBackupDir == null
+        ? null
+        : currentBackupLabel;
 
-    final restoredDownloadDir = _nonEmptyString(
-      json['downloadDirectory'] as String?,
-    );
-    final restoredDownloadLabel = _nonEmptyString(
-      json['downloadDirectoryLabel'] as String?,
-    );
+    final restoredDownloadDir = currentDownloadDir;
+    final restoredDownloadLabel = restoredDownloadDir == null
+        ? null
+        : currentDownloadLabel;
     final rawTemplate = (json['downloadFilenameTemplate'] as String?)?.trim();
     final template = (rawTemplate != null && rawTemplate.isNotEmpty)
         ? rawTemplate
@@ -2433,6 +2958,14 @@ class SettingsRepository extends ChangeNotifier {
     final openaiBaseUrl = _sanitizeOpenAiBaseUrlOrDefault(
       _nonEmptyString(json['openaiBaseUrl'] as String?),
     );
+    final currentOpenAiUri = Uri.tryParse(_settings.openaiBaseUrl);
+    final nextOpenAiUri = Uri.tryParse(openaiBaseUrl);
+    final openAiOriginChanged =
+        currentOpenAiUri == null ||
+        nextOpenAiUri == null ||
+        !NetworkSecurity.isSameOrigin(currentOpenAiUri, nextOpenAiUri);
+    final effectiveOpenAiApiKey =
+        openaiApiKey ?? (openAiOriginChanged ? null : _settings.openaiApiKey);
 
     final drawerVisibilityOverrides = _parseDrawerVisibilityOverridesMap(
       json['drawerVisibilityOverrides'],
@@ -2449,14 +2982,22 @@ class SettingsRepository extends ChangeNotifier {
     final desktopRailExpanded = json['desktopRailExpanded'] is bool
         ? json['desktopRailExpanded'] as bool
         : false;
-    final autoRotateWidescreenVideos = json['autoRotateWidescreenVideos'] is bool
+    final autoRotateWidescreenVideos =
+        json['autoRotateWidescreenVideos'] is bool
         ? json['autoRotateWidescreenVideos'] as bool
-        : true;
-    final autoRotateWidescreenImages = json['autoRotateWidescreenImages'] is bool
+        : false;
+    final autoRotateWidescreenImages =
+        json['autoRotateWidescreenImages'] is bool
         ? json['autoRotateWidescreenImages'] as bool
-        : true;
+        : false;
     final videoMuted = json['videoMuted'] is bool
         ? json['videoMuted'] as bool
+        : true;
+    final videoLongPressSpeed = AppSettings.sanitizeVideoLongPressSpeed(
+      (json['videoLongPressSpeed'] as num?)?.toDouble(),
+    );
+    final showNewPostPills = json['showNewPostPills'] is bool
+        ? json['showNewPostPills'] as bool
         : true;
     final confirmRemoveFromPool = json['confirmRemoveFromPool'] is bool
         ? json['confirmRemoveFromPool'] as bool
@@ -2471,9 +3012,7 @@ class SettingsRepository extends ChangeNotifier {
                 .toList(growable: false)
           : const <String>[]),
     );
-    final searchBarMode = _parseSearchBarMode(
-      json['searchBarMode'] as String?,
-    );
+    final searchBarMode = _parseSearchBarMode(json['searchBarMode'] as String?);
     final hasSeenGesturesGuide = json['hasSeenGesturesGuide'] is bool
         ? json['hasSeenGesturesGuide'] as bool
         : false;
@@ -2488,14 +3027,13 @@ class SettingsRepository extends ChangeNotifier {
     final isSupporter = json['isSupporter'] is bool
         ? json['isSupporter'] as bool
         : _settings.isSupporter;
-    final supporterSource = _nonEmptyString(
-      json['supporterSource'] as String?,
-    );
+    final supporterSource = _nonEmptyString(json['supporterSource'] as String?);
     final effectiveSupporterSource = isSupporter
         ? (supporterSource ?? _settings.supporterSource)
         : null;
-    final useAmoledDark =
-        json['useAmoledDark'] is bool ? json['useAmoledDark'] as bool : false;
+    final useAmoledDark = json['useAmoledDark'] is bool
+        ? json['useAmoledDark'] as bool
+        : false;
     final customThemePalette = AppThemePalettes.parseId(
       json['customThemePalette'] as String?,
     );
@@ -2544,6 +3082,7 @@ class SettingsRepository extends ChangeNotifier {
         _prefs.setInt(followedTagsSyncIntervalKey, syncInterval),
       _prefs.setInt(imageCacheMaxSizeMbKey, cacheMb),
       _prefs.setBool(_upvoteOnFavoriteKey, upvoteOnFavorite),
+      _prefs.setBool(downloadOnFavoriteKey, downloadOnFavorite),
       _prefs.setString(_doubleTapActionKey, doubleTapAction.name),
       _prefs.setBool(_includeApiKeysInBackupKey, includeApiKeysInBackup),
       _setOrRemoveString(_backupDirectoryKey, restoredBackupDir),
@@ -2569,24 +3108,14 @@ class SettingsRepository extends ChangeNotifier {
       _prefs.setString(_aiTaggerProviderKey, aiTaggerProvider.name),
       _prefs.setString(_aiHfPresetIdKey, aiHuggingFacePresetId),
       _setOrRemoveString(_aiCustomHfRepoKey, aiCustomHuggingFaceRepo),
-      _setOrRemoveString(
-        _aiCustomHfModelFileKey,
-        aiCustomHuggingFaceModelFile,
-      ),
-      _setOrRemoveString(
-        _aiCustomHfTagsFileKey,
-        aiCustomHuggingFaceTagsFile,
-      ),
+      _setOrRemoveString(_aiCustomHfModelFileKey, aiCustomHuggingFaceModelFile),
+      _setOrRemoveString(_aiCustomHfTagsFileKey, aiCustomHuggingFaceTagsFile),
       _prefs.setString(
         _aiCustomHfPreprocessKey,
         aiCustomHuggingFacePreprocess.name,
       ),
       if (aiHuggingFaceToken != null)
-        _setOrDeleteSecret(
-          _hfTokenSecretKey,
-          _aiHfTokenKey,
-          aiHuggingFaceToken,
-        )
+        _setOrDeleteSecret(_hfTokenSecretKey, _aiHfTokenKey, aiHuggingFaceToken)
       else if (_settings.aiHuggingFaceToken != null)
         _prefs.remove(_aiHfTokenKey),
       _prefs.setDouble(_aiConfidenceThresholdKey, aiConfidenceThreshold),
@@ -2616,6 +3145,8 @@ class SettingsRepository extends ChangeNotifier {
           _openaiApiKeyKey,
           openaiApiKey,
         )
+      else if (openAiOriginChanged)
+        _setOrDeleteSecret(_openaiApiKeySecretKey, _openaiApiKeyKey, null)
       else if (_settings.openaiApiKey != null)
         _prefs.remove(_openaiApiKeyKey),
       _prefs.setString(_openaiModelKey, openaiModel),
@@ -2649,6 +3180,8 @@ class SettingsRepository extends ChangeNotifier {
         autoRotateWidescreenImages,
       ),
       _prefs.setBool(_videoMutedKey, videoMuted),
+      _prefs.setDouble(videoLongPressSpeedKey, videoLongPressSpeed),
+      _prefs.setBool(showNewPostPillsKey, showNewPostPills),
       _prefs.setBool(_confirmRemoveFromPoolKey, confirmRemoveFromPool),
       if (quickEditTags.isEmpty)
         _prefs.remove(_quickEditTagsKey)
@@ -2689,6 +3222,7 @@ class SettingsRepository extends ChangeNotifier {
       followedTagsSyncIntervalMinutes: syncInterval,
       imageCacheMaxSizeMb: cacheMb,
       upvoteOnFavorite: upvoteOnFavorite,
+      downloadOnFavorite: downloadOnFavorite,
       doubleTapAction: doubleTapAction,
       backupDirectory: restoredBackupDir,
       backupDirectoryLabel: restoredBackupDir == null
@@ -2717,7 +3251,7 @@ class SettingsRepository extends ChangeNotifier {
       geminiModel: geminiModel,
       claudeApiKey: claudeApiKey ?? _settings.claudeApiKey,
       claudeModel: claudeModel,
-      openaiApiKey: openaiApiKey ?? _settings.openaiApiKey,
+      openaiApiKey: effectiveOpenAiApiKey,
       openaiModel: openaiModel,
       openaiBaseUrl: openaiBaseUrl,
       drawerVisibilityOverrides: drawerVisibilityOverrides,
@@ -2728,6 +3262,8 @@ class SettingsRepository extends ChangeNotifier {
       autoRotateWidescreenVideos: autoRotateWidescreenVideos,
       autoRotateWidescreenImages: autoRotateWidescreenImages,
       videoMuted: videoMuted,
+      videoLongPressSpeed: videoLongPressSpeed,
+      showNewPostPills: showNewPostPills,
       confirmRemoveFromPool: confirmRemoveFromPool,
       quickEditTags: quickEditTags,
       searchBarMode: searchBarMode,

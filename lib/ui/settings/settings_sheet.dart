@@ -23,6 +23,7 @@ import '../supporter/support_e305_screen.dart';
 import '../supporter/supporter_customization_widgets.dart';
 import '../tags/tag_autocomplete.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/scroll_to_top_scope.dart';
 import 'ai_tagger_settings_section.dart';
 import 'downloads_and_backup_sections.dart';
 import 'drawer_customization_sheet.dart';
@@ -37,7 +38,6 @@ Future<void> showSettingsSheet({
   TagAutocompleteService? tagAutocompleteService,
   ImageCacheService? imageCacheService,
   NetworkStatusService? networkStatusService,
-  // TODO(pre-release): Remove temporary staff UI preview before publishing.
   UserPermissionsController? permissionsController,
   AppStorageService? storageService,
   DownloadMetadataUpdater? downloadMetadataUpdater,
@@ -106,13 +106,7 @@ Future<void> showSettingsSheet({
   );
 }
 
-enum _SettingsCategory {
-  appearance,
-  browsing,
-  media,
-  downloads,
-  tools,
-}
+enum _SettingsCategory { appearance, browsing, media, downloads, tools }
 
 class _SettingsBody extends StatefulWidget {
   const _SettingsBody({
@@ -176,12 +170,16 @@ class _SettingsBody extends StatefulWidget {
 
 class _SettingsBodyState extends State<_SettingsBody> {
   final _searchController = TextEditingController();
+  final _categoriesScrollController = ScrollController();
+  final _detailsScrollController = ScrollController();
   bool _isSearching = false;
   _SettingsCategory? _selectedCategory;
 
   @override
   void dispose() {
     _searchController.dispose();
+    _categoriesScrollController.dispose();
+    _detailsScrollController.dispose();
     super.dispose();
   }
 
@@ -268,14 +266,13 @@ class _SettingsBodyState extends State<_SettingsBody> {
   String _categorySubtitle(_SettingsCategory category) => switch (category) {
     _SettingsCategory.appearance =>
       'Theme mode, Dynamic Color, palettes, AMOLED dark, logos & Support e305',
-    _SettingsCategory.browsing =>
-      'Feed tuning, grid layout, viewed posts, blacklist, gestures, search bar & drawer menu',
+    _SettingsCategory.browsing => 'Feed tuning, grid layout, viewed posts, blacklist, gestures, search bar & drawer menu',
     _SettingsCategory.media =>
       'Wi-Fi & mobile image quality, data saver, preloading & disk cache',
     _SettingsCategory.downloads =>
       'Download folder, filename template, metadata updater & JSON backup',
     _SettingsCategory.tools =>
-      'Site settings, API keys, diagnostics, followed tags, AI & developer preview',
+      'Site settings, API keys, diagnostics, followed tags, AI & tag database',
   };
 
   IconData _categoryIcon(_SettingsCategory category) => switch (category) {
@@ -387,436 +384,65 @@ class _SettingsBodyState extends State<_SettingsBody> {
               context,
               availableWidth: constraints.maxWidth,
             );
-          final effectiveCategory =
-              _selectedCategory ??
-              (isTwoPane ? _SettingsCategory.appearance : null);
-          bool matches(_SettingsCategory category, String keywords) => _matches(
-            category,
-            keywords,
-            isTwoPane: isTwoPane,
-          );
+            final effectiveCategory =
+                _selectedCategory ??
+                (isTwoPane ? _SettingsCategory.appearance : null);
+            bool matches(_SettingsCategory category, String keywords) =>
+                _matches(category, keywords, isTwoPane: isTwoPane);
 
-          final cards = <Widget>[];
+            final cards = <Widget>[];
 
-          // --- Browsing: Personalized Feed ---
-          if (widget.onResetFeedTuning != null &&
-              matches(
-                _SettingsCategory.browsing,
-                'feed tuning reset personalized recommendations algorithm dismissed',
-              )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.auto_awesome_outlined,
-                title: 'Personalized Feed',
-                child: ListTile(
-                  key: const ValueKey('settings_reset_feed_tuning_tile'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.restart_alt_rounded),
-                  title: const Text('Reset Feed tuning'),
-                  subtitle: const Text(
-                    'Clear local Feed interaction signals and dismissed posts',
+            // --- Browsing: Personalized Feed ---
+            if (widget.onResetFeedTuning != null &&
+                matches(
+                  _SettingsCategory.browsing,
+                  'feed tuning reset personalized recommendations algorithm dismissed',
+                )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'Personalized Feed',
+                  child: ListTile(
+                    key: const ValueKey('settings_reset_feed_tuning_tile'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.restart_alt_rounded),
+                    title: const Text('Reset Feed tuning'),
+                    subtitle: const Text(
+                      'Clear local Feed interaction signals and dismissed posts',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _confirmResetFeedTuning(context),
                   ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _confirmResetFeedTuning(context),
                 ),
-              ),
-            );
-          }
+              );
+            }
 
-          // --- Browsing: Layout & Paging ---
-          if (matches(
-            _SettingsCategory.browsing,
-            'grid splits columns layout square 1:1 aspect ratio thumbnails '
-            'infinite view scroll justified paged google post view mode '
-            'viewed history animate videos posts per page limit paging'
-            '${widget.onOpenBlacklist != null ? ' blacklist rules' : ''}',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.grid_view_rounded,
-                title: 'Layout & paging',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const AppSectionHeader(
-                      title: 'Grid layout',
-                      variant: AppSectionHeaderVariant.groupLabel,
-                      showTrailingDivider: true,
-                    ),
-                    const SizedBox(height: 8),
-                    Text('Grid splits', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Auto uses 2 columns vertically on phones and scales up on wider screens.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+            // --- Browsing: Layout & Paging ---
+            if (matches(
+              _SettingsCategory.browsing,
+              'grid splits columns layout square 1:1 aspect ratio thumbnails '
+              'infinite view scroll justified paged google post view mode '
+              'viewed history animate videos new post pills badge badges unseen '
+              'posts per page limit paging'
+              '${widget.onOpenBlacklist != null ? ' blacklist rules' : ''}',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.grid_view_rounded,
+                  title: 'Layout & paging',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const AppSectionHeader(
+                        title: 'Grid layout',
+                        variant: AppSectionHeaderVariant.groupLabel,
+                        showTrailingDivider: true,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Auto'),
-                          selected: current.gridColumns == null,
-                          onSelected: (_) =>
-                              settingsRepository.setGridColumns(null),
-                        ),
-                        for (final count in [1, 2, 3, 4, 5, 6])
-                          ChoiceChip(
-                            label: Text('$count'),
-                            selected: current.gridColumns == count,
-                            onSelected: (_) =>
-                                settingsRepository.setGridColumns(count),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text('Post view mode', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 4),
-                    Text(
-                      switch (current.postGridViewMode) {
-                        PostGridViewMode.infiniteView =>
-                          'Natural aspect ratio with seamless infinite scrolling that keeps the next ${current.postsPerPage} posts preloaded ahead of your current scroll point.',
-                        PostGridViewMode.justifiedPaged =>
-                          'Natural aspect ratio justified rows (Google Images-style), navigated page by page (‹ Page N ›).',
-                        PostGridViewMode.squarePaged =>
-                          'Uniform 1:1 square thumbnails, page by page.',
-                      },
-                      key: const ValueKey(
-                        'settings_post_grid_mode_description',
-                      ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      key: const ValueKey('settings_post_grid_mode_selector'),
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        ChoiceChip(
-                          key: const ValueKey('settings_infinite_view_chip'),
-                          avatar: const Icon(
-                            Icons.all_inclusive_rounded,
-                            size: 18,
-                          ),
-                          label: const Text('Infinite View'),
-                          selected:
-                              current.postGridViewMode ==
-                              PostGridViewMode.infiniteView,
-                          onSelected: (_) =>
-                              settingsRepository.setPostGridViewMode(
-                                PostGridViewMode.infiniteView,
-                              ),
-                        ),
-                        ChoiceChip(
-                          key: const ValueKey('settings_justified_paged_chip'),
-                          avatar: const Icon(
-                            Icons.view_quilt_rounded,
-                            size: 18,
-                          ),
-                          label: const Text('Justified (Paged)'),
-                          selected:
-                              current.postGridViewMode ==
-                              PostGridViewMode.justifiedPaged,
-                          onSelected: (_) =>
-                              settingsRepository.setPostGridViewMode(
-                                PostGridViewMode.justifiedPaged,
-                              ),
-                        ),
-                        ChoiceChip(
-                          key: const ValueKey('settings_square_grid_switch'),
-                          avatar: const Icon(Icons.grid_on_rounded, size: 18),
-                          label: const Text('1:1 Square'),
-                          selected:
-                              current.postGridViewMode ==
-                              PostGridViewMode.squarePaged,
-                          onSelected: (_) =>
-                              settingsRepository.setPostGridViewMode(
-                                PostGridViewMode.squarePaged,
-                              ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    const AppSectionHeader(
-                      title: 'View history & media',
-                      variant: AppSectionHeaderVariant.groupLabel,
-                      showTrailingDivider: true,
-                    ),
-                    const SizedBox(height: 4),
-                    SwitchListTile(
-                      key: const ValueKey('settings_dim_viewed_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Dim already-viewed posts'),
-                      subtitle: const Text(
-                        'Subtly dim posts in search feeds that are already in your view history.',
-                      ),
-                      value: current.dimViewedPosts,
-                      onChanged: settingsRepository.setDimViewedPosts,
-                    ),
-                    SwitchListTile(
-                      key: const ValueKey('settings_hide_viewed_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Hide already-viewed posts'),
-                      subtitle: const Text(
-                        'Hide posts in main feeds that are already in your view history.',
-                      ),
-                      value: current.hideViewedPosts,
-                      onChanged: settingsRepository.setHideViewedPosts,
-                    ),
-                    SwitchListTile(
-                      key: const ValueKey(
-                        'settings_mark_viewed_from_grid_switch',
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Mark posts as viewed in main menu'),
-                      subtitle: const Text(
-                        'Count posts seen while browsing the main feed grid as viewed.',
-                      ),
-                      value: current.markViewedFromGrid,
-                      onChanged: settingsRepository.setMarkViewedFromGrid,
-                    ),
-                    SwitchListTile(
-                      key: const ValueKey('settings_mark_viewed_on_open_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Mark posts as viewed when opened'),
-                      subtitle: const Text(
-                        'Count a post as viewed when you open it in the post view menu.',
-                      ),
-                      value: current.markViewedOnOpen,
-                      onChanged: settingsRepository.setMarkViewedOnOpen,
-                    ),
-                    SwitchListTile(
-                      key: const ValueKey('settings_animate_grid_videos_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Animate videos in grid'),
-                      subtitle: const Text(
-                        'Play muted looping video previews directly inside the post grid (uses more battery and data).',
-                      ),
-                      value: current.animateGridVideos,
-                      onChanged: settingsRepository.setAnimateGridVideos,
-                    ),
-                    if (widget.onOpenBlacklist != null)
-                      ListTile(
-                        key: const ValueKey('settings_blacklist_tile'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.visibility_off_outlined),
-                        title: const Text('Blacklist rules'),
-                        subtitle: const Text(
-                          'Hide or blur posts matching tag rules (synced with your account)',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          widget.onOpenBlacklist!();
-                        },
-                      ),
-                    const SizedBox(height: 12),
-                    const AppSectionHeader(
-                      title: 'Pagination',
-                      variant: AppSectionHeaderVariant.groupLabel,
-                      showTrailingDivider: true,
-                    ),
-                    const SizedBox(height: 8),
-                    Text('Posts per page', style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Presets scale up to e621\'s 320-post single-request limit, or set a custom amount (1–320). Also controls how many posts stay preloaded ahead in Infinite View.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final preset in AppSettings.postsPerPagePresets)
-                          ChoiceChip(
-                            key: ValueKey('posts_per_page_$preset'),
-                            label: Text(
-                              preset == 320 ? '320 (Max)' : '$preset',
-                            ),
-                            selected: current.postsPerPage == preset,
-                            onSelected: (_) =>
-                                settingsRepository.setPostsPerPage(preset),
-                          ),
-                        ChoiceChip(
-                          key: const ValueKey('posts_per_page_custom'),
-                          label: Text(
-                            AppSettings.postsPerPagePresets.contains(
-                                  current.postsPerPage,
-                                )
-                                ? 'Custom…'
-                                : 'Custom (${current.postsPerPage})',
-                          ),
-                          selected: !AppSettings.postsPerPagePresets.contains(
-                            current.postsPerPage,
-                          ),
-                          onSelected: (_) => _openCustomPostsPerPageDialog(
-                            context,
-                            current.postsPerPage,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-
-          // --- Media & Cache: Image Loading ---
-          if (matches(
-            _SettingsCategory.media,
-            'image loading resolution preview sample full wifi mobile data preload data saver low bandwidth thumbnail',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.photo_size_select_actual_outlined,
-                title: 'Image loading',
-                child: _ImageLoadingSettingsSection(
-                  settingsRepository: settingsRepository,
-                  networkStatusService: networkStatusService,
-                ),
-              ),
-            );
-          }
-
-          // --- Browsing: Actions, Gestures, Search Mode & Guides ---
-          if (matches(
-            _SettingsCategory.browsing,
-            'actions gestures left handed mode upvote favorite double tap search mode semantic tag cheatsheet guide keyboard shortcuts hotkeys desktop keybindings markdown dtext auto rotate landscape widescreen video orientation quick edit tags pinned editor',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.touch_app_rounded,
-                title: 'Actions, gestures & search',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const AppSectionHeader(
-                      title: 'Playback & orientation',
-                      variant: AppSectionHeaderVariant.groupLabel,
-                      showTrailingDivider: true,
-                    ),
-                    const SizedBox(height: 4),
-                    SwitchListTile(
-                      key: const ValueKey('auto_rotate_widescreen_video_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Auto-rotate widescreen videos'),
-                      subtitle: const Text(
-                        'Automatically rotate phones to landscape when entering fullscreen on widescreen videos.',
-                      ),
-                      value: current.autoRotateWidescreenVideos,
-                      onChanged:
-                          settingsRepository.setAutoRotateWidescreenVideos,
-                    ),
-                    SwitchListTile(
-                      key: const ValueKey(
-                        'auto_rotate_widescreen_images_switch',
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Auto-rotate widescreen images'),
-                      subtitle: const Text(
-                        'Automatically rotate phones to landscape when tapping a widescreen image to view fullscreen.',
-                      ),
-                      value: current.autoRotateWidescreenImages,
-                      onChanged:
-                          settingsRepository.setAutoRotateWidescreenImages,
-                    ),
-                    const SizedBox(height: 12),
-                    const AppSectionHeader(
-                      title: 'Interaction & editor',
-                      variant: AppSectionHeaderVariant.groupLabel,
-                      showTrailingDivider: true,
-                    ),
-                    const SizedBox(height: 4),
-                    SwitchListTile(
-                      key: const ValueKey('confirm_remove_from_pool_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Confirm removing post from pool'),
-                      subtitle: const Text(
-                        'Ask before removing a post from a pool in the post viewer.',
-                      ),
-                      value: current.confirmRemoveFromPool,
-                      onChanged: settingsRepository.setConfirmRemoveFromPool,
-                    ),
-                    SwitchListTile(
-                      key: const ValueKey('left_handed_mode_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Left-handed mode'),
-                      subtitle: const Text(
-                        'Move the drawer to the right edge (swipe right-to-left) and mirror search bar, batch bar, and viewer actions.',
-                      ),
-                      value: current.leftHandedMode,
-                      onChanged: settingsRepository.setLeftHandedMode,
-                    ),
-                    SwitchListTile(
-                      key: const ValueKey('prefer_markdown_input_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Write in Markdown (convert to DText)'),
-                      subtitle: const Text(
-                        'Global formatting mode for all text editors. Off uses native DText (default); on writes in Markdown with live DText conversion.',
-                      ),
-                      value: current.preferMarkdownInput,
-                      onChanged: settingsRepository.setPreferMarkdownInput,
-                    ),
-                    SwitchListTile(
-                      key: const ValueKey('upvote_on_favorite_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Upvote when favoriting'),
-                      subtitle: const Text(
-                        'Automatically upvote a post whenever you add it to favorites.',
-                      ),
-                      value: current.upvoteOnFavorite,
-                      onChanged: settingsRepository.setUpvoteOnFavorite,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Double-tap post action',
-                      style: theme.textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Action triggered when you double-tap a post image in search feeds or the post viewer.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final action in DoubleTapAction.values)
-                          ChoiceChip(
-                            key: ValueKey('double_tap_action_${action.name}'),
-                            label: Text(_doubleTapActionLabel(action)),
-                            selected: current.doubleTapAction == action,
-                            onSelected: (_) =>
-                                settingsRepository.setDoubleTapAction(action),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    const AppSectionHeader(
-                      title: 'Search & guides',
-                      variant: AppSectionHeaderVariant.groupLabel,
-                      showTrailingDivider: true,
-                    ),
-                    if (!current.isSearchBarButtonVisible(
-                      SearchBarButton.searchMode,
-                    )) ...[
                       const SizedBox(height: 8),
-                      Text('Search bar mode', style: theme.textTheme.labelLarge),
+                      Text('Grid splits', style: theme.textTheme.labelLarge),
                       const SizedBox(height: 4),
                       Text(
-                        'Choose standard e621 tag syntax or plain-English semantic search.',
+                        'Auto uses 2 columns vertically on phones and scales up on wider screens.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -827,735 +453,1193 @@ class _SettingsBodyState extends State<_SettingsBody> {
                         runSpacing: 8,
                         children: [
                           ChoiceChip(
-                            key: const ValueKey('search_mode_tags_chip'),
-                            label: const Text('Tag search'),
+                            label: const Text('Auto'),
+                            selected: current.gridColumns == null,
+                            onSelected: (_) =>
+                                settingsRepository.setGridColumns(null),
+                          ),
+                          for (final count in [1, 2, 3, 4, 5, 6])
+                            ChoiceChip(
+                              label: Text('$count'),
+                              selected: current.gridColumns == count,
+                              onSelected: (_) =>
+                                  settingsRepository.setGridColumns(count),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Text('Post view mode', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                        switch (current.postGridViewMode) {
+                          PostGridViewMode.infiniteView =>
+                            'Natural aspect ratio with seamless infinite scrolling that keeps the next ${current.postsPerPage} posts preloaded ahead of your current scroll point.',
+                          PostGridViewMode.justifiedPaged => 'Natural aspect ratio justified rows (Google Images-style), navigated page by page (‹ Page N ›).',
+                          PostGridViewMode.squarePaged =>
+                            'Uniform 1:1 square thumbnails, page by page.',
+                        },
+                        key: const ValueKey(
+                          'settings_post_grid_mode_description',
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        key: const ValueKey('settings_post_grid_mode_selector'),
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ChoiceChip(
+                            key: const ValueKey('settings_infinite_view_chip'),
+                            avatar: const Icon(
+                              Icons.all_inclusive_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Infinite View'),
                             selected:
-                                current.searchBarMode == SearchBarMode.tags,
-                            onSelected: (_) => settingsRepository
-                                .setSearchBarMode(SearchBarMode.tags),
+                                current.postGridViewMode ==
+                                PostGridViewMode.infiniteView,
+                            onSelected: (_) =>
+                                settingsRepository.setPostGridViewMode(
+                                  PostGridViewMode.infiniteView,
+                                ),
                           ),
                           ChoiceChip(
-                            key: const ValueKey('search_mode_semantic_chip'),
-                            label: const Text('Semantic search'),
+                            key: const ValueKey(
+                              'settings_justified_paged_chip',
+                            ),
+                            avatar: const Icon(
+                              Icons.view_quilt_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Justified (Paged)'),
                             selected:
-                                current.searchBarMode == SearchBarMode.semantic,
-                            onSelected: (_) => settingsRepository
-                                .setSearchBarMode(SearchBarMode.semantic),
+                                current.postGridViewMode ==
+                                PostGridViewMode.justifiedPaged,
+                            onSelected: (_) =>
+                                settingsRepository.setPostGridViewMode(
+                                  PostGridViewMode.justifiedPaged,
+                                ),
+                          ),
+                          ChoiceChip(
+                            key: const ValueKey('settings_square_grid_switch'),
+                            avatar: const Icon(Icons.grid_on_rounded, size: 18),
+                            label: const Text('1:1 Square'),
+                            selected:
+                                current.postGridViewMode ==
+                                PostGridViewMode.squarePaged,
+                            onSelected: (_) =>
+                                settingsRepository.setPostGridViewMode(
+                                  PostGridViewMode.squarePaged,
+                                ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const AppSectionHeader(
+                        title: 'View history & media',
+                        variant: AppSectionHeaderVariant.groupLabel,
+                        showTrailingDivider: true,
+                      ),
+                      const SizedBox(height: 4),
+                      SwitchListTile(
+                        key: const ValueKey('settings_dim_viewed_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Dim already-viewed posts'),
+                        subtitle: const Text(
+                          'Subtly dim posts in search feeds that are already in your view history.',
+                        ),
+                        value: current.dimViewedPosts,
+                        onChanged: settingsRepository.setDimViewedPosts,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey('settings_hide_viewed_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Hide already-viewed posts'),
+                        subtitle: const Text(
+                          'Hide posts in main feeds that are already in your view history.',
+                        ),
+                        value: current.hideViewedPosts,
+                        onChanged: settingsRepository.setHideViewedPosts,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey(
+                          'settings_mark_viewed_from_grid_switch',
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Mark posts as viewed in main menu'),
+                        subtitle: const Text(
+                          'Count posts seen while browsing the main feed grid as viewed.',
+                        ),
+                        value: current.markViewedFromGrid,
+                        onChanged: settingsRepository.setMarkViewedFromGrid,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey(
+                          'settings_mark_viewed_on_open_switch',
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Mark posts as viewed when opened'),
+                        subtitle: const Text(
+                          'Count a post as viewed when you open it in the post view menu.',
+                        ),
+                        value: current.markViewedOnOpen,
+                        onChanged: settingsRepository.setMarkViewedOnOpen,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey(
+                          'settings_animate_grid_videos_switch',
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Animate videos in grid'),
+                        subtitle: const Text(
+                          'Play muted looping video previews directly inside the post grid (uses more battery and data).',
+                        ),
+                        value: current.animateGridVideos,
+                        onChanged: settingsRepository.setAnimateGridVideos,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey(
+                          'settings_show_new_post_pills_switch',
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Show "NEW" badge on new posts'),
+                        subtitle: const Text(
+                          'Highlight newly arrived posts in Followed Tags and feeds with a NEW pill.',
+                        ),
+                        value: current.showNewPostPills,
+                        onChanged: settingsRepository.setShowNewPostPills,
+                      ),
+                      if (widget.onOpenBlacklist != null)
+                        ListTile(
+                          key: const ValueKey('settings_blacklist_tile'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.visibility_off_outlined),
+                          title: const Text('Blacklist rules'),
+                          subtitle: const Text(
+                            'Hide or blur posts matching tag rules (synced with your account)',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onOpenBlacklist!();
+                          },
+                        ),
+                      const SizedBox(height: 12),
+                      const AppSectionHeader(
+                        title: 'Pagination',
+                        variant: AppSectionHeaderVariant.groupLabel,
+                        showTrailingDivider: true,
+                      ),
+                      const SizedBox(height: 8),
+                      Text('Posts per page', style: theme.textTheme.labelLarge),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Presets scale up to e621\'s 320-post single-request limit, or set a custom amount (1–320). Also controls how many posts stay preloaded ahead in Infinite View.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final preset in AppSettings.postsPerPagePresets)
+                            ChoiceChip(
+                              key: ValueKey('posts_per_page_$preset'),
+                              label: Text(
+                                preset == 320 ? '320 (Max)' : '$preset',
+                              ),
+                              selected: current.postsPerPage == preset,
+                              onSelected: (_) =>
+                                  settingsRepository.setPostsPerPage(preset),
+                            ),
+                          ChoiceChip(
+                            key: const ValueKey('posts_per_page_custom'),
+                            label: Text(
+                              AppSettings.postsPerPagePresets.contains(
+                                    current.postsPerPage,
+                                  )
+                                  ? 'Custom…'
+                                  : 'Custom (${current.postsPerPage})',
+                            ),
+                            selected: !AppSettings.postsPerPagePresets.contains(
+                              current.postsPerPage,
+                            ),
+                            onSelected: (_) => _openCustomPostsPerPageDialog(
+                              context,
+                              current.postsPerPage,
+                            ),
                           ),
                         ],
                       ),
                     ],
-                    const SizedBox(height: 8),
-                    ListTile(
-                      key: const ValueKey('settings_quick_edit_tags_tile'),
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.push_pin_outlined),
-                      title: const Text('Quick edit tags'),
-                      subtitle: Text(
-                        current.quickEditTags.isEmpty
-                            ? 'No pinned tags • Long-press any tag in Post Viewer to pin for 1-tap editing'
-                            : '${current.quickEditTags.length} pinned tag${current.quickEditTags.length == 1 ? '' : 's'} • Tap to inspect or remove',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _openQuickEditTagsDialog(context),
-                    ),
-                    ListTile(
-                      key: const ValueKey('settings_gestures_guide_tile'),
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.gesture_rounded),
-                      title: const Text('Hidden gestures guide'),
-                      subtitle: const Text(
-                        'Review swipe, double-tap, and long-press shortcuts.',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => showGesturesGuideSheet(
-                        context: context,
-                        leftHandedMode: current.leftHandedMode,
-                      ),
-                    ),
-                    ListTile(
-                      key: const ValueKey('settings_keyboard_shortcuts_tile'),
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.keyboard_rounded),
-                      title: const Text('Keyboard shortcuts'),
-                      subtitle: const Text(
-                        'Browse all keyboard navigation, search, and viewer shortcuts.',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => showKeyboardShortcutsGuideSheet(
-                        context: context,
-                      ),
-                    ),
-                    ListTile(
-                      key: const ValueKey('settings_search_cheatsheet_tile'),
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.menu_book_rounded),
-                      title: const Text('Search cheatsheet'),
-                      subtitle: const Text(
-                        'Learn -exclude, ~or, wildcards, metatags, and ranges.',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () =>
-                          showSearchCheatsheetGuideSheet(context: context),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-
-          // --- Appearance: Theme, Dynamic Colors, Palettes, AMOLED, Logos & Support ---
-          final showMonetizedAppearance = isMonetizationEnabledForPlatform();
-          if (matches(
-            _SettingsCategory.appearance,
-            'theme light dark system dynamic colors palette amoled oled black custom app logo icon support donate patreon github sponsors supporter',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.palette_outlined,
-                title: 'Appearance',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _LiveAppearancePreviewCard(
-                      themeModeLabel: _themeModeLabel(current.themeMode),
-                      paletteName:
-                          current.effectiveThemePalette !=
-                              AppThemePalette.defaultBlue
-                          ? AppThemePalettes.byPalette(
-                              current.effectiveThemePalette,
-                            ).name
-                          : (current.useDynamicColor ? 'Dynamic' : 'Classic'),
-                      isAmoled:
-                          current.effectiveUseAmoledDark &&
-                          theme.brightness == Brightness.dark,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Choose light, dark, or follow your device theme.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final mode in AppThemeMode.values)
-                          ChoiceChip(
-                            key: ValueKey('theme_mode_${mode.name}'),
-                            showCheckmark: false,
-                            avatar: Icon(
-                              _themeModeIcon(mode),
-                              size: 16,
-                              color: current.themeMode == mode
-                                  ? colors.onSecondaryContainer
-                                  : colors.onSurfaceVariant,
-                            ),
-                            label: Text(_themeModeLabel(mode)),
-                            selected: current.themeMode == mode,
-                            onSelected: (_) =>
-                                settingsRepository.setThemeMode(mode),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Builder(
-                      builder: (context) {
-                        final isOverriddenByCustomPalette =
-                            current.effectiveThemePalette !=
-                            AppThemePalette.defaultBlue;
-                        final activePaletteName = AppThemePalettes.byPalette(
-                          current.effectiveThemePalette,
-                        ).name;
-                        return SwitchListTile(
-                          key: const ValueKey('settings_dynamic_color_switch'),
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Dynamic colors'),
-                          subtitle: Text(
-                            isOverriddenByCustomPalette
-                                ? 'Overridden by "$activePaletteName" palette. Switch back to e305 Classic to use Dynamic colors.'
-                                : 'Match wallpaper/system colors when supported by your device',
-                          ),
-                          value: current.useDynamicColor,
-                          onChanged: isOverriddenByCustomPalette
-                              ? null
-                              : settingsRepository.setUseDynamicColor,
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    SupporterThemePickerSection(
-                      settingsRepository: settingsRepository,
-                    ),
-                    const SizedBox(height: 12),
-                    SupporterAppIconPickerSection(
-                      settingsRepository: settingsRepository,
-                      appIconService: appIconService,
-                    ),
-                    const SizedBox(height: 8),
-                    ListTile(
-                      key: const ValueKey('settings_support_e305_tile'),
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        (showMonetizedAppearance && current.isSupporter)
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        color: colors.primary,
-                      ),
-                      title: Text(
-                        (showMonetizedAppearance && current.isSupporter)
-                            ? 'Support e305 (Supporter)'
-                            : 'Support e305',
-                      ),
-                      subtitle: Text(
-                        showMonetizedAppearance
-                            ? (current.isSupporter
-                                  ? 'Thank you for supporting open-source development!'
-                                  : 'Voluntary donations via Google Play, GitHub Sponsors, or Patreon.')
-                            : 'Support open-source development on GitHub Sponsors or Patreon.',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _openSupportFromSettings(context),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-
-          // --- Browsing: Hamburger Menu ---
-          if (matches(
-            _SettingsCategory.browsing,
-            'hamburger menu drawer navigation sections customize',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.menu_open_rounded,
-                title: 'Navigation drawer',
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([
-                    settingsRepository,
-                    ?permissionsController,
-                  ]),
-                  builder: (context, _) {
-                    final canModerate =
-                        permissionsController?.permissions.canModerateQueue ==
-                        true;
-                    final eligibleSections = AppSectionRegistry.all
-                        .where(
-                          (s) => AppSectionRegistry.isSectionAvailable(
-                            s,
-                            canModerateQueue: canModerate,
-                          ),
-                        )
-                        .toList(growable: false);
-                    final visibleCount = eligibleSections
-                        .where(
-                          settingsRepository
-                              .settings
-                              .isSectionVisibleInDrawer,
-                        )
-                        .length;
-                    return ListTile(
-                      key: const ValueKey(
-                        'settings_drawer_customization_tile',
-                      ),
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.menu_open_rounded),
-                      title: const Text('Hamburger menu'),
-                      subtitle: Text(
-                        '$visibleCount of ${eligibleSections.length} sections shown • Show or hide drawer items',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () {
-                        showDrawerCustomizationSheet(
-                          context: context,
-                          settingsRepository: settingsRepository,
-                          canModerateQueue: canModerate,
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            );
-          }
-
-          // --- Browsing: Search Bar Buttons ---
-          if (matches(
-            _SettingsCategory.browsing,
-            'search bar buttons hide show semantic filters refresh save search clear',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.search_rounded,
-                title: 'Search bar buttons',
-                child: ListenableBuilder(
-                  listenable: settingsRepository,
-                  builder: (context, _) {
-                    final currentSettings = settingsRepository.settings;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Choose which buttons appear around the search bar. The menu, refresh, and clear buttons stay inside the bar; the others sit in the row just above it.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                            if (currentSettings.hiddenSearchBarButtons.length !=
-                                    AppSettings
-                                        .defaultHiddenSearchBarButtons
-                                        .length ||
-                                !currentSettings.hiddenSearchBarButtons
-                                    .containsAll(
-                                      AppSettings.defaultHiddenSearchBarButtons,
-                                    ))
-                              TextButton(
-                                key: const ValueKey(
-                                  'reset_search_bar_buttons_button',
-                                ),
-                                onPressed: () =>
-                                    settingsRepository.resetSearchBarButtons(),
-                                child: const Text('Reset'),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        for (final button in SearchBarButton.values)
-                          SwitchListTile(
-                            key: ValueKey(
-                              'search_bar_button_toggle_${button.storageKey}',
-                            ),
-                            contentPadding: EdgeInsets.zero,
-                            value: currentSettings.isSearchBarButtonVisible(
-                              button,
-                            ),
-                            onChanged: (visible) => settingsRepository
-                                .setSearchBarButtonVisible(button, visible),
-                            title: Text(button.label),
-                            subtitle: Text(button.description),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            );
-          }
-
-          // --- Tools & Account: Site Settings & Followed Tags ---
-          if ((onOpenSiteSettings != null || followedTagsRepository != null) &&
-              matches(
-                _SettingsCategory.tools,
-                'site settings blacklist account profile followed tags sync notifications',
-              )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.manage_accounts_outlined,
-                title: 'Account & followed tags',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (onOpenSiteSettings != null)
-                      ListTile(
-                        key: const ValueKey('settings_site_settings_tile'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.manage_accounts_outlined),
-                        title: const Text('Site settings'),
-                        subtitle: const Text(
-                          'Blacklist, privacy, DMails & profile synced with your account',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          onOpenSiteSettings();
-                        },
-                      ),
-                    if (widget.onOpenApiKeys != null)
-                      ListTile(
-                        key: const ValueKey('settings_api_keys_tile'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.vpn_key_outlined),
-                        title: const Text('API keys & sessions'),
-                        subtitle: const Text(
-                          'Inspect active API keys, usage & expiration dates',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          widget.onOpenApiKeys!();
-                        },
-                      ),
-                    if (widget.onOpenServerDiagnostics != null)
-                      ListTile(
-                        key: const ValueKey('settings_server_diagnostics_tile'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.monitor_heart_outlined),
-                        title: const Text('Server status & diagnostics'),
-                        subtitle: const Text(
-                          'Check live latency, server health & outage status',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          widget.onOpenServerDiagnostics!();
-                        },
-                      ),
-                    if (widget.onOpenDbExports != null)
-                      ListTile(
-                        key: const ValueKey('settings_db_exports_tile'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.storage_outlined),
-                        title: const Text('Daily DB exports'),
-                        subtitle: const Text(
-                          'Browse & download daily e621/e926 CSV snapshots',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          widget.onOpenDbExports!();
-                        },
-                      ),
-                    if (widget.onOpenSiteStats != null)
-                      ListTile(
-                        key: const ValueKey('settings_site_stats_tile'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.bar_chart_rounded),
-                        title: const Text('Site statistics'),
-                        subtitle: const Text(
-                          'Live post, rating, format, tag & user counts',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          widget.onOpenSiteStats!();
-                        },
-                      ),
-                    if (widget.onOpenHelpPages != null)
-                      ListTile(
-                        key: const ValueKey('settings_help_pages_tile'),
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.help_outline_rounded),
-                        title: const Text('Official help & guides'),
-                        subtitle: const Text(
-                          'Uploading rules, tagging guidelines, DText & site help',
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.of(context).pop();
-                          widget.onOpenHelpPages!();
-                        },
-                      ),
-                    if (followedTagsRepository != null)
-                      ListenableBuilder(
-                        listenable: followedTagsRepository,
-                        builder: (context, _) {
-                          final modeLabel =
-                              followedTagsRepository.isUsingServerSync
-                              ? 'Server'
-                              : 'Local';
-                          final intervalLabel = formatSyncIntervalLabel(
-                            current.followedTagsSyncIntervalMinutes,
-                          );
-                          return ListTile(
-                            key: const ValueKey('settings_followed_tags_tile'),
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.bookmarks_outlined),
-                            title: const Text('Followed tags'),
-                            subtitle: Text(
-                              '${followedTagsRepository.tagCount} tags • $modeLabel • Background sync: $intervalLabel',
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () {
-                              showFollowedTagsSettingsSheet(
-                                context: context,
-                                settingsRepository: settingsRepository,
-                                followedTagsRepository: followedTagsRepository,
-                                tagAutocompleteService: tagAutocompleteService,
-                                onBackgroundSyncIntervalChanged:
-                                    onFollowedTagsSyncIntervalChanged,
-                                onRequestNotificationPermission:
-                                    onRequestNotificationPermission,
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    if (SecureSecretStore.instance.isUsingFallback)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: ExpressiveBannerCard(
-                          key: ValueKey(
-                            'settings_secure_storage_fallback_notice',
-                          ),
-                          tone: ExpressiveBannerTone.secondary,
-                          message:
-                              'OS keyring unavailable on this platform; API keys use local preferences fallback.',
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            );
-          }
-
-          // --- Downloads & Backup ---
-          if (matches(
-            _SettingsCategory.downloads,
-            'downloads folder filename template metadata updater rename',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.download_outlined,
-                title: 'Downloads',
-                child: DownloadsSettingsSection(
-                  settingsRepository: settingsRepository,
-                  storageService: storageService,
-                  downloadMetadataUpdater: downloadMetadataUpdater,
-                ),
-              ),
-            );
-          }
-          if (backupService != null &&
-              matches(
-                _SettingsCategory.downloads,
-                'backup restore json export import api keys',
-              )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.backup_outlined,
-                title: 'Backup & restore',
-                child: BackupSettingsSection(
-                  settingsRepository: settingsRepository,
-                  storageService: storageService,
-                  backupService: backupService,
-                  onBackupRestored: onBackupRestored,
-                ),
-              ),
-            );
-          }
-
-          // --- Media & Cache: Disk Image Cache ---
-          if (matches(
-            _SettingsCategory.media,
-            'image cache disk storage clear limit mb gb',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.cached_rounded,
-                title: 'Image cache',
-                child: _ImageCacheSection(
-                  cacheService: imageCacheService,
-                  maxSizeMb: current.imageCacheMaxSizeMb,
-                  onLimitChanged: (mb) async {
-                    await settingsRepository.setImageCacheMaxSizeMb(mb);
-                    await imageCacheService.setMaxSizeBytes(
-                      mb * ImageCacheService.bytesPerMb,
-                    );
-                  },
-                ),
-              ),
-            );
-          }
-
-          // --- Tools: AI Auto-Tagger ---
-          if (matches(
-            _SettingsCategory.tools,
-            'ai auto tagger onnx huggingface gemini claude openai apple intelligence model',
-          )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.auto_awesome_outlined,
-                title: 'AI Auto-Tagging',
-                child: AiTaggerSettingsSection(
-                  settingsRepository: settingsRepository,
-                  aiTaggerService: aiTaggerService,
-                  tagDatabaseRepository: tagDatabaseRepository,
-                  showSectionHeader: false,
-                ),
-              ),
-            );
-          }
-
-          // --- Tools: Tag Database ---
-          if (tagDatabaseRepository != null &&
-              matches(
-                _SettingsCategory.tools,
-                'tag database offline autocomplete dnp avoid posting sync csv',
-              )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.sell_outlined,
-                title: 'Tag autocomplete database',
-                child: _TagDatabaseSection(
-                  repository: tagDatabaseRepository,
-                  wifiOnly: current.tagDbWifiOnly,
-                  onWifiOnlyChanged: (value) async {
-                    await settingsRepository.setTagDbWifiOnly(value);
-                    await onWifiOnlyChanged?.call(value);
-                  },
-                ),
-              ),
-            );
-          }
-
-          // --- Tools: Temporary Staff Preview ---
-          // TODO(pre-release): Remove temporary staff UI preview before publishing.
-          if (permissionsController != null &&
-              matches(
-                _SettingsCategory.tools,
-                'developer staff preview moderation admin debug temporary',
-              )) {
-            cards.add(
-              _SettingsSectionCard(
-                icon: Icons.shield_outlined,
-                title: 'Developer preview',
-                child: ListenableBuilder(
-                  listenable: permissionsController,
-                  builder: (context, _) {
-                    return SwitchListTile(
-                      key: const ValueKey('settings_staff_preview_switch'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Preview staff tools (temporary)'),
-                      subtitle: const Text(
-                        'Show Staff queues, moderation actions, and Admin editor controls without a staff account.',
-                      ),
-                      value: permissionsController.staffPreviewOverride,
-                      onChanged: permissionsController.setStaffPreviewOverride,
-                    );
-                  },
-                ),
-              ),
-            );
-          }
-
-          final showingCategoryMenu =
-              !isTwoPane && _selectedCategory == null && !_hasActiveSearchQuery;
-
-          final categoriesScroll = SingleChildScrollView(
-            key: const ValueKey('settings_categories_scroll'),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < _SettingsCategory.values.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 8),
-                  _SettingsCategoryTile(
-                    key: ValueKey(
-                      'settings_category_${_SettingsCategory.values[i].name}',
-                    ),
-                    icon: _categoryIcon(_SettingsCategory.values[i]),
-                    title: _categoryLabel(_SettingsCategory.values[i]),
-                    subtitle: _categorySubtitle(_SettingsCategory.values[i]),
-                    summaryChips: _categorySummaryChips(
-                      _SettingsCategory.values[i],
-                      current,
-                      showMonetizedAppearance: showMonetizedAppearance,
-                    ),
-                    selected:
-                        isTwoPane &&
-                        !_hasActiveSearchQuery &&
-                        effectiveCategory == _SettingsCategory.values[i],
-                    onTap: () => setState(() {
-                      _selectedCategory = _SettingsCategory.values[i];
-                      if (isTwoPane && _hasActiveSearchQuery) {
-                        _searchController.clear();
-                        _isSearching = false;
-                      }
-                    }),
                   ),
-                ],
-              ],
-            ),
-          );
+                ),
+              );
+            }
 
-          final detailsPane = cards.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: ExpressiveEmptyState(
-                      icon: Icons.search_off_rounded,
-                      title: 'No settings matched your search.',
-                      action: FilledButton.tonal(
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _isSearching = false);
-                        },
-                        child: const Text('Clear search'),
-                      ),
-                    ),
+            // --- Media & Cache: Image Loading ---
+            if (matches(
+              _SettingsCategory.media,
+              'image loading resolution preview sample full wifi mobile data preload data saver low bandwidth thumbnail',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.photo_size_select_actual_outlined,
+                  title: 'Image loading',
+                  child: _ImageLoadingSettingsSection(
+                    settingsRepository: settingsRepository,
+                    networkStatusService: networkStatusService,
                   ),
-                )
-              : SingleChildScrollView(
-                  key: ValueKey(
-                    'settings_details_scroll_${effectiveCategory?.name ?? 'search'}',
-                  ),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                ),
+              );
+            }
+
+            // --- Browsing: Actions, Gestures, Search Mode & Guides ---
+            if (matches(
+              _SettingsCategory.browsing,
+              'actions gestures left handed mode upvote download favorite double tap search mode semantic tag cheatsheet guide keyboard shortcuts hotkeys desktop keybindings markdown dtext auto rotate landscape widescreen video orientation long press speed fast forward playback 2x quick edit tags pinned editor',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.touch_app_rounded,
+                  title: 'Actions, gestures & search',
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var i = 0; i < cards.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 12),
-                        cards[i],
+                      const AppSectionHeader(
+                        title: 'Playback & orientation',
+                        variant: AppSectionHeaderVariant.groupLabel,
+                        showTrailingDivider: true,
+                      ),
+                      const SizedBox(height: 4),
+                      SwitchListTile(
+                        key: const ValueKey(
+                          'auto_rotate_widescreen_video_switch',
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Auto-rotate widescreen videos'),
+                        subtitle: const Text(
+                          'Automatically rotate phones to landscape when entering fullscreen on widescreen videos.',
+                        ),
+                        value: current.autoRotateWidescreenVideos,
+                        onChanged:
+                            settingsRepository.setAutoRotateWidescreenVideos,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey(
+                          'auto_rotate_widescreen_images_switch',
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Auto-rotate widescreen images'),
+                        subtitle: const Text(
+                          'Automatically rotate phones to landscape when tapping a widescreen image to view fullscreen.',
+                        ),
+                        value: current.autoRotateWidescreenImages,
+                        onChanged:
+                            settingsRepository.setAutoRotateWidescreenImages,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Video long-press speed',
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Hold anywhere on a video to temporarily speed up playback until you release.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        key: const ValueKey('video_long_press_speed_selector'),
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final speed
+                              in AppSettings.videoLongPressSpeedPresets)
+                            ChoiceChip(
+                              key: ValueKey('video_long_press_speed_$speed'),
+                              label: Text(_videoLongPressSpeedLabel(speed)),
+                              selected: current.videoLongPressSpeed == speed,
+                              onSelected: (_) => settingsRepository
+                                  .setVideoLongPressSpeed(speed),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      const AppSectionHeader(
+                        title: 'Interaction & editor',
+                        variant: AppSectionHeaderVariant.groupLabel,
+                        showTrailingDivider: true,
+                      ),
+                      const SizedBox(height: 4),
+                      SwitchListTile(
+                        key: const ValueKey('confirm_remove_from_pool_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Confirm removing post from pool'),
+                        subtitle: const Text(
+                          'Ask before removing a post from a pool in the post viewer.',
+                        ),
+                        value: current.confirmRemoveFromPool,
+                        onChanged: settingsRepository.setConfirmRemoveFromPool,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey('left_handed_mode_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Left-handed mode'),
+                        subtitle: const Text(
+                          'Move the drawer to the right edge (swipe right-to-left) and mirror search bar, batch bar, and viewer actions.',
+                        ),
+                        value: current.leftHandedMode,
+                        onChanged: settingsRepository.setLeftHandedMode,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey('prefer_markdown_input_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Write in Markdown (convert to DText)',
+                        ),
+                        subtitle: const Text(
+                          'Global formatting mode for all text editors. Off uses native DText (default); on writes in Markdown with live DText conversion.',
+                        ),
+                        value: current.preferMarkdownInput,
+                        onChanged: settingsRepository.setPreferMarkdownInput,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey('upvote_on_favorite_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Upvote when favoriting'),
+                        subtitle: const Text(
+                          'Automatically upvote a post whenever you add it to favorites.',
+                        ),
+                        value: current.upvoteOnFavorite,
+                        onChanged: settingsRepository.setUpvoteOnFavorite,
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey('download_on_favorite_switch'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Download when favoriting'),
+                        subtitle: const Text(
+                          'Automatically save the original file whenever you add a post to favorites.',
+                        ),
+                        value: current.downloadOnFavorite,
+                        onChanged: settingsRepository.setDownloadOnFavorite,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Double-tap post action',
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Action triggered when you double-tap a post image in search feeds or the post viewer.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final action in DoubleTapAction.values)
+                            ChoiceChip(
+                              key: ValueKey('double_tap_action_${action.name}'),
+                              label: Text(_doubleTapActionLabel(action)),
+                              selected: current.doubleTapAction == action,
+                              onSelected: (_) =>
+                                  settingsRepository.setDoubleTapAction(action),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      const AppSectionHeader(
+                        title: 'Search & guides',
+                        variant: AppSectionHeaderVariant.groupLabel,
+                        showTrailingDivider: true,
+                      ),
+                      if (!current.isSearchBarButtonVisible(
+                        SearchBarButton.searchMode,
+                      )) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Search bar mode',
+                          style: theme.textTheme.labelLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Choose standard e621 tag syntax or plain-English semantic search.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ChoiceChip(
+                              key: const ValueKey('search_mode_tags_chip'),
+                              label: const Text('Tag search'),
+                              selected:
+                                  current.searchBarMode == SearchBarMode.tags,
+                              onSelected: (_) => settingsRepository
+                                  .setSearchBarMode(SearchBarMode.tags),
+                            ),
+                            ChoiceChip(
+                              key: const ValueKey('search_mode_semantic_chip'),
+                              label: const Text('Semantic search'),
+                              selected:
+                                  current.searchBarMode ==
+                                  SearchBarMode.semantic,
+                              onSelected: (_) => settingsRepository
+                                  .setSearchBarMode(SearchBarMode.semantic),
+                            ),
+                          ],
+                        ),
                       ],
+                      const SizedBox(height: 8),
+                      ListTile(
+                        key: const ValueKey('settings_quick_edit_tags_tile'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.push_pin_outlined),
+                        title: const Text('Quick edit tags'),
+                        subtitle: Text(
+                          current.quickEditTags.isEmpty
+                              ? 'No pinned tags • Long-press any tag in Post Viewer to pin for 1-tap editing'
+                              : '${current.quickEditTags.length} pinned tag${current.quickEditTags.length == 1 ? '' : 's'} • Tap to inspect or remove',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openQuickEditTagsDialog(context),
+                      ),
+                      ListTile(
+                        key: const ValueKey('settings_gestures_guide_tile'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.gesture_rounded),
+                        title: const Text('Hidden gestures guide'),
+                        subtitle: const Text(
+                          'Review swipe, double-tap, and long-press shortcuts.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => showGesturesGuideSheet(
+                          context: context,
+                          leftHandedMode: current.leftHandedMode,
+                        ),
+                      ),
+                      ListTile(
+                        key: const ValueKey('settings_keyboard_shortcuts_tile'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.keyboard_rounded),
+                        title: const Text('Keyboard shortcuts'),
+                        subtitle: const Text(
+                          'Browse all keyboard navigation, search, and viewer shortcuts.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () =>
+                            showKeyboardShortcutsGuideSheet(context: context),
+                      ),
+                      ListTile(
+                        key: const ValueKey('settings_search_cheatsheet_tile'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.menu_book_rounded),
+                        title: const Text('Search cheatsheet'),
+                        subtitle: const Text(
+                          'Learn -exclude, ~or, wildcards, metatags, and ranges.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () =>
+                            showSearchCheatsheetGuideSheet(context: context),
+                      ),
                     ],
                   ),
-                );
+                ),
+              );
+            }
 
-          return PopScope(
-            canPop:
-                (isTwoPane || _selectedCategory == null) && !_isSearching,
-            onPopInvokedWithResult: (didPop, _) {
-              if (didPop) return;
-              setState(() {
-                if (_isSearching) {
-                  _searchController.clear();
-                  _isSearching = false;
-                } else if (!isTwoPane && _selectedCategory != null) {
-                  _selectedCategory = null;
-                }
-              });
-            },
-            child: Column(
-              mainAxisSize: isTwoPane ? MainAxisSize.max : MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_isSearching)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            key: const ValueKey('settings_search_input'),
-                            controller: _searchController,
-                            autofocus: true,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: 'Search settings…',
-                              prefixIcon: const Icon(Icons.search_rounded),
-                              suffixIcon: IconButton(
-                                tooltip: 'Close search',
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _isSearching = false);
-                                },
-                                icon: const Icon(Icons.close_rounded),
+            // --- Appearance: Theme, Dynamic Colors, Palettes, AMOLED, Logos & Support ---
+            final showMonetizedAppearance = isMonetizationEnabledForPlatform();
+            if (matches(
+              _SettingsCategory.appearance,
+              'theme light dark system dynamic colors palette amoled oled black custom app logo icon support donate patreon github sponsors supporter',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.palette_outlined,
+                  title: 'Appearance',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _LiveAppearancePreviewCard(
+                        themeModeLabel: _themeModeLabel(current.themeMode),
+                        paletteName:
+                            current.effectiveThemePalette !=
+                                AppThemePalette.defaultBlue
+                            ? AppThemePalettes.byPalette(
+                                current.effectiveThemePalette,
+                              ).name
+                            : (current.useDynamicColor ? 'Dynamic' : 'Classic'),
+                        isAmoled:
+                            current.effectiveUseAmoledDark &&
+                            theme.brightness == Brightness.dark,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Choose light, dark, or follow your device theme.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final mode in AppThemeMode.values)
+                            ChoiceChip(
+                              key: ValueKey('theme_mode_${mode.name}'),
+                              showCheckmark: false,
+                              avatar: Icon(
+                                _themeModeIcon(mode),
+                                size: 16,
+                                color: current.themeMode == mode
+                                    ? colors.onSecondaryContainer
+                                    : colors.onSurfaceVariant,
                               ),
-                              filled: true,
-                              fillColor: colors.surfaceContainerHighest
-                                  .withValues(alpha: 0.5),
+                              label: Text(_themeModeLabel(mode)),
+                              selected: current.themeMode == mode,
+                              onSelected: (_) =>
+                                  settingsRepository.setThemeMode(mode),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Builder(
+                        builder: (context) {
+                          final isOverriddenByCustomPalette =
+                              current.effectiveThemePalette !=
+                              AppThemePalette.defaultBlue;
+                          final activePaletteName = AppThemePalettes.byPalette(
+                            current.effectiveThemePalette,
+                          ).name;
+                          return SwitchListTile(
+                            key: const ValueKey(
+                              'settings_dynamic_color_switch',
+                            ),
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Dynamic colors'),
+                            subtitle: Text(
+                              isOverriddenByCustomPalette
+                                  ? 'Overridden by "$activePaletteName" palette. Switch back to e305 Classic to use Dynamic colors.'
+                                  : 'Match wallpaper/system colors when supported by your device',
+                            ),
+                            value: current.useDynamicColor,
+                            onChanged: isOverriddenByCustomPalette
+                                ? null
+                                : settingsRepository.setUseDynamicColor,
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      SupporterThemePickerSection(
+                        settingsRepository: settingsRepository,
+                      ),
+                      const SizedBox(height: 12),
+                      SupporterAppIconPickerSection(
+                        settingsRepository: settingsRepository,
+                        appIconService: appIconService,
+                      ),
+                      const SizedBox(height: 8),
+                      ListTile(
+                        key: const ValueKey('settings_support_e305_tile'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          (showMonetizedAppearance && current.isSupporter)
+                              ? Icons.favorite_rounded
+                              : Icons.favorite_border_rounded,
+                          color: colors.primary,
+                        ),
+                        title: Text(
+                          (showMonetizedAppearance && current.isSupporter)
+                              ? 'Support e305 (Supporter)'
+                              : 'Support e305',
+                        ),
+                        subtitle: Text(
+                          (showMonetizedAppearance && current.isSupporter)
+                              ? 'Thank you for supporting open-source development!'
+                              : 'Voluntary support for open-source development on Patreon.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _openSupportFromSettings(context),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            // --- Browsing: Hamburger Menu / Desktop Rail ---
+            if (matches(
+              _SettingsCategory.browsing,
+              'hamburger menu drawer rail sidebar navigation sections customize',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.menu_open_rounded,
+                  title: 'Navigation menu',
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      settingsRepository,
+                      ?permissionsController,
+                    ]),
+                    builder: (context, _) {
+                      final canModerate =
+                          permissionsController?.permissions.canModerateQueue ==
+                          true;
+                      final eligibleSections = AppSectionRegistry.all
+                          .where(
+                            (s) => AppSectionRegistry.isSectionAvailable(
+                              s,
+                              canModerateQueue: canModerate,
+                            ),
+                          )
+                          .toList(growable: false);
+                      final visibleCount = eligibleSections
+                          .where(
+                            settingsRepository
+                                .settings
+                                .isSectionVisibleInDrawer,
+                          )
+                          .length;
+                      return ListTile(
+                        key: const ValueKey(
+                          'settings_drawer_customization_tile',
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.dashboard_customize_outlined),
+                        title: const Text('Customize menu'),
+                        subtitle: Text(
+                          '$visibleCount of ${eligibleSections.length} sections shown • Show, hide, or reorder menu items',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          showDrawerCustomizationSheet(
+                            context: context,
+                            settingsRepository: settingsRepository,
+                            canModerateQueue: canModerate,
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              );
+            }
+
+            // --- Browsing: Search Bar Buttons ---
+            if (matches(
+              _SettingsCategory.browsing,
+              'search bar buttons hide show semantic filters refresh save search fork clear',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.search_rounded,
+                  title: 'Search bar buttons',
+                  child: ListenableBuilder(
+                    listenable: settingsRepository,
+                    builder: (context, _) {
+                      final currentSettings = settingsRepository.settings;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Choose which buttons appear in the action pill above the search bar. Only the menu and submit buttons stay inside the bar.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              if (currentSettings
+                                          .hiddenSearchBarButtons
+                                          .length !=
+                                      AppSettings
+                                          .defaultHiddenSearchBarButtons
+                                          .length ||
+                                  !currentSettings.hiddenSearchBarButtons
+                                      .containsAll(
+                                        AppSettings
+                                            .defaultHiddenSearchBarButtons,
+                                      ))
+                                TextButton(
+                                  key: const ValueKey(
+                                    'reset_search_bar_buttons_button',
+                                  ),
+                                  onPressed: () => settingsRepository
+                                      .resetSearchBarButtons(),
+                                  child: const Text('Reset'),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          for (final button in SearchBarButton.values)
+                            SwitchListTile(
+                              key: ValueKey(
+                                'search_bar_button_toggle_${button.storageKey}',
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              value: currentSettings.isSearchBarButtonVisible(
+                                button,
+                              ),
+                              onChanged: (visible) => settingsRepository
+                                  .setSearchBarButtonVisible(button, visible),
+                              title: Text(button.label),
+                              subtitle: Text(button.description),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              );
+            }
+
+            // --- Tools & Account: Site Settings & Followed Tags ---
+            if ((onOpenSiteSettings != null ||
+                    followedTagsRepository != null) &&
+                matches(
+                  _SettingsCategory.tools,
+                  'site settings blacklist account profile followed tags sync notifications',
+                )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.manage_accounts_outlined,
+                  title: 'Account & followed tags',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (onOpenSiteSettings != null)
+                        ListTile(
+                          key: const ValueKey('settings_site_settings_tile'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.manage_accounts_outlined),
+                          title: const Text('Site settings'),
+                          subtitle: const Text(
+                            'Blacklist, privacy, DMails & profile synced with your account',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            onOpenSiteSettings();
+                          },
+                        ),
+                      if (widget.onOpenApiKeys != null)
+                        ListTile(
+                          key: const ValueKey('settings_api_keys_tile'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.vpn_key_outlined),
+                          title: const Text('API keys & sessions'),
+                          subtitle: const Text(
+                            'Inspect active API keys, usage & expiration dates',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onOpenApiKeys!();
+                          },
+                        ),
+                      if (widget.onOpenServerDiagnostics != null)
+                        ListTile(
+                          key: const ValueKey(
+                            'settings_server_diagnostics_tile',
+                          ),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.monitor_heart_outlined),
+                          title: const Text('Server status & diagnostics'),
+                          subtitle: const Text(
+                            'Check live latency, server health & outage status',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onOpenServerDiagnostics!();
+                          },
+                        ),
+                      if (widget.onOpenDbExports != null)
+                        ListTile(
+                          key: const ValueKey('settings_db_exports_tile'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.storage_outlined),
+                          title: const Text('Daily DB exports'),
+                          subtitle: const Text(
+                            'Browse & download daily e621/e926 CSV snapshots',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onOpenDbExports!();
+                          },
+                        ),
+                      if (widget.onOpenSiteStats != null)
+                        ListTile(
+                          key: const ValueKey('settings_site_stats_tile'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.bar_chart_rounded),
+                          title: const Text('Site statistics'),
+                          subtitle: const Text(
+                            'Live post, rating, format, tag & user counts',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onOpenSiteStats!();
+                          },
+                        ),
+                      if (widget.onOpenHelpPages != null)
+                        ListTile(
+                          key: const ValueKey('settings_help_pages_tile'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.help_outline_rounded),
+                          title: const Text('Official help & guides'),
+                          subtitle: const Text(
+                            'Uploading rules, tagging guidelines, DText & site help',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            widget.onOpenHelpPages!();
+                          },
+                        ),
+                      if (followedTagsRepository != null)
+                        ListenableBuilder(
+                          listenable: followedTagsRepository,
+                          builder: (context, _) {
+                            final modeLabel =
+                                followedTagsRepository.isUsingServerSync
+                                ? 'Server'
+                                : 'Local';
+                            final intervalLabel = formatSyncIntervalLabel(
+                              current.followedTagsSyncIntervalMinutes,
+                            );
+                            return ListTile(
+                              key: const ValueKey(
+                                'settings_followed_tags_tile',
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.bookmarks_outlined),
+                              title: const Text('Followed tags'),
+                              subtitle: Text(
+                                '${followedTagsRepository.tagCount} tags • $modeLabel • Background sync: $intervalLabel',
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                showFollowedTagsSettingsSheet(
+                                  context: context,
+                                  settingsRepository: settingsRepository,
+                                  followedTagsRepository:
+                                      followedTagsRepository,
+                                  tagAutocompleteService:
+                                      tagAutocompleteService,
+                                  onBackgroundSyncIntervalChanged:
+                                      onFollowedTagsSyncIntervalChanged,
+                                  onRequestNotificationPermission:
+                                      onRequestNotificationPermission,
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      if (SecureSecretStore.instance.isUsingFallback)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: ExpressiveBannerCard(
+                            key: ValueKey(
+                              'settings_secure_storage_fallback_notice',
+                            ),
+                            tone: ExpressiveBannerTone.secondary,
+                            message: 'OS keyring unavailable on this platform; API keys use local preferences fallback.',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            // --- Downloads & Backup ---
+            if (matches(
+              _SettingsCategory.downloads,
+              'downloads folder filename template metadata updater rename',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.download_outlined,
+                  title: 'Downloads',
+                  child: DownloadsSettingsSection(
+                    settingsRepository: settingsRepository,
+                    storageService: storageService,
+                    downloadMetadataUpdater: downloadMetadataUpdater,
+                  ),
+                ),
+              );
+            }
+            if (backupService != null &&
+                matches(
+                  _SettingsCategory.downloads,
+                  'backup restore json export import api keys',
+                )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.backup_outlined,
+                  title: 'Backup & restore',
+                  child: BackupSettingsSection(
+                    settingsRepository: settingsRepository,
+                    storageService: storageService,
+                    backupService: backupService,
+                    onBackupRestored: onBackupRestored,
+                  ),
+                ),
+              );
+            }
+
+            // --- Media & Cache: Disk Image Cache ---
+            if (matches(
+              _SettingsCategory.media,
+              'image cache disk storage clear limit mb gb',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.cached_rounded,
+                  title: 'Image cache',
+                  child: _ImageCacheSection(
+                    cacheService: imageCacheService,
+                    maxSizeMb: current.imageCacheMaxSizeMb,
+                    onLimitChanged: (mb) async {
+                      await settingsRepository.setImageCacheMaxSizeMb(mb);
+                      await imageCacheService.setMaxSizeBytes(
+                        mb * ImageCacheService.bytesPerMb,
+                      );
+                    },
+                  ),
+                ),
+              );
+            }
+
+            // --- Tools: AI Auto-Tagger ---
+            if (matches(
+              _SettingsCategory.tools,
+              'ai auto tagger onnx huggingface gemini claude openai apple intelligence model',
+            )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.auto_awesome_outlined,
+                  title: 'AI Auto-Tagging',
+                  child: AiTaggerSettingsSection(
+                    settingsRepository: settingsRepository,
+                    aiTaggerService: aiTaggerService,
+                    tagDatabaseRepository: tagDatabaseRepository,
+                    showSectionHeader: false,
+                  ),
+                ),
+              );
+            }
+
+            // --- Tools: Tag Database ---
+            if (tagDatabaseRepository != null &&
+                matches(
+                  _SettingsCategory.tools,
+                  'tag database offline autocomplete dnp avoid posting sync csv',
+                )) {
+              cards.add(
+                _SettingsSectionCard(
+                  icon: Icons.sell_outlined,
+                  title: 'Tag autocomplete database',
+                  child: _TagDatabaseSection(
+                    repository: tagDatabaseRepository,
+                    wifiOnly: current.tagDbWifiOnly,
+                    onWifiOnlyChanged: (value) async {
+                      await settingsRepository.setTagDbWifiOnly(value);
+                      await onWifiOnlyChanged?.call(value);
+                    },
+                  ),
+                ),
+              );
+            }
+
+            final showingCategoryMenu =
+                !isTwoPane &&
+                _selectedCategory == null &&
+                !_hasActiveSearchQuery;
+
+            final categoriesScroll = SingleChildScrollView(
+              key: const ValueKey('settings_categories_scroll'),
+              controller: _categoriesScrollController,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < _SettingsCategory.values.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    _SettingsCategoryTile(
+                      key: ValueKey(
+                        'settings_category_${_SettingsCategory.values[i].name}',
+                      ),
+                      icon: _categoryIcon(_SettingsCategory.values[i]),
+                      title: _categoryLabel(_SettingsCategory.values[i]),
+                      subtitle: _categorySubtitle(_SettingsCategory.values[i]),
+                      summaryChips: _categorySummaryChips(
+                        _SettingsCategory.values[i],
+                        current,
+                        showMonetizedAppearance: showMonetizedAppearance,
+                      ),
+                      selected:
+                          isTwoPane &&
+                          !_hasActiveSearchQuery &&
+                          effectiveCategory == _SettingsCategory.values[i],
+                      onTap: () {
+                        final target = _SettingsCategory.values[i];
+                        final isReselect =
+                            isTwoPane &&
+                            !_hasActiveSearchQuery &&
+                            effectiveCategory == target;
+                        if (isReselect) {
+                          jumpScrollControllerToTop(_detailsScrollController);
+                          return;
+                        }
+                        setState(() {
+                          _selectedCategory = target;
+                          if (isTwoPane && _hasActiveSearchQuery) {
+                            _searchController.clear();
+                            _isSearching = false;
+                          }
+                        });
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            );
+
+            final detailsPane = cards.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: ExpressiveEmptyState(
+                        icon: Icons.search_off_rounded,
+                        title: 'No settings matched your search.',
+                        action: FilledButton.tonal(
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _isSearching = false);
+                          },
+                          child: const Text('Clear search'),
+                        ),
+                      ),
+                    ),
+                  )
+                : SingleChildScrollView(
+                    key: ValueKey(
+                      'settings_details_scroll_${effectiveCategory?.name ?? 'search'}',
+                    ),
+                    controller: _detailsScrollController,
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < cards.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 12),
+                          cards[i],
+                        ],
+                      ],
+                    ),
+                  );
+
+            return PopScope(
+              canPop: (isTwoPane || _selectedCategory == null) && !_isSearching,
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) return;
+                setState(() {
+                  if (_isSearching) {
+                    _searchController.clear();
+                    _isSearching = false;
+                  } else if (!isTwoPane && _selectedCategory != null) {
+                    _selectedCategory = null;
+                  }
+                });
+              },
+              child: Column(
+                mainAxisSize: isTwoPane ? MainAxisSize.max : MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_isSearching)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('settings_search_input'),
+                              controller: _searchController,
+                              autofocus: true,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: 'Search settings…',
+                                prefixIcon: const Icon(Icons.search_rounded),
+                                suffixIcon: IconButton(
+                                  tooltip: 'Close search',
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _isSearching = false);
+                                  },
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
+                                filled: true,
+                                fillColor: colors.surfaceContainerHighest
+                                    .withValues(alpha: 0.5),
+                              ),
                             ),
                           ),
+                          IconButton(
+                            key: const ValueKey('settings_close_button'),
+                            tooltip: 'Close',
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ExpressiveHeaderBar(
+                      icon: (!isTwoPane && _selectedCategory != null)
+                          ? _categoryIcon(_selectedCategory!)
+                          : Icons.settings_outlined,
+                      title: (!isTwoPane && _selectedCategory != null)
+                          ? _categoryLabel(_selectedCategory!)
+                          : 'Settings',
+                      leading: (!isTwoPane && _selectedCategory != null)
+                          ? IconButton(
+                              key: const ValueKey('settings_back_button'),
+                              tooltip: 'Back to categories',
+                              onPressed: () =>
+                                  setState(() => _selectedCategory = null),
+                              icon: const Icon(Icons.arrow_back_rounded),
+                            )
+                          : null,
+                      trailing: [
+                        IconButton(
+                          key: const ValueKey('settings_search_toggle_button'),
+                          tooltip: 'Search settings',
+                          onPressed: () => setState(() => _isSearching = true),
+                          icon: const Icon(Icons.search_rounded),
                         ),
                         IconButton(
                           key: const ValueKey('settings_close_button'),
@@ -1565,58 +1649,27 @@ class _SettingsBodyState extends State<_SettingsBody> {
                         ),
                       ],
                     ),
-                  )
-                else
-                  ExpressiveHeaderBar(
-                    icon: (!isTwoPane && _selectedCategory != null)
-                        ? _categoryIcon(_selectedCategory!)
-                        : Icons.settings_outlined,
-                    title: (!isTwoPane && _selectedCategory != null)
-                        ? _categoryLabel(_selectedCategory!)
-                        : 'Settings',
-                    leading: (!isTwoPane && _selectedCategory != null)
-                        ? IconButton(
-                            key: const ValueKey('settings_back_button'),
-                            tooltip: 'Back to categories',
-                            onPressed: () =>
-                                setState(() => _selectedCategory = null),
-                            icon: const Icon(Icons.arrow_back_rounded),
-                          )
-                        : null,
-                    trailing: [
-                      IconButton(
-                        key: const ValueKey('settings_search_toggle_button'),
-                        tooltip: 'Search settings',
-                        onPressed: () => setState(() => _isSearching = true),
-                        icon: const Icon(Icons.search_rounded),
+                  const Divider(height: 1),
+                  if (isTwoPane)
+                    Expanded(
+                      child: HingeAwareTwoPane(
+                        key: const ValueKey('settings_two_pane_layout'),
+                        fallbackLeftWidth: 310,
+                        left: categoriesScroll,
+                        right: detailsPane,
                       ),
-                      IconButton(
-                        key: const ValueKey('settings_close_button'),
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                const Divider(height: 1),
-                if (isTwoPane)
-                  Expanded(
-                    child: HingeAwareTwoPane(
-                      key: const ValueKey('settings_two_pane_layout'),
-                      fallbackLeftWidth: 310,
-                      left: categoriesScroll,
-                      right: detailsPane,
+                    )
+                  else
+                    Flexible(
+                      child: showingCategoryMenu
+                          ? categoriesScroll
+                          : detailsPane,
                     ),
-                  )
-                else
-                  Flexible(
-                    child: showingCategoryMenu ? categoriesScroll : detailsPane,
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1632,6 +1685,9 @@ class _SettingsBodyState extends State<_SettingsBody> {
     AppThemeMode.light => Icons.light_mode_rounded,
     AppThemeMode.dark => Icons.dark_mode_rounded,
   };
+
+  String _videoLongPressSpeedLabel(double speed) =>
+      speed == speed.roundToDouble() ? '${speed.toInt()}×' : '$speed×';
 
   String _doubleTapActionLabel(DoubleTapAction action) => switch (action) {
     DoubleTapAction.favorite => 'Favorite',
@@ -1788,7 +1844,9 @@ class _LiveAppearancePreviewCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.65)),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.65),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2028,10 +2086,7 @@ class _QuickEditTagsDialogState extends State<_QuickEditTagsDialog> {
                         for (final tag in tags)
                           InputChip(
                             key: ValueKey('settings_quick_edit_tag_chip_$tag'),
-                            label: Text(
-                              tag,
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                            label: Text(tag, overflow: TextOverflow.ellipsis),
                             onDeleted: _clearing
                                 ? null
                                 : () => widget.settingsRepository
@@ -2124,10 +2179,7 @@ class _CustomPostsPerPageDialogState extends State<_CustomPostsPerPageDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('Save'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('Save')),
       ],
     );
   }
@@ -2248,10 +2300,7 @@ class _ImageLoadingSettingsSectionState
               },
             ),
             const SizedBox(height: 16),
-            Text(
-              'Grid preview resolution',
-              style: theme.textTheme.labelLarge,
-            ),
+            Text('Grid preview resolution', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Text(
               'Lower resolution loads posts faster while scrolling the main feed.',
@@ -2286,10 +2335,7 @@ class _ImageLoadingSettingsSectionState
               ],
             ),
             const SizedBox(height: 16),
-            Text(
-              'Post viewer resolution',
-              style: theme.textTheme.labelLarge,
-            ),
+            Text('Post viewer resolution', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Text(
               'Resolution loaded when you open a post.',
@@ -2619,9 +2665,7 @@ class _CustomCacheLimitDialogState extends State<_CustomCacheLimitDialog> {
             key: const ValueKey('custom_cache_limit_input'),
             controller: _controller,
             autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(
-              decimal: true,
-            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
@@ -2639,10 +2683,7 @@ class _CustomCacheLimitDialogState extends State<_CustomCacheLimitDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('Save'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('Save')),
       ],
     );
   }

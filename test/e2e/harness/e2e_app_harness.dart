@@ -89,8 +89,8 @@ class E2EAppHarness {
       _accountRepository ??= AccountRepository(prefs);
   SettingsRepository get settingsRepository =>
       _settingsRepository ??= SettingsRepository(prefs);
-  FollowedTagsRepository get followedTagsRepository => _followedTagsRepository ??=
-      FollowedTagsRepository(
+  FollowedTagsRepository get followedTagsRepository =>
+      _followedTagsRepository ??= FollowedTagsRepository(
         accountRepository: accountRepository,
         settingsRepository: settingsRepository,
         apiClient: apiClient,
@@ -108,19 +108,18 @@ class E2EAppHarness {
         accountRepository: accountRepository,
         fetchPermissions: (account) =>
             apiClient.fetchCurrentUser(account: account),
-        staffPreviewOverride: false,
       );
   BackupService get backupService => _backupService ??= BackupService(
-        accountRepository: accountRepository,
-        settingsRepository: settingsRepository,
-        followedTagsRepository: followedTagsRepository,
-        viewHistoryRepository: viewHistoryRepository,
-        storageService: storageService,
-        blacklistRepository: blacklistRepository,
-        prefs: prefs,
-      );
-  FeedProfileBuilder get feedProfileBuilder => _feedProfileBuilder ??=
-      FeedProfileBuilder(
+    accountRepository: accountRepository,
+    settingsRepository: settingsRepository,
+    followedTagsRepository: followedTagsRepository,
+    viewHistoryRepository: viewHistoryRepository,
+    storageService: storageService,
+    blacklistRepository: blacklistRepository,
+    prefs: prefs,
+  );
+  FeedProfileBuilder get feedProfileBuilder =>
+      _feedProfileBuilder ??= FeedProfileBuilder(
         signalStore: userSignalStore,
         viewHistoryRepository: viewHistoryRepository,
         followedTagsRepository: followedTagsRepository,
@@ -130,13 +129,13 @@ class E2EAppHarness {
         enableRemoteHydration: false,
       );
   FeedEngine get feedEngine => _feedEngine ??= FeedEngine(
-        apiClient: apiClient,
-        profileBuilder: feedProfileBuilder,
-        signalStore: userSignalStore,
-        blacklistRepository: blacklistRepository,
-        viewHistoryRepository: viewHistoryRepository,
-        tagDatabaseRepository: tagDatabaseRepository,
-      );
+    apiClient: apiClient,
+    profileBuilder: feedProfileBuilder,
+    signalStore: userSignalStore,
+    blacklistRepository: blacklistRepository,
+    viewHistoryRepository: viewHistoryRepository,
+    tagDatabaseRepository: tagDatabaseRepository,
+  );
 
   static Future<E2EAppHarness> create(
     WidgetTester tester, {
@@ -594,10 +593,7 @@ class E2EAppHarness {
           key: ValueKey<int>(identityHashCode(screen)),
           theme:
               theme ??
-              buildAppTheme(
-                brightness: Brightness.light,
-                palette: palette,
-              ),
+              buildAppTheme(brightness: Brightness.light, palette: palette),
           darkTheme:
               darkTheme ??
               buildAppTheme(
@@ -622,10 +618,7 @@ class E2EAppHarness {
   }
 
   /// Completes first-run onboarding as anonymous user.
-  Future<void> browseAnonymously(
-    WidgetTester tester, {
-    String? host,
-  }) async {
+  Future<void> browseAnonymously(WidgetTester tester, {String? host}) async {
     if (host != null) {
       await tester.enterText(
         find.byKey(const ValueKey('site_url_field')),
@@ -649,10 +642,7 @@ class E2EAppHarness {
       find.byKey(const ValueKey('username_field')),
       username,
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('api_key_field')),
-      apiKey,
-    );
+    await tester.enterText(find.byKey(const ValueKey('api_key_field')), apiKey);
     await tester.tap(find.byKey(const ValueKey('sign_in_button')));
     await tester.pumpAndSettle();
   }

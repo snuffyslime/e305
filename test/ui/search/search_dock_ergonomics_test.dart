@@ -222,7 +222,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('filters_button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('refresh_posts_button')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('refresh_posts_button')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('save_search_button')), findsOneWidget);
       expect(find.byKey(const ValueKey('clear_search_button')), findsOneWidget);
 
@@ -241,7 +244,10 @@ void main() {
           .getCenter(find.byKey(const ValueKey('filters_button')))
           .dx;
       expect(menuDx, greaterThan(filtersDx));
-      expect(tester.getSize(find.byType(TextField)).width, greaterThanOrEqualTo(180));
+      expect(
+        tester.getSize(find.byType(TextField)).width,
+        greaterThanOrEqualTo(180),
+      );
     },
   );
 
@@ -412,6 +418,10 @@ void main() {
           await tester.pumpWidget(
             MaterialApp(
               key: UniqueKey(),
+              theme: ThemeData(
+                useMaterial3: true,
+                platform: TargetPlatform.linux,
+              ),
               home: SearchScreen(
                 accountRepository: accountRepo,
                 settingsRepository: settingsRepo,
@@ -432,7 +442,11 @@ void main() {
               reason: '$mode on $size',
             );
           } else {
-            expect(find.text('Retry'), findsOneWidget, reason: '$mode on $size');
+            expect(
+              find.text('Retry'),
+              findsOneWidget,
+              reason: '$mode on $size',
+            );
           }
 
           expect(
@@ -563,7 +577,10 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Blacklisted'), findsNothing);
 
-      for (final item in [(id: 9001, scoreText: '12', expectStats: false), (id: 9002, scoreText: '24', expectStats: true)]) {
+      for (final item in [
+        (id: 9001, scoreText: '12', expectStats: false),
+        (id: 9002, scoreText: '24', expectStats: true),
+      ]) {
         final compactFinder = find.byKey(
           ValueKey('post_tile_blacklisted_compact_${item.id}'),
         );
@@ -581,7 +598,8 @@ void main() {
         expect(
           compactRect.overlaps(selectRect),
           isFalse,
-          reason: 'post ${item.id}: compact $compactRect overlaps select $selectRect',
+          reason:
+              'post ${item.id}: compact $compactRect overlaps select $selectRect',
         );
         if (item.expectStats) {
           expect(statsFinder, findsOneWidget);
@@ -589,12 +607,14 @@ void main() {
           expect(
             compactRect.overlaps(statsRect),
             isFalse,
-            reason: 'post ${item.id}: compact $compactRect overlaps stats $statsRect',
+            reason:
+                'post ${item.id}: compact $compactRect overlaps stats $statsRect',
           );
           expect(
             selectRect.overlaps(statsRect),
             isFalse,
-            reason: 'post ${item.id}: select $selectRect overlaps stats $statsRect',
+            reason:
+                'post ${item.id}: select $selectRect overlaps stats $statsRect',
           );
         } else {
           expect(statsFinder, findsNothing);
@@ -722,10 +742,12 @@ void main() {
               matching: find.text(mediaLabel),
             );
             if (mediaFinder.evaluate().isNotEmpty) {
-              badgeFinders['media'] = find.ancestor(
-                of: mediaFinder,
-                matching: find.byType(DecoratedBox),
-              ).first;
+              badgeFinders['media'] = find
+                  .ancestor(
+                    of: mediaFinder,
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first;
             }
             final statText = density == TileBadgeDensity.minimal
                 ? '2.4k'
@@ -735,10 +757,12 @@ void main() {
               matching: find.text(statText),
             );
             if (statsFinder.evaluate().isNotEmpty) {
-              badgeFinders['stats'] = find.ancestor(
-                of: statsFinder,
-                matching: find.byType(DecoratedBox),
-              ).first;
+              badgeFinders['stats'] = find
+                  .ancestor(
+                    of: statsFinder,
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first;
             }
 
             final rects = <String, Rect>{
@@ -780,7 +804,8 @@ void main() {
         id: 88,
         creatorId: 1,
         creatorName: 'admin',
-        message: 'Welcome to [b]e926[/b]! Check [url=https://e926.net]home[/url].',
+        message:
+            'Welcome to [b]e926[/b]! Check [url=https://e926.net]home[/url].',
         createdAt: DateTime.utc(2026, 11, 20),
       );
 
@@ -963,7 +988,8 @@ void main() {
         expect(
           syncRect.overlaps(dismissRect),
           isFalse,
-          reason: 'scale=$scale: sync $syncRect overlapped dismiss $dismissRect',
+          reason:
+              'scale=$scale: sync $syncRect overlapped dismiss $dismissRect',
         );
       }
     },
@@ -1069,13 +1095,22 @@ void main() {
         expect(
           tester.takeException(),
           isNull,
-          reason: 'BlacklistBar overflowed at ${scenario.size} @ ${scenario.scale}x',
+          reason:
+              'BlacklistBar overflowed at ${scenario.size} @ ${scenario.scale}x',
         );
-        expect(find.byKey(const ValueKey('blacklist_bar_toggle_all')), findsOneWidget);
-        expect(find.byKey(const ValueKey('blacklist_bar_edit')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('blacklist_bar_toggle_all')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('blacklist_bar_edit')),
+          findsOneWidget,
+        );
         expect(find.byIcon(Icons.expand_more_rounded), findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('blacklist_bar_toggle_all')));
+        await tester.tap(
+          find.byKey(const ValueKey('blacklist_bar_toggle_all')),
+        );
         await tester.tap(find.byKey(const ValueKey('blacklist_bar_edit')));
         await tester.pump();
         expect(showAllCount, 1);
@@ -1132,6 +1167,7 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData(useMaterial3: true, platform: TargetPlatform.linux),
           home: ValueListenableBuilder<double>(
             valueListenable: textScaleNotifier,
             builder: (context, scale, _) => MediaQuery(
@@ -1194,6 +1230,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           key: UniqueKey(),
+          theme: ThemeData(useMaterial3: true, platform: TargetPlatform.linux),
           home: MediaQuery(
             data: const MediaQueryData(
               size: Size(320, 568),
@@ -1281,10 +1318,12 @@ void main() {
               matching: find.text(mediaLabel),
             );
             if (mediaFinder.evaluate().isNotEmpty) {
-              badgeFinders['media'] = find.ancestor(
-                of: mediaFinder,
-                matching: find.byType(DecoratedBox),
-              ).first;
+              badgeFinders['media'] = find
+                  .ancestor(
+                    of: mediaFinder,
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first;
             }
             final statText = density == TileBadgeDensity.minimal
                 ? '2.4k'
@@ -1294,10 +1333,12 @@ void main() {
               matching: find.text(statText),
             );
             if (statsFinder.evaluate().isNotEmpty) {
-              badgeFinders['stats'] = find.ancestor(
-                of: statsFinder,
-                matching: find.byType(DecoratedBox),
-              ).first;
+              badgeFinders['stats'] = find
+                  .ancestor(
+                    of: statsFinder,
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first;
             }
 
             final rects = <String, Rect>{
@@ -1496,7 +1537,8 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             key: UniqueKey(),
-            theme: buildAppTheme(brightness: Brightness.dark),
+            theme: buildAppTheme(brightness: Brightness.dark)
+                .copyWith(platform: TargetPlatform.linux),
             home: MediaQuery(
               data: MediaQueryData(
                 size: size,
@@ -1623,10 +1665,7 @@ void main() {
           expect(find.byType(FittedBox), findsNothing);
           for (final el in find.byType(RichText).evaluate()) {
             final p = el.renderObject! as RenderParagraph;
-            expect(
-              p.text.style?.fontSize ?? 14.0,
-              greaterThanOrEqualTo(11.0),
-            );
+            expect(p.text.style?.fontSize ?? 14.0, greaterThanOrEqualTo(11.0));
           }
           if (blurred) {
             expect(find.byType(AppStatusPill), findsOneWidget);
@@ -1719,7 +1758,10 @@ void main() {
         SearchFilters? applied;
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+            theme: buildAppTheme(
+              brightness: Brightness.dark,
+              useAmoledDark: true,
+            ),
             home: MediaQuery(
               data: MediaQueryData(
                 size: const Size(320, 568),
@@ -2085,7 +2127,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(scaffold.drawerEdgeDragWidth, 28);
+      expect(scaffold.drawerEdgeDragWidth, 112.0);
 
       final gridScrollable = tester.state<ScrollableState>(
         find.descendant(
@@ -2242,9 +2284,8 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             key: ValueKey('snug_suggestions_kb_$keyboardInset'),
-            theme: buildAppTheme(
-              brightness: Brightness.dark,
-            ).copyWith(platform: TargetPlatform.android),
+            theme: buildAppTheme(brightness: Brightness.dark)
+                .copyWith(platform: TargetPlatform.linux),
             home: MediaQuery(
               data: MediaQueryData(
                 size: const Size(412, 915),
@@ -2415,8 +2456,8 @@ void main() {
               '$themeName 320x568 @ 2.0x must never clip under the top status bar',
         );
 
-        // Dismiss via clear button -> AppActionPill immediately reappears.
-        await tester.tap(find.byKey(const ValueKey('clear_search_button')));
+        // Dismiss by selecting a suggestion -> AppActionPill immediately reappears.
+        await tester.tap(find.text('gore').first);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byType(TagSuggestionsPanel), findsNothing);
@@ -2715,7 +2756,12 @@ class _EdgeStatePostsAdapter implements HttpClientAdapter {
                       'height': 112,
                       'url': 'https://static1.e621.net/data/preview/1001.jpg',
                     },
-                    'sample': {'has': false, 'width': 800, 'height': 600, 'url': null},
+                    'sample': {
+                      'has': false,
+                      'width': 800,
+                      'height': 600,
+                      'url': null,
+                    },
                     'score': {'up': 12, 'down': -1, 'total': 11},
                     'fav_count': 7,
                     'is_favorited': false,

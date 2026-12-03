@@ -614,4 +614,67 @@ void main() {
       expect(find.text('1 selected'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'downloadOnFavorite auto-downloads on grid double-tap favorite and batch favorite (false->true only, never on unfavorite)',
+    (tester) async {
+      final h = await _buildHarness(
+        posts: [
+          _extendedPostJson(601, isFavorited: false),
+          _extendedPostJson(602, isFavorited: true),
+          _extendedPostJson(603, isFavorited: false),
+        ],
+        doubleTapAction: DoubleTapAction.favorite,
+      );
+      await h.settings.setDownloadOnFavorite(true);
+      final downloader = _FakeDownloadService();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(brightness: Brightness.dark),
+          home: SearchScreen(
+            accountRepository: h.accounts,
+            settingsRepository: h.settings,
+            apiClient: h.api,
+            downloadService: downloader,
+            autocompleteDebounce: Duration.zero,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Double-tap #601 (false -> true) -> favorites AND downloads #601.
+      await _doubleTapWidget(tester, find.byType(PostGridTile).at(0));
+      expect(find.text('Favorited & downloading #601'), findsOneWidget);
+      expect(downloader.downloaded.map((d) => d.postId), [601]);
+
+      // 2. Double-tap #601 again (true -> false) -> unfavorites, NO download.
+      downloader.downloaded.clear();
+      await _doubleTapWidget(tester, find.byType(PostGridTile).at(0));
+      expect(find.text('Removed #601 from favorites'), findsOneWidget);
+      expect(downloader.downloaded, isEmpty);
+
+      // 3. Batch select all 3 (#601 unfav, #602 already fav, #603 unfav) ->
+      // batch favorite only downloads the newly favorited posts (#601 and #603),
+      // skipping already-favorited #602.
+      await tester.longPress(find.byType(PostGridTile).at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('batch_select_all_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('batch_favorite_button')));
+      await tester.pumpAndSettle();
+      expect(downloader.downloaded.map((d) => d.postId), [601, 603]);
+
+      // 4. Batch select all 3 (all now favorited) -> batch unfavorite NEVER downloads.
+      downloader.downloaded.clear();
+      await tester.longPress(find.byType(PostGridTile).at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('batch_select_all_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('batch_favorite_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Unfavorited 3 posts'), findsOneWidget);
+      expect(downloader.downloaded, isEmpty);
+    },
+  );
 }

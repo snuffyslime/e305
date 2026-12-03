@@ -21,6 +21,7 @@ import '../widgets/bottom_chrome.dart';
 import '../widgets/cached_post_image.dart';
 import '../widgets/dtext_view.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/glow_shimmer.dart';
 import 'collection_preview_strip.dart';
 import 'pool_and_set_editors.dart';
 
@@ -55,7 +56,8 @@ class PoolsScreen extends StatefulWidget {
   State<PoolsScreen> createState() => _PoolsScreenState();
 }
 
-class _PoolsScreenState extends State<PoolsScreen> {
+class _PoolsScreenState extends State<PoolsScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _previewCache = CollectionPreviewPostCache();
   CancelToken? _cancelToken;
@@ -152,10 +154,7 @@ class _PoolsScreenState extends State<PoolsScreen> {
       );
       if (token.isCancelled) {
         return const PrefetchedPageResult(
-          data: (
-            pools: <PoolSummary>[],
-            previews: <int, List<PostSummary>>{},
-          ),
+          data: (pools: <PoolSummary>[], previews: <int, List<PostSummary>>{}),
           hasNextPage: false,
         );
       }
@@ -428,6 +427,7 @@ class _PoolsScreenState extends State<PoolsScreen> {
                 setState(() => _categoryFilter = value);
                 _loadPage(1);
               },
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
@@ -440,9 +440,13 @@ class _PoolsScreenState extends State<PoolsScreen> {
                     error: _error,
                     emptyLabel: 'No pools matched your search.',
                     onRetry: () => _loadPage(_page),
+                    skeletonVariant: ListingSkeletonVariant.mediaCards,
+                    page: _page,
+                    pageScopeKey: _categoryFilter,
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page),
                       child: ListView.separated(
+                        controller: primaryScrollController,
                         padding: EdgeInsets.fromLTRB(
                           12,
                           8,
@@ -526,8 +530,9 @@ class _PoolsScreenState extends State<PoolsScreen> {
                                           key: ValueKey(
                                             'pool_creator_${pool.id}',
                                           ),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                           onTap: () => widget.onOpenUserName!(
                                             pool.creatorName!.trim(),
                                           ),
@@ -695,7 +700,8 @@ class PoolDetailScreen extends StatefulWidget {
   State<PoolDetailScreen> createState() => _PoolDetailScreenState();
 }
 
-class _PoolDetailScreenState extends State<PoolDetailScreen> {
+class _PoolDetailScreenState extends State<PoolDetailScreen>
+    with AppScrollToTopStateMixin {
   static const int _chunkSize = 40;
   late final String _heroPrefix =
       'pool_${widget.initialPool.id}_${identityHashCode(this)}';
@@ -1182,9 +1188,7 @@ class _PoolDetailScreenState extends State<PoolDetailScreen> {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)
       ?..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(content: Text('Copied pool #${_pool.id} link.')),
-      );
+      ..showSnackBar(SnackBar(content: Text('Copied pool #${_pool.id} link.')));
   }
 
   @override
@@ -1244,6 +1248,7 @@ class _PoolDetailScreenState extends State<PoolDetailScreen> {
               onRefresh: () =>
                   _loadPoolPosts(_page, forceRefreshPool: !_isFiltering),
               child: CustomScrollView(
+                controller: primaryScrollController,
                 slivers: [
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
@@ -1267,7 +1272,9 @@ class _PoolDetailScreenState extends State<PoolDetailScreen> {
                                     Icons.person_outline_rounded,
                                     size: 16,
                                   ),
-                                  label: Text('By ${_pool.creatorName!.trim()}'),
+                                  label: Text(
+                                    'By ${_pool.creatorName!.trim()}',
+                                  ),
                                   onPressed: () => widget.onOpenUserName!(
                                     _pool.creatorName!.trim(),
                                   ),
@@ -1293,9 +1300,8 @@ class _PoolDetailScreenState extends State<PoolDetailScreen> {
                                       widget.onSearchTagQuery == null
                                       ? null
                                       : (query) {
-                                          Navigator.of(
-                                            context,
-                                          ).popUntil((r) => r.isFirst);
+                                          Navigator.of(context)
+                                              .popUntil((r) => r.isFirst);
                                           widget.onSearchTagQuery!(query);
                                         },
                                 ),
@@ -1314,9 +1320,12 @@ class _PoolDetailScreenState extends State<PoolDetailScreen> {
                   ),
                   if (_isLoadingPosts && _posts.isEmpty)
                     SliverPadding(
-                      padding: EdgeInsets.fromLTRB(12, 32, 12, bottomClearance),
+                      padding: EdgeInsets.fromLTRB(12, 8, 12, bottomClearance),
                       sliver: const SliverToBoxAdapter(
-                        child: Center(child: CircularProgressIndicator()),
+                        child: ExpressiveGridSkeleton(
+                          itemCount: 8,
+                          padding: EdgeInsets.zero,
+                        ),
                       ),
                     )
                   else if (_error != null)
@@ -1358,151 +1367,161 @@ class _PoolDetailScreenState extends State<PoolDetailScreen> {
                               crossAxisSpacing: 8,
                               childAspectRatio: 0.82,
                             ),
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final post = _posts[index];
-                          final pageNum = _postPageNumbers[post.id];
-                          final url =
-                              post.preferredThumbnailUrl ??
-                              post.sampleUrl ??
-                              post.fileUrl;
-                          return InkWell(
-                            key: ValueKey('pool_post_${post.id}'),
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () {
-                              Navigator.of(context).push(
-                                PostViewerScreen.buildRoute(
-                                  builder: (_) => PostViewerScreen(
-                                    posts: _posts,
-                                    initialIndex: index,
-                                    accountRepository: widget.accountRepository,
-                                    settingsRepository:
-                                        widget.settingsRepository,
-                                    apiClient: widget.apiClient,
-                                    heroTagPrefix: _heroPrefix,
-                                    onTagSelected:
-                                        widget.onSearchTagQuery == null
-                                        ? null
-                                        : (tag) {
-                                            Navigator.of(
-                                              context,
-                                            ).popUntil((r) => r.isFirst);
-                                            widget.onSearchTagQuery!(tag);
-                                          },
-                                  ),
-                                ),
-                              );
-                            },
-                            child: ClipRRect(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, index) {
+                            final post = _posts[index];
+                            final pageNum = _postPageNumbers[post.id];
+                            final url =
+                                post.preferredThumbnailUrl ??
+                                post.sampleUrl ??
+                                post.fileUrl;
+                            return InkWell(
+                              key: ValueKey('pool_post_${post.id}'),
                               borderRadius: BorderRadius.circular(12),
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  if (url != null)
-                                    (!post.isVideo && !post.isSwf)
-                                        ? Hero(
-                                            tag:
-                                                '${_heroPrefix}_post_${post.id}',
-                                            createRectTween: (b, e) =>
-                                                MaterialRectArcTween(
-                                                  begin: b,
-                                                  end: e,
-                                                ),
-                                            child: CachedPostImage(
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  PostViewerScreen.buildRoute(
+                                    builder: (_) => PostViewerScreen(
+                                      posts: _posts,
+                                      initialIndex: index,
+                                      accountRepository:
+                                          widget.accountRepository,
+                                      settingsRepository:
+                                          widget.settingsRepository,
+                                      apiClient: widget.apiClient,
+                                      heroTagPrefix: _heroPrefix,
+                                      onTagSelected:
+                                          widget.onSearchTagQuery == null
+                                          ? null
+                                          : (tag) {
+                                              Navigator.of(context)
+                                                  .popUntil((r) => r.isFirst);
+                                              widget.onSearchTagQuery!(tag);
+                                            },
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (url != null)
+                                      (!post.isVideo && !post.isSwf)
+                                          ? Hero(
+                                              tag:
+                                                  '${_heroPrefix}_post_${post.id}',
+                                              createRectTween: (b, e) =>
+                                                  MaterialRectArcTween(
+                                                    begin: b,
+                                                    end: e,
+                                                  ),
+                                              child: CachedPostImage(
+                                                url: url,
+                                                fit: BoxFit.cover,
+                                                cacheWidth: gridThumbCacheWidth,
+                                                cacheService:
+                                                    widget.imageCacheService,
+                                              ),
+                                            )
+                                          : CachedPostImage(
                                               url: url,
                                               fit: BoxFit.cover,
                                               cacheWidth: gridThumbCacheWidth,
                                               cacheService:
                                                   widget.imageCacheService,
-                                            ),
-                                          )
-                                        : CachedPostImage(
-                                            url: url,
-                                            fit: BoxFit.cover,
-                                            cacheWidth: gridThumbCacheWidth,
-                                            cacheService:
-                                                widget.imageCacheService,
-                                          )
-                                  else
-                                    Container(
-                                      color: colors.surfaceContainerHighest,
-                                      child: const Icon(Icons.image_outlined),
-                                    ),
-                                  if (pageNum != null)
-                                    Positioned(
-                                      left: 8,
-                                      top: 8,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colors.inverseSurface
-                                              .withValues(alpha: 0.88),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
+                                            )
+                                    else
+                                      Container(
+                                        color: colors.surfaceContainerHighest,
+                                        child: const Icon(Icons.image_outlined),
+                                      ),
+                                    if (pageNum != null)
+                                      Positioned(
+                                        left: 8,
+                                        top: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
                                           ),
-                                        ),
-                                        child: Text(
-                                          '#$pageNum',
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color: colors.onInverseSurface,
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                          decoration: BoxDecoration(
+                                            color: colors.inverseSurface
+                                                .withValues(alpha: 0.88),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '#$pageNum',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onInverseSurface,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  if (_isSignedIn)
-                                    Positioned(
-                                      right: 0,
-                                      top: 0,
-                                      child: Material(
-                                        type: MaterialType.transparency,
-                                        child: InkWell(
-                                          key: ValueKey(
-                                            'pool_remove_post_${post.id}',
-                                          ),
-                                          customBorder: const CircleBorder(),
-                                          onTap:
-                                              _removingPostIds.contains(post.id)
-                                              ? null
-                                              : () => _removePostFromPool(post),
-                                          child: SizedBox(
-                                            width: 44,
-                                            height: 44,
-                                            child: Tooltip(
-                                              message: 'Remove from pool',
-                                              child: Center(
-                                                child: DecoratedBox(
-                                                  decoration: BoxDecoration(
-                                                    color: colors.inverseSurface
-                                                        .withValues(
-                                                          alpha: 0.88,
-                                                        ),
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.all(4),
-                                                    child:
-                                                        _removingPostIds
-                                                            .contains(post.id)
-                                                        ? SizedBox(
-                                                            width: 16,
-                                                            height: 16,
-                                                            child: CircularProgressIndicator(
-                                                              strokeWidth: 2,
+                                    if (_isSignedIn)
+                                      Positioned(
+                                        right: 0,
+                                        top: 0,
+                                        child: Material(
+                                          type: MaterialType.transparency,
+                                          child: InkWell(
+                                            key: ValueKey(
+                                              'pool_remove_post_${post.id}',
+                                            ),
+                                            customBorder: const CircleBorder(),
+                                            onTap:
+                                                _removingPostIds.contains(
+                                                  post.id,
+                                                )
+                                                ? null
+                                                : () =>
+                                                      _removePostFromPool(post),
+                                            child: SizedBox(
+                                              width: 44,
+                                              height: 44,
+                                              child: Tooltip(
+                                                message: 'Remove from pool',
+                                                child: Center(
+                                                  child: DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      color: colors
+                                                          .inverseSurface
+                                                          .withValues(
+                                                            alpha: 0.88,
+                                                          ),
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            4,
+                                                          ),
+                                                      child:
+                                                          _removingPostIds
+                                                              .contains(post.id)
+                                                          ? SizedBox(
+                                                              width: 16,
+                                                              height: 16,
+                                                              child: CircularProgressIndicator(
+                                                                strokeWidth: 2,
+                                                                color: colors
+                                                                    .onInverseSurface,
+                                                              ),
+                                                            )
+                                                          : Icon(
+                                                              Icons
+                                                                  .close_rounded,
+                                                              size: 16,
                                                               color: colors
                                                                   .onInverseSurface,
                                                             ),
-                                                          )
-                                                        : Icon(
-                                                            Icons.close_rounded,
-                                                            size: 16,
-                                                            color: colors
-                                                                .onInverseSurface,
-                                                          ),
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -1510,12 +1529,14 @@ class _PoolDetailScreenState extends State<PoolDetailScreen> {
                                           ),
                                         ),
                                       ),
-                                    ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        }, childCount: _posts.length),
+                            );
+                          },
+                          childCount: _posts.length,
+                          addAutomaticKeepAlives: false,
+                        ),
                       ),
                     ),
                 ],

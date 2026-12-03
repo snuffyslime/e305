@@ -147,6 +147,33 @@ class PostVideoKeyboardScope extends InheritedWidget {
       oldWidget.controller != controller;
 }
 
+/// A post's last incomplete position during one viewer session.
+class PostVideoResumePosition {
+  Duration? _position;
+
+  Duration? forDuration(Duration duration) {
+    final position = _position;
+    if (position == null || (duration > Duration.zero && position >= duration)) {
+      return null;
+    }
+    return position;
+  }
+
+  void remember(
+    Duration position,
+    Duration duration, {
+    required bool completed,
+  }) {
+    if (completed) {
+      _position = null;
+    } else if (duration > Duration.zero) {
+      _position = position > Duration.zero && position < duration
+          ? position
+          : null;
+    }
+  }
+}
+
 /// Parameters passed to a video player builder so tests can substitute a stub.
 class PostVideoPlayerConfig {
   const PostVideoPlayerConfig({
@@ -154,12 +181,14 @@ class PostVideoPlayerConfig {
     required this.posterUrl,
     required this.isActive,
     this.aspectRatio,
-    this.autoRotateWidescreenVideos = true,
+    this.autoRotateWidescreenVideos = false,
+    this.videoLongPressSpeed = AppSettings.defaultVideoLongPressSpeed,
     this.canStartDismiss,
     this.onMinimizeDismiss,
     this.onOpenExternal,
     this.onZoomChanged,
     this.keyboardController,
+    this.resumePosition,
   });
 
   final String url;
@@ -167,11 +196,13 @@ class PostVideoPlayerConfig {
   final bool isActive;
   final double? aspectRatio;
   final bool autoRotateWidescreenVideos;
+  final double videoLongPressSpeed;
   final bool Function()? canStartDismiss;
   final VoidCallback? onMinimizeDismiss;
   final VoidCallback? onOpenExternal;
   final ValueChanged<bool>? onZoomChanged;
   final PostVideoKeyboardController? keyboardController;
+  final PostVideoResumePosition? resumePosition;
 }
 
 typedef PostVideoPlayerBuilder =
@@ -184,6 +215,8 @@ typedef PostVideoPlayerBuilder =
 ///   handle scrubber, morphing play/pause shape, and connected toggle buttons.
 /// - Tap: toggles translucent controls (auto-hides while playing).
 /// - Double-tap left/right halves: seeks `-5s` / `+5s` with tonal pill feedback.
+/// - Long-press & hold: temporarily speeds up playback to [longPressSpeed]
+///   with a top-center speed pill, restoring `1.0x` immediately on release.
 /// - Swipe up (when inline): calls [onMaximize] to open fullscreen video.
 /// - Swipe down (when fullscreen): calls [onMinimize] to return to inline.
 /// - Swipe down (when inline & [canStartDismiss]): calls [onDismiss].
@@ -205,6 +238,8 @@ class ExpressiveVideoControlsOverlay extends StatefulWidget {
     required this.onSeekRelative,
     required this.onToggleMute,
     required this.onToggleLoop,
+    this.longPressSpeed = AppSettings.defaultVideoLongPressSpeed,
+    this.onPlaybackSpeedChanged,
     this.canStartDismiss,
     this.onMaximize,
     this.onMinimize,
@@ -233,6 +268,13 @@ class ExpressiveVideoControlsOverlay extends StatefulWidget {
   final ValueChanged<Duration> onSeekRelative;
   final VoidCallback onToggleMute;
   final VoidCallback onToggleLoop;
+
+  /// Playback speed multiplier applied while long-pressing the video surface.
+  final double longPressSpeed;
+
+  /// Callback invoked when temporary long-press playback speed activates
+  /// (`longPressSpeed`) or restores (`1.0`).
+  final ValueChanged<double>? onPlaybackSpeedChanged;
   final bool Function()? canStartDismiss;
   final VoidCallback? onMaximize;
   final VoidCallback? onMinimize;
@@ -264,11 +306,17 @@ class _ExpressiveVideoControlsOverlayState
   Offset _lastDoubleTapLocal = Offset.zero;
   double _verticalDragDelta = 0;
   bool _isScrubbing = false;
+  bool _isLongPressSpeedActive = false;
+  double _appliedLongPressSpeed = 1.0;
+
+  static String _formatSpeedLabel(double speed) =>
+      speed == speed.roundToDouble() ? '${speed.toInt()}×' : '$speed×';
 
   @override
   void initState() {
     super.initState();
     _zoomController.addListener(_onZoomControllerChanged);
+    _scheduleAutoHide();
   }
 
   @override
@@ -280,6 +328,18 @@ class _ExpressiveVideoControlsOverlayState
         if (mounted) _zoomController.reset();
       });
     }
+    if (oldWidget.isFullscreen != widget.isFullscreen &&
+        _isLongPressSpeedActive) {
+      _endLongPressSpeedup();
+    } else if (_isLongPressSpeedActive &&
+        oldWidget.longPressSpeed != widget.longPressSpeed) {
+      if (widget.longPressSpeed <= 1.0) {
+        _endLongPressSpeedup();
+      } else {
+        _appliedLongPressSpeed = widget.longPressSpeed;
+        widget.onPlaybackSpeedChanged?.call(widget.longPressSpeed);
+      }
+    }
     if (!oldWidget.isPlaying && widget.isPlaying && _controlsVisible) {
       _scheduleAutoHide();
     } else if (!widget.isPlaying) {
@@ -289,6 +349,7 @@ class _ExpressiveVideoControlsOverlayState
 
   @override
   void dispose() {
+    _endLongPressSpeedup(notifyState: false);
     _zoomController
       ..removeListener(_onZoomControllerChanged)
       ..dispose();
@@ -301,11 +362,43 @@ class _ExpressiveVideoControlsOverlayState
     if (mounted) setState(() {});
   }
 
+  void _startLongPressSpeedup() {
+    if (_isLongPressSpeedActive ||
+        _activePointers.length > 1 ||
+        _hadMultiTouch ||
+        _isScrubbing ||
+        widget.longPressSpeed <= 1.0) {
+      return;
+    }
+    final targetSpeed = widget.longPressSpeed;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isLongPressSpeedActive = true;
+      _appliedLongPressSpeed = targetSpeed;
+    });
+    widget.onPlaybackSpeedChanged?.call(targetSpeed);
+  }
+
+  void _endLongPressSpeedup({bool notifyState = true}) {
+    if (!_isLongPressSpeedActive && _appliedLongPressSpeed == 1.0) {
+      return;
+    }
+    _isLongPressSpeedActive = false;
+    _appliedLongPressSpeed = 1.0;
+    widget.onPlaybackSpeedChanged?.call(1.0);
+    if (notifyState && mounted) {
+      setState(() {});
+    }
+  }
+
   void _handlePointerDown(PointerDownEvent event) {
     _activePointers.add(event.pointer);
     if (_activePointers.length > 1) {
       _hadMultiTouch = true;
       _verticalDragDelta = 0;
+      if (_isLongPressSpeedActive) {
+        _endLongPressSpeedup();
+      }
     }
   }
 
@@ -313,6 +406,9 @@ class _ExpressiveVideoControlsOverlayState
     _activePointers.remove(pointerId);
     if (_activePointers.isEmpty) {
       _hadMultiTouch = false;
+      if (_isLongPressSpeedActive) {
+        _endLongPressSpeedup();
+      }
     }
   }
 
@@ -377,7 +473,8 @@ class _ExpressiveVideoControlsOverlayState
     if (_activePointers.length > 1 ||
         _hadMultiTouch ||
         _zoomController.isZoomed ||
-        _isZoomInteracting) {
+        _isZoomInteracting ||
+        _isLongPressSpeedActive) {
       _verticalDragDelta = 0;
       return;
     }
@@ -388,7 +485,8 @@ class _ExpressiveVideoControlsOverlayState
     if (_activePointers.length > 1 ||
         _hadMultiTouch ||
         _zoomController.isZoomed ||
-        _isZoomInteracting) {
+        _isZoomInteracting ||
+        _isLongPressSpeedActive) {
       _verticalDragDelta = 0;
       return;
     }
@@ -510,6 +608,10 @@ class _ExpressiveVideoControlsOverlayState
                       _lastDoubleTapLocal = details.localPosition;
                     },
                     onDoubleTap: () => _handleDoubleTap(constraints.maxWidth),
+                    onLongPressStart: (_) => _startLongPressSpeedup(),
+                    onLongPressEnd: (_) => _endLongPressSpeedup(),
+                    onLongPressUp: _endLongPressSpeedup,
+                    onLongPressCancel: _endLongPressSpeedup,
                     child: const SizedBox.expand(),
                   ),
                   child: widget.child,
@@ -926,6 +1028,63 @@ class _ExpressiveVideoControlsOverlayState
                             ),
                           ),
                       ],
+                    ),
+                  ),
+                ),
+              if (_isLongPressSpeedActive)
+                IgnorePointer(
+                  child: SafeArea(
+                    top: widget.isFullscreen,
+                    bottom: false,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.only(
+                          top: 12,
+                          left: 12,
+                          right: 12,
+                        ),
+                        child: Material(
+                          key: const ValueKey('video_speed_hud_pill'),
+                          color: colors.primaryContainer.withValues(
+                            alpha: 0.94,
+                          ),
+                          elevation: 3,
+                          shape: StadiumBorder(
+                            side: isAmoledDarkTheme(context)
+                                ? amoledHairlineBorderSide(context)
+                                : BorderSide(
+                                    color: colors.outlineVariant.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                  ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _formatSpeedLabel(_appliedLongPressSpeed),
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: colors.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.fast_forward_rounded,
+                                  color: colors.onPrimaryContainer,
+                                  size: 18,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1498,12 +1657,14 @@ class _AndroidNativePostVideoPlayerState
   VideoPlayerController? _controller;
   PostVideoKeyboardController? _boundKeyboardController;
   int _initEpoch = 0;
+  bool _positionReady = false;
 
   bool _isPlaying = false;
   bool _isBuffering = true;
   bool _isInitialized = false;
   bool _isMuted = VideoPlaybackPreferences.isMuted;
   bool _isLooping = true;
+  double _playbackSpeed = 1.0;
   final ValueNotifier<Duration> _positionNotifier = ValueNotifier<Duration>(
     Duration.zero,
   );
@@ -1569,11 +1730,11 @@ class _AndroidNativePostVideoPlayerState
       if (widget.config.isActive) {
         _initPlayer();
       } else {
-        _disposePlayer();
+        _disposePlayer(oldWidget.config.resumePosition);
       }
     } else if (oldWidget.config.url != widget.config.url &&
         widget.config.isActive) {
-      _disposePlayer();
+      _disposePlayer(oldWidget.config.resumePosition);
       _initPlayer();
     }
     _syncKeyboardControllerBinding();
@@ -1582,6 +1743,7 @@ class _AndroidNativePostVideoPlayerState
   Future<void> _initPlayer() async {
     if (_controller != null) return;
     final epoch = ++_initEpoch;
+    _positionReady = false;
     final uri = Uri.tryParse(widget.config.url);
     if (uri == null) {
       if (mounted) {
@@ -1636,6 +1798,18 @@ class _AndroidNativePostVideoPlayerState
           !identical(_controller, controller)) {
         return;
       }
+      final saved = widget.config.resumePosition?.forDuration(
+        controller.value.duration,
+      );
+      if (saved != null) {
+        await controller.seekTo(saved);
+        if (!mounted ||
+            epoch != _initEpoch ||
+            !identical(_controller, controller)) {
+          return;
+        }
+      }
+      _positionReady = true;
       await controller.play();
       if (!mounted ||
           epoch != _initEpoch ||
@@ -1691,13 +1865,23 @@ class _AndroidNativePostVideoPlayerState
     }
   }
 
-  void _disposePlayer() {
+  void _disposePlayer(PostVideoResumePosition? resumePosition) {
     _initEpoch++;
     final controller = _controller;
+    if (_positionReady && controller != null) {
+      final value = controller.value;
+      resumePosition?.remember(
+        value.position,
+        value.duration,
+        completed: value.isCompleted,
+      );
+    }
+    _positionReady = false;
     _controller = null;
     _isPlaying = false;
     _isBuffering = false;
     _isInitialized = false;
+    _playbackSpeed = 1.0;
     if (controller != null) {
       controller.removeListener(_onControllerChanged);
       controller.pause();
@@ -1710,7 +1894,7 @@ class _AndroidNativePostVideoPlayerState
     _boundKeyboardController?.detach(this);
     _boundKeyboardController = null;
     VideoPlaybackPreferences.mutedNotifier.removeListener(_onGlobalMuteChanged);
-    _disposePlayer();
+    _disposePlayer(widget.config.resumePosition);
     _positionNotifier.dispose();
     _durationNotifier.dispose();
     super.dispose();
@@ -1762,10 +1946,20 @@ class _AndroidNativePostVideoPlayerState
     await _controller?.setLooping(nextLoop);
   }
 
+  void _setPlaybackSpeed(double speed) {
+    _playbackSpeed = speed;
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    unawaited(controller.setPlaybackSpeed(speed));
+  }
+
   Future<void> _openFullscreen() async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized || !mounted) {
       return;
+    }
+    if (_playbackSpeed != 1.0) {
+      _setPlaybackSpeed(1.0);
     }
 
     await Navigator.of(context).push(
@@ -1779,6 +1973,7 @@ class _AndroidNativePostVideoPlayerState
           initialMuted: _isMuted,
           initialLooping: _isLooping,
           autoRotateWidescreenVideos: widget.config.autoRotateWidescreenVideos,
+          videoLongPressSpeed: widget.config.videoLongPressSpeed,
           fallbackAspectRatio: widget.config.aspectRatio,
           onStateSynced: (muted, looping) {
             if (mounted) {
@@ -1847,6 +2042,8 @@ class _AndroidNativePostVideoPlayerState
       onSeekRelative: _seekRelative,
       onToggleMute: _toggleMute,
       onToggleLoop: _toggleLoop,
+      longPressSpeed: widget.config.videoLongPressSpeed,
+      onPlaybackSpeedChanged: _setPlaybackSpeed,
       onMaximize: _openFullscreen,
       onDismiss: widget.config.onMinimizeDismiss,
       onZoomChanged: widget.config.onZoomChanged,
@@ -2141,6 +2338,7 @@ class _FullscreenNativeVideoScreen extends StatefulWidget {
     required this.initialMuted,
     required this.initialLooping,
     required this.autoRotateWidescreenVideos,
+    required this.videoLongPressSpeed,
     required this.fallbackAspectRatio,
     required this.onStateSynced,
   });
@@ -2150,6 +2348,7 @@ class _FullscreenNativeVideoScreen extends StatefulWidget {
   final bool initialMuted;
   final bool initialLooping;
   final bool autoRotateWidescreenVideos;
+  final double videoLongPressSpeed;
   final double? fallbackAspectRatio;
   final void Function(bool muted, bool looping) onStateSynced;
 
@@ -2174,6 +2373,7 @@ class _FullscreenNativeVideoScreenState
   late bool _isBuffering;
   late bool _isMuted;
   late bool _isLooping;
+  double _playbackSpeed = 1.0;
   late final ValueNotifier<Duration> _positionNotifier;
   late final ValueNotifier<Duration> _durationNotifier;
 
@@ -2220,11 +2420,21 @@ class _FullscreenNativeVideoScreenState
 
   @override
   void dispose() {
+    if (_playbackSpeed != 1.0 && widget.controller.value.isInitialized) {
+      _playbackSpeed = 1.0;
+      unawaited(widget.controller.setPlaybackSpeed(1.0));
+    }
     VideoPlaybackPreferences.mutedNotifier.removeListener(_onGlobalMuteChanged);
     widget.controller.removeListener(_onChanged);
     _positionNotifier.dispose();
     _durationNotifier.dispose();
     super.dispose();
+  }
+
+  void _setPlaybackSpeed(double speed) {
+    _playbackSpeed = speed;
+    if (!widget.controller.value.isInitialized) return;
+    unawaited(widget.controller.setPlaybackSpeed(speed));
   }
 
   void _togglePlayPause() {
@@ -2297,6 +2507,8 @@ class _FullscreenNativeVideoScreenState
                     _seekTo(_positionNotifier.value + delta),
                 onToggleMute: _toggleMute,
                 onToggleLoop: _toggleLoop,
+                longPressSpeed: widget.videoLongPressSpeed,
+                onPlaybackSpeedChanged: _setPlaybackSpeed,
                 onMinimize: () =>
                     FullscreenVideoOrientationScope.restoreAndPop(scopeContext),
                 child: Center(
@@ -2340,11 +2552,14 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
   PostVideoKeyboardController? _boundKeyboardController;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   int _initEpoch = 0;
+  bool _positionReady = false;
+  Completer<Duration?>? _awaitingResumeDuration;
 
   bool _isPlaying = false;
   bool _isBuffering = true;
   bool _isMuted = VideoPlaybackPreferences.isMuted;
   bool _isLooping = true;
+  double _playbackSpeed = 1.0;
   final ValueNotifier<Duration> _positionNotifier = ValueNotifier<Duration>(
     Duration.zero,
   );
@@ -2410,11 +2625,11 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
       if (widget.config.isActive) {
         _initPlayer();
       } else {
-        _disposePlayer();
+        _disposePlayer(oldWidget.config.resumePosition);
       }
     } else if (oldWidget.config.url != widget.config.url &&
         widget.config.isActive) {
-      _disposePlayer();
+      _disposePlayer(oldWidget.config.resumePosition);
       _initPlayer();
     }
     _syncKeyboardControllerBinding();
@@ -2423,6 +2638,7 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
   Future<void> _initPlayer() async {
     if (_player != null) return;
     final epoch = ++_initEpoch;
+    _positionReady = false;
     Player? createdPlayer;
     try {
       if (!mounted || epoch != _initEpoch || !widget.config.isActive) return;
@@ -2458,12 +2674,15 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
           }
         }),
         player.stream.duration.listen((duration) {
+          if (!identical(_player, player)) return;
+          if (duration > Duration.zero) _completeResumeWait(duration);
           if (mounted && _durationNotifier.value != duration) {
             _durationNotifier.value = duration;
           }
         }),
         player.stream.error.listen((error) {
-          if (mounted && error.isNotEmpty) {
+          if (mounted && identical(_player, player) && error.isNotEmpty) {
+            _completeResumeWait(null);
             setState(() => _errorMessage = error);
           }
         }),
@@ -2480,13 +2699,37 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
       if (!mounted || epoch != _initEpoch || !identical(_player, player)) {
         return;
       }
+      final resume = widget.config.resumePosition;
+      final hasSaved = resume?.forDuration(Duration.zero) != null;
       await player.open(
         Media(
           widget.config.url,
           httpHeaders: const {'User-Agent': E621ApiClient.userAgent},
         ),
-        play: true,
+        play: !hasSaved,
       );
+      if (!mounted || epoch != _initEpoch || !identical(_player, player)) {
+        return;
+      }
+      if (hasSaved) {
+        // Opening an mpv playlist only queues the remote file. Wait for its
+        // seekable timeline before restoring a position.
+        final duration = await _resumeDuration(player);
+        if (!mounted || epoch != _initEpoch || !identical(_player, player)) {
+          return;
+        }
+        final saved = duration == null ? null : resume?.forDuration(duration);
+        if (saved != null) {
+          await player.seek(saved);
+          if (!mounted || epoch != _initEpoch || !identical(_player, player)) {
+            return;
+          }
+        }
+        _positionReady = duration != null;
+        await player.play();
+      } else {
+        _positionReady = true;
+      }
     } catch (error) {
       if (createdPlayer != null && identical(_player, createdPlayer)) {
         for (final sub in _subscriptions) {
@@ -2506,17 +2749,52 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
     }
   }
 
-  void _disposePlayer() {
+  Future<Duration?> _resumeDuration(Player player) async {
+    final duration = player.state.duration;
+    if (duration > Duration.zero) return duration;
+    if (_errorMessage != null) return null;
+    final ready = Completer<Duration?>();
+    _awaitingResumeDuration = ready;
+    try {
+      return await ready.future.timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => null,
+      );
+    } finally {
+      if (identical(_awaitingResumeDuration, ready)) {
+        _awaitingResumeDuration = null;
+      }
+    }
+  }
+
+  void _completeResumeWait(Duration? duration) {
+    final ready = _awaitingResumeDuration;
+    _awaitingResumeDuration = null;
+    ready?.complete(duration);
+  }
+
+  void _disposePlayer(PostVideoResumePosition? resumePosition) {
     _initEpoch++;
+    _completeResumeWait(null);
     for (final sub in _subscriptions) {
       sub.cancel();
     }
     _subscriptions.clear();
     final player = _player;
+    if (_positionReady && player != null) {
+      final value = player.state;
+      resumePosition?.remember(
+        value.position,
+        value.duration,
+        completed: value.completed,
+      );
+    }
+    _positionReady = false;
     _player = null;
     _videoController = null;
     _isPlaying = false;
     _isBuffering = false;
+    _playbackSpeed = 1.0;
     player?.pause();
     player?.dispose();
   }
@@ -2526,7 +2804,7 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
     _boundKeyboardController?.detach(this);
     _boundKeyboardController = null;
     VideoPlaybackPreferences.mutedNotifier.removeListener(_onGlobalMuteChanged);
-    _disposePlayer();
+    _disposePlayer(widget.config.resumePosition);
     _positionNotifier.dispose();
     _durationNotifier.dispose();
     super.dispose();
@@ -2574,6 +2852,13 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
     );
   }
 
+  void _setPlaybackSpeed(double speed) {
+    _playbackSpeed = speed;
+    final player = _player;
+    if (player == null) return;
+    unawaited(player.setRate(speed));
+  }
+
   Future<void> _openFullscreen() async {
     final player = _player;
     final controller = _videoController;
@@ -2581,6 +2866,9 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
         (widget.surfaceBuilder == null && controller == null) ||
         !mounted) {
       return;
+    }
+    if (_playbackSpeed != 1.0) {
+      _setPlaybackSpeed(1.0);
     }
 
     await Navigator.of(context).push(
@@ -2595,6 +2883,7 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
           initialMuted: _isMuted,
           initialLooping: _isLooping,
           autoRotateWidescreenVideos: widget.config.autoRotateWidescreenVideos,
+          videoLongPressSpeed: widget.config.videoLongPressSpeed,
           fallbackAspectRatio: widget.config.aspectRatio,
           onStateSynced: (muted, looping) {
             if (mounted) {
@@ -2642,6 +2931,8 @@ class _MediaKitPostVideoPlayerState extends State<_MediaKitPostVideoPlayer> {
       onSeekRelative: _seekRelative,
       onToggleMute: _toggleMute,
       onToggleLoop: _toggleLoop,
+      longPressSpeed: widget.config.videoLongPressSpeed,
+      onPlaybackSpeedChanged: _setPlaybackSpeed,
       onMaximize: _openFullscreen,
       onDismiss: widget.config.onMinimizeDismiss,
       onZoomChanged: widget.config.onZoomChanged,
@@ -2660,6 +2951,7 @@ class _FullscreenMediaKitVideoScreen extends StatefulWidget {
     required this.initialMuted,
     required this.initialLooping,
     required this.autoRotateWidescreenVideos,
+    required this.videoLongPressSpeed,
     required this.fallbackAspectRatio,
     required this.onStateSynced,
   });
@@ -2670,6 +2962,7 @@ class _FullscreenMediaKitVideoScreen extends StatefulWidget {
   final bool initialMuted;
   final bool initialLooping;
   final bool autoRotateWidescreenVideos;
+  final double videoLongPressSpeed;
   final double? fallbackAspectRatio;
   final void Function(bool muted, bool looping) onStateSynced;
 
@@ -2685,6 +2978,7 @@ class _FullscreenMediaKitVideoScreenState
   late bool _isBuffering;
   late bool _isMuted;
   late bool _isLooping;
+  double _playbackSpeed = 1.0;
   late final ValueNotifier<Duration> _positionNotifier;
   late final ValueNotifier<Duration> _durationNotifier;
 
@@ -2729,6 +3023,10 @@ class _FullscreenMediaKitVideoScreenState
 
   @override
   void dispose() {
+    if (_playbackSpeed != 1.0) {
+      _playbackSpeed = 1.0;
+      unawaited(widget.player.setRate(1.0));
+    }
     VideoPlaybackPreferences.mutedNotifier.removeListener(_onGlobalMuteChanged);
     for (final sub in _subs) {
       sub.cancel();
@@ -2736,6 +3034,11 @@ class _FullscreenMediaKitVideoScreenState
     _positionNotifier.dispose();
     _durationNotifier.dispose();
     super.dispose();
+  }
+
+  void _setPlaybackSpeed(double speed) {
+    _playbackSpeed = speed;
+    unawaited(widget.player.setRate(speed));
   }
 
   void _seekTo(Duration target) {
@@ -2803,6 +3106,8 @@ class _FullscreenMediaKitVideoScreenState
                     _seekTo(_positionNotifier.value + delta),
                 onToggleMute: _toggleMute,
                 onToggleLoop: _toggleLoop,
+                longPressSpeed: widget.videoLongPressSpeed,
+                onPlaybackSpeedChanged: _setPlaybackSpeed,
                 onMinimize: () =>
                     FullscreenVideoOrientationScope.restoreAndPop(scopeContext),
                 child:

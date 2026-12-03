@@ -120,11 +120,7 @@ class _MockStaffHttpAdapter implements HttpClientAdapter {
       'total_ips': 4,
       'ratio': 1.0,
       'concurrent': true,
-      'user': {
-        'id': 9001,
-        'name': 'sockpuppet_alt',
-        'level_string': 'Member',
-      },
+      'user': {'id': 9001, 'name': 'sockpuppet_alt', 'level_string': 'Member'},
     },
   ];
 
@@ -196,12 +192,7 @@ class _MockStaffHttpAdapter implements HttpClientAdapter {
   ];
 
   final List<Map<String, dynamic>> searchTrendBlacklists = [
-    {
-      'id': 801,
-      'tag': 'spam_tag',
-      'reason': 'Brigaded trend',
-      'creator_id': 1,
-    },
+    {'id': 801, 'tag': 'spam_tag', 'reason': 'Brigaded trend', 'creator_id': 1},
   ];
 
   final List<Map<String, dynamic>> exceptionLogs = [
@@ -281,7 +272,8 @@ class _MockStaffHttpAdapter implements HttpClientAdapter {
 
     // Edit histories
     if (method == 'GET' && path == '/edit_histories.json') {
-      final typeFilter = options.uri.queryParameters['search[versionable_type]'];
+      final typeFilter =
+          options.uri.queryParameters['search[versionable_type]'];
       if (typeFilter == 'Blip') {
         return jsonResponse([
           {
@@ -484,10 +476,7 @@ _buildStaffTestDeps() async {
 }
 
 Widget _wrapTestApp(Widget child) {
-  return MaterialApp(
-    theme: ThemeData(useMaterial3: true),
-    home: child,
-  );
+  return MaterialApp(theme: ThemeData(useMaterial3: true), home: child);
 }
 
 void main() {
@@ -618,7 +607,7 @@ void main() {
     });
 
     testWidgets(
-      'indicates Preview Mode on role banner and wires Post Disapprovals natively',
+      'renders real Admin role banner without preview notice and wires Post Disapprovals natively',
       (tester) async {
         final deps = await _buildStaffTestDeps();
 
@@ -627,7 +616,15 @@ void main() {
             StaffWorkbenchHubScreen(
               accountRepository: deps.accountRepo,
               apiClient: deps.apiClient,
-              permissions: const UserPermissions.staffPreview(),
+              permissions: const UserPermissions(
+                userId: 1,
+                username: 'admin_user',
+                level: 80,
+                levelString: 'Admin',
+                canApprovePosts: true,
+                isBdStaff: true,
+                isBdAuditor: true,
+              ),
             ),
           ),
         );
@@ -635,11 +632,11 @@ void main() {
 
         expect(
           find.byKey(const ValueKey('staff_hub_preview_badge')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const ValueKey('staff_hub_preview_notice')),
-          findsOneWidget,
+          findsNothing,
         );
 
         await tester.scrollUntilVisible(
@@ -859,155 +856,161 @@ void main() {
   });
 
   group('showUserStaffToolsSheet', () {
-    testWidgets('shows User Alts, executes Spammer Cleanup, and adds Feedback', (
-      tester,
-    ) async {
-      final deps = await _buildStaffTestDeps();
-      final account = deps.accountRepo.activeAccount!;
+    testWidgets(
+      'shows User Alts, executes Spammer Cleanup, and adds Feedback',
+      (tester) async {
+        final deps = await _buildStaffTestDeps();
+        final account = deps.accountRepo.activeAccount!;
 
-      await tester.pumpWidget(
-        _wrapTestApp(
-          Scaffold(
-            body: Builder(
-              builder: (context) => Center(
-                child: FilledButton(
-                  onPressed: () => showUserStaffToolsSheet(
-                    context: context,
-                    account: account,
-                    apiClient: deps.apiClient,
-                    permissions: const UserPermissions(
-                      userId: 1,
-                      username: 'admin_fox',
-                      level: 80,
-                      levelString: 'Admin',
-                      isBdAuditor: true,
+        await tester.pumpWidget(
+          _wrapTestApp(
+            Scaffold(
+              body: Builder(
+                builder: (context) => Center(
+                  child: FilledButton(
+                    onPressed: () => showUserStaffToolsSheet(
+                      context: context,
+                      account: account,
+                      apiClient: deps.apiClient,
+                      permissions: const UserPermissions(
+                        userId: 1,
+                        username: 'admin_fox',
+                        level: 80,
+                        levelString: 'Admin',
+                        isBdAuditor: true,
+                      ),
+                      userId: 42,
+                      userName: 'spammer_one',
                     ),
-                    userId: 42,
-                    userName: 'spammer_one',
+                    child: const Text('Open Sheet'),
                   ),
-                  child: const Text('Open Sheet'),
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('Open Sheet'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Open Sheet'));
+        await tester.pumpAndSettle();
 
-      // 1. User Alts correlation card loaded
-      expect(find.text('User Alts Correlation'), findsOneWidget);
-      expect(find.text('sockpuppet_alt (#9001)'), findsOneWidget);
-      expect(find.text('Concurrent'), findsOneWidget);
+        // 1. User Alts correlation card loaded
+        expect(find.text('User Alts Correlation'), findsOneWidget);
+        expect(find.text('sockpuppet_alt (#9001)'), findsOneWidget);
+        expect(find.text('Concurrent'), findsOneWidget);
 
-      // 2. Spammer cleanup checkboxes & run
-      final sheetScrollable = find
-          .descendant(
-            of: find.byKey(const ValueKey('user_staff_tools_sheet_list')),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('cleanup_clear_avatar')),
-        120,
-        scrollable: sheetScrollable,
-      );
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('cleanup_clear_avatar')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('cleanup_clear_avatar')));
-      await tester.pumpAndSettle();
+        // 2. Spammer cleanup checkboxes & run
+        final sheetScrollable = find
+            .descendant(
+              of: find.byKey(const ValueKey('user_staff_tools_sheet_list')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('cleanup_clear_avatar')),
+          120,
+          scrollable: sheetScrollable,
+        );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('cleanup_clear_avatar')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('cleanup_clear_avatar')));
+        await tester.pumpAndSettle();
 
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('cleanup_hide_comments')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('cleanup_hide_comments')));
-      await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('cleanup_hide_comments')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('cleanup_hide_comments')));
+        await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('cleanup_run_button')),
-        120,
-        scrollable: sheetScrollable,
-      );
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('cleanup_run_button')),
-      );
-      await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('cleanup_run_button')),
+          120,
+          scrollable: sheetScrollable,
+        );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('cleanup_run_button')),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('cleanup_run_button')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('staff_confirm_action_button')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('cleanup_run_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('staff_confirm_action_button')),
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        deps.adapter.requests.any(
-          (r) =>
-              r.method == 'POST' &&
-              r.uri.path == '/staff/user_cleanups/42/clear_avatar.json',
-        ),
-        isTrue,
-      );
-      expect(
-        deps.adapter.requests.any(
-          (r) =>
-              r.method == 'POST' &&
-              r.uri.path == '/staff/user_cleanups/42/hide_comments.json',
-        ),
-        isTrue,
-      );
+        expect(
+          deps.adapter.requests.any(
+            (r) =>
+                r.method == 'POST' &&
+                r.uri.path == '/staff/user_cleanups/42/clear_avatar.json',
+          ),
+          isTrue,
+        );
+        expect(
+          deps.adapter.requests.any(
+            (r) =>
+                r.method == 'POST' &&
+                r.uri.path == '/staff/user_cleanups/42/hide_comments.json',
+          ),
+          isTrue,
+        );
 
-      // 3. Add User Feedback
-      await tester.scrollUntilVisible(
-        find.text('Negative'),
-        120,
-        scrollable: sheetScrollable,
-      );
-      await tester.ensureVisible(find.text('Negative'));
-      await tester.pumpAndSettle();
+        // 3. Add User Feedback
+        await tester.scrollUntilVisible(
+          find.text('Negative'),
+          120,
+          scrollable: sheetScrollable,
+        );
+        await tester.ensureVisible(find.text('Negative'));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Negative'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Negative'));
+        await tester.pumpAndSettle();
 
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('feedback_body_field')),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('feedback_body_field')),
-        'Spamming comments.',
-      );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('feedback_body_field')),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('feedback_body_field')),
+          'Spamming comments.',
+        );
 
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('feedback_submit_button')),
-        120,
-        scrollable: sheetScrollable,
-      );
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('feedback_submit_button')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('feedback_submit_button')));
-      await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('feedback_submit_button')),
+          120,
+          scrollable: sheetScrollable,
+        );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('feedback_submit_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('feedback_submit_button')));
+        await tester.pumpAndSettle();
 
-      final feedbackReq = deps.adapter.requests.lastWhere(
-        (r) => r.method == 'POST' && r.uri.path == '/user_feedbacks.json',
-      );
-      expect(feedbackReq.body, contains('user_feedback%5Bcategory%5D=negative'));
-      expect(feedbackReq.body, contains('Spamming+comments'));
+        final feedbackReq = deps.adapter.requests.lastWhere(
+          (r) => r.method == 'POST' && r.uri.path == '/user_feedbacks.json',
+        );
+        expect(
+          feedbackReq.body,
+          contains('user_feedback%5Bcategory%5D=negative'),
+        );
+        expect(feedbackReq.body, contains('Spamming+comments'));
 
-      // 4. Audit DMails & Admin Edit User gated buttons visible for Admin+Auditor
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('user_staff_admin_edit_button')),
-        200,
-        scrollable: sheetScrollable,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Audit DMails'), findsOneWidget);
-      expect(find.text('Admin Edit User'), findsOneWidget);
-    });
+        // 4. Audit DMails & Admin Edit User gated buttons visible for Admin+Auditor
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('user_staff_admin_edit_button')),
+          200,
+          scrollable: sheetScrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Audit DMails'), findsOneWidget);
+        expect(find.text('Admin Edit User'), findsOneWidget);
+      },
+    );
   });
 
   group('StaffNotesScreen', () {
@@ -1087,9 +1090,8 @@ void main() {
 
       // Dismiss any active SnackBar from the soft-delete before tapping the
       // bottom search bar's circular + button.
-      ScaffoldMessenger.of(
-        tester.element(find.byType(Scaffold)),
-      ).clearSnackBars();
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold)))
+          .clearSnackBars();
       await tester.pumpAndSettle();
 
       // Create new staff note — verify empty Target User ID validation first
@@ -1129,77 +1131,81 @@ void main() {
   });
 
   group('StaffWikisScreen', () {
-    testWidgets('opens detail, claims wiki, adds references, and reverts version', (
-      tester,
-    ) async {
-      final deps = await _buildStaffTestDeps();
+    testWidgets(
+      'opens detail, claims wiki, adds references, and reverts version',
+      (tester) async {
+        final deps = await _buildStaffTestDeps();
 
-      await tester.pumpWidget(
-        _wrapTestApp(
-          StaffWikisScreen(
-            accountRepository: deps.accountRepo,
-            apiClient: deps.apiClient,
+        await tester.pumpWidget(
+          _wrapTestApp(
+            StaffWikisScreen(
+              accountRepository: deps.accountRepo,
+              apiClient: deps.apiClient,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Spam Triage Handbook'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('staff_wiki_card_501')));
-      await tester.pumpAndSettle();
+        expect(find.text('Spam Triage Handbook'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('staff_wiki_card_501')));
+        await tester.pumpAndSettle();
 
-      // Claim wiki
-      await tester.tap(find.byKey(const ValueKey('staff_wiki_claim_button')));
-      await tester.pumpAndSettle();
-      expect(
-        deps.adapter.requests.any(
-          (r) =>
-              r.method == 'POST' && r.uri.path == '/staff/wikis/501/claim.json',
-        ),
-        isTrue,
-      );
+        // Claim wiki
+        await tester.tap(find.byKey(const ValueKey('staff_wiki_claim_button')));
+        await tester.pumpAndSettle();
+        expect(
+          deps.adapter.requests.any(
+            (r) =>
+                r.method == 'POST' &&
+                r.uri.path == '/staff/wikis/501/claim.json',
+          ),
+          isTrue,
+        );
 
-      // Bulk add URLs
-      await tester.enterText(
-        find.byKey(const ValueKey('staff_wiki_bulk_urls_field')),
-        'https://e621.net/users/42',
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('staff_wiki_bulk_urls_button')),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        deps.adapter.requests.any(
-          (r) =>
-              r.method == 'POST' &&
-              r.uri.path == '/staff/wikis/501/references/bulk_create',
-        ),
-        isTrue,
-      );
+        // Bulk add URLs
+        await tester.enterText(
+          find.byKey(const ValueKey('staff_wiki_bulk_urls_field')),
+          'https://e621.net/users/42',
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('staff_wiki_bulk_urls_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          deps.adapter.requests.any(
+            (r) =>
+                r.method == 'POST' &&
+                r.uri.path == '/staff/wikis/501/references/bulk_create',
+          ),
+          isTrue,
+        );
 
-      // Scroll to Version History and revert to revision #601
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('staff_wiki_revert_601')),
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+        // Scroll to Version History and revert to revision #601
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('staff_wiki_revert_601')),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('staff_wiki_revert_601')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('staff_confirm_action_button')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('staff_wiki_revert_601')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('staff_confirm_action_button')),
+        );
+        await tester.pumpAndSettle();
 
-      expect(
-        deps.adapter.requests.any(
-          (r) =>
-              r.method == 'PUT' &&
-              r.uri.path == '/staff/wikis/501/revert.json' &&
-              r.uri.queryParameters['version_id'] == '601',
-        ),
-        isTrue,
-      );
-    });
+        expect(
+          deps.adapter.requests.any(
+            (r) =>
+                r.method == 'PUT' &&
+                r.uri.path == '/staff/wikis/501/revert.json' &&
+                r.uri.queryParameters['version_id'] == '601',
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 
   group('AdminGovernanceScreen', () {
@@ -1283,7 +1289,9 @@ void main() {
       );
 
       // Expand trace
-      await tester.tap(find.byKey(const ValueKey('admin_exception_expand_901')));
+      await tester.tap(
+        find.byKey(const ValueKey('admin_exception_expand_901')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.text('app/controllers/posts_controller.rb:42:in `show`'),
@@ -1304,7 +1312,6 @@ void main() {
               accountRepository: deps.accountRepo,
               apiClient: deps.apiClient,
               initialTabIndex: 2,
-              isPreviewMode: true,
             ),
           ),
         );
@@ -1360,15 +1367,17 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const ValueKey('edit_history_compare_202')));
+        await tester.tap(
+          find.byKey(const ValueKey('edit_history_compare_202')),
+        );
         await tester.pumpAndSettle();
 
         final historySheet = find.byType(BottomSheet);
         expect(historySheet, findsOneWidget);
         expect(tester.getTopLeft(historySheet).dy, greaterThanOrEqualTo(48.0));
-        final historyRoute =
-            ModalRoute.of(tester.element(historySheet))
-                as ModalBottomSheetRoute<void>;
+        final historyRoute = ModalRoute.of(
+          tester.element(historySheet),
+        ) as ModalBottomSheetRoute<void>;
         expect(historyRoute.useSafeArea, isTrue);
 
         // Now test showUserStaffToolsSheet under top safe area padding
@@ -1415,9 +1424,9 @@ void main() {
         final toolsSheet = find.byType(BottomSheet);
         expect(toolsSheet, findsOneWidget);
         expect(tester.getTopLeft(toolsSheet).dy, greaterThanOrEqualTo(48.0));
-        final toolsRoute =
-            ModalRoute.of(tester.element(toolsSheet))
-                as ModalBottomSheetRoute<void>;
+        final toolsRoute = ModalRoute.of(
+          tester.element(toolsSheet),
+        ) as ModalBottomSheetRoute<void>;
         expect(toolsRoute.useSafeArea, isTrue);
       },
     );
@@ -1454,7 +1463,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const ValueKey('vote_audit_post_check_301')));
+        await tester.tap(
+          find.byKey(const ValueKey('vote_audit_post_check_301')),
+        );
         await tester.pumpAndSettle();
         expect(find.text('1 selected'), findsOneWidget);
         expect(
@@ -1693,9 +1704,13 @@ void main() {
             // Verify bottom chrome button sizing whenever present.
             for (final pillElement in find.byType(AppActionPill).evaluate()) {
               final pillFinder = find.byWidget(pillElement.widget);
-              for (final btnElement in find
-                  .descendant(of: pillFinder, matching: find.byType(IconButton))
-                  .evaluate()) {
+              for (final btnElement
+                  in find
+                      .descendant(
+                        of: pillFinder,
+                        matching: find.byType(IconButton),
+                      )
+                      .evaluate()) {
                 expect(
                   tester.getSize(find.byWidget(btnElement.widget)),
                   const Size.square(kBottomChromeIconButtonSize),
@@ -1707,9 +1722,13 @@ void main() {
             for (final barElement
                 in find.byType(AppBottomSearchBar).evaluate()) {
               final barFinder = find.byWidget(barElement.widget);
-              for (final btnElement in find
-                  .descendant(of: barFinder, matching: find.byType(IconButton))
-                  .evaluate()) {
+              for (final btnElement
+                  in find
+                      .descendant(
+                        of: barFinder,
+                        matching: find.byType(IconButton),
+                      )
+                      .evaluate()) {
                 expect(
                   tester.getSize(find.byWidget(btnElement.widget)),
                   const Size.square(kBottomChromeSearchBarIconSize),

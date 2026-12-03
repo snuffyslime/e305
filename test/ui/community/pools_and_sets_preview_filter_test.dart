@@ -382,39 +382,36 @@ void _assertDesignAndChromeInvariants(
 }
 
 void main() {
-  test(
-    'CollectionPreviewPostCache batches fetchPostsByIds once and reuses in-memory cache',
-    () async {
-      final deps = await _buildDeps();
-      final cache = CollectionPreviewPostCache();
-      final account = deps.accountRepo.activeAccount!;
+  test('CollectionPreviewPostCache batches fetchPostsByIds once and reuses in-memory cache', () async {
+    final deps = await _buildDeps();
+    final cache = CollectionPreviewPostCache();
+    final account = deps.accountRepo.activeAccount!;
 
-      final firstFetch = await cache.fetchAndCachePosts(
-        apiClient: deps.apiClient,
-        account: account,
-        ids: const [201, 202, 203],
-      );
-      expect(firstFetch.keys, containsAll([201, 202, 203]));
-      expect(deps.adapter.postIdBatchCallCount, 1);
+    final firstFetch = await cache.fetchAndCachePosts(
+      apiClient: deps.apiClient,
+      account: account,
+      ids: const [201, 202, 203],
+    );
+    expect(firstFetch.keys, containsAll([201, 202, 203]));
+    expect(deps.adapter.postIdBatchCallCount, 1);
 
-      final secondFetch = await cache.fetchAndCachePosts(
-        apiClient: deps.apiClient,
-        account: account,
-        ids: const [201, 202],
-      );
-      expect(secondFetch.keys, containsAll([201, 202]));
-      expect(deps.adapter.postIdBatchCallCount, 1);
+    final secondFetch = await cache.fetchAndCachePosts(
+      apiClient: deps.apiClient,
+      account: account,
+      ids: const [201, 202],
+    );
+    expect(secondFetch.keys, containsAll([201, 202]));
+    expect(deps.adapter.postIdBatchCallCount, 1);
 
-      // Clearing cache allows fresh fetch.
-      cache.clear();
-      await cache.fetchAndCachePosts(
-        apiClient: deps.apiClient,
-        account: account,
-        ids: const [201],
-      );
-      expect(deps.adapter.postIdBatchCallCount, 2);
-    },
-  );
+    // Clearing cache allows fresh fetch.
+    cache.clear();
+    await cache.fetchAndCachePosts(
+      apiClient: deps.apiClient,
+      account: account,
+      ids: const [201],
+    );
+    expect(deps.adapter.postIdBatchCallCount, 2);
+  });
 
   testWidgets(
     'CollectionPreviewStrip renders skeletons, empty fallback, rating/GIF/video badges, and handles taps',
@@ -521,7 +518,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildAppTheme(brightness: Brightness.dark),
+          theme: buildAppTheme(brightness: Brightness.dark)
+              .copyWith(platform: TargetPlatform.linux),
           home: PoolsScreen(
             accountRepository: deps.accountRepo,
             settingsRepository: deps.settingsRepo,
@@ -538,9 +536,18 @@ void main() {
         find.byKey(const ValueKey('pool_preview_strip_500')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('pool_500_preview_201')), findsOneWidget);
-      expect(find.byKey(const ValueKey('pool_500_preview_202')), findsOneWidget);
-      expect(find.byKey(const ValueKey('pool_500_preview_203')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('pool_500_preview_201')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('pool_500_preview_202')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('pool_500_preview_203')),
+        findsOneWidget,
+      );
       expect(
         tester
             .getTopLeft(find.byKey(const ValueKey('pool_500_preview_201')))
@@ -621,7 +628,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildAppTheme(brightness: Brightness.dark),
+          theme: buildAppTheme(brightness: Brightness.dark)
+              .copyWith(platform: TargetPlatform.linux),
           home: AppDrawerHostScope(
             wrapChild: (child) {
               drawerHostWrappedCount++;

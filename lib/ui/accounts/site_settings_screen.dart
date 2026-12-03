@@ -14,6 +14,7 @@ import '../../data/tags/tag_database_repository.dart';
 import '../tags/tag_colored_text_controller.dart';
 import '../widgets/dtext_composer_field.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/scroll_to_top_scope.dart';
 import 'account_switcher_sheet.dart';
 
 /// Native Material 3 Expressive screen for viewing and updating the active
@@ -35,14 +36,15 @@ class SiteSettingsScreen extends StatefulWidget {
   final TagDatabaseRepository? tagDatabaseRepository;
   final BlacklistRepository? blacklistRepository;
   final FutureOr<void> Function(SiteAccount account, String blacklistedTags)?
-      onBlacklistedTagsSaved;
+  onBlacklistedTagsSaved;
   final Future<bool> Function(Uri url)? onOpenUrl;
 
   @override
   State<SiteSettingsScreen> createState() => _SiteSettingsScreenState();
 }
 
-class _SiteSettingsScreenState extends State<SiteSettingsScreen> {
+class _SiteSettingsScreenState extends State<SiteSettingsScreen>
+    with AppScrollToTopStateMixin {
   late final TagColoredTextController _blacklistedTagsController;
   late final TagColoredTextController _favoriteTagsController;
   final _dmailFilterWordsController = TextEditingController();
@@ -80,7 +82,8 @@ class _SiteSettingsScreenState extends State<SiteSettingsScreen> {
   CancelToken? _loadCancelToken;
 
   SiteAccount? get _activeAccount => widget.accountRepository.activeAccount;
-  bool get _isSignedIn => _activeAccount != null && !_activeAccount!.isAnonymous;
+  bool get _isSignedIn =>
+      _activeAccount != null && !_activeAccount!.isAnonymous;
 
   Map<String, String> get _pendingDiff {
     final base = _loaded;
@@ -345,7 +348,10 @@ class _SiteSettingsScreenState extends State<SiteSettingsScreen> {
     final account = _activeAccount;
     final base = _loaded;
     final next = _buildCurrentDraft();
-    if (account == null || account.isAnonymous || base == null || next == null) {
+    if (account == null ||
+        account.isAnonymous ||
+        base == null ||
+        next == null) {
       return;
     }
 
@@ -429,8 +435,7 @@ class _SiteSettingsScreenState extends State<SiteSettingsScreen> {
     final discard = await confirmExpressiveActionDialog(
       context: context,
       title: 'Discard unsaved changes?',
-      message:
-          'You have unsaved changes to your site settings. Leave without saving?',
+      message: 'You have unsaved changes to your site settings. Leave without saving?',
       confirmLabel: 'Discard',
       cancelLabel: 'Keep editing',
       icon: Icons.warning_amber_rounded,
@@ -545,8 +550,7 @@ class _SiteSettingsScreenState extends State<SiteSettingsScreen> {
               child: ExpressiveEmptyState(
                 icon: Icons.manage_accounts_outlined,
                 title: 'Sign in to manage site settings',
-                subtitle:
-                    'Account blacklist, privacy, DMail, and profile settings sync directly with your signed-in account.',
+                subtitle: 'Account blacklist, privacy, DMail, and profile settings sync directly with your signed-in account.',
                 action: FilledButton.tonalIcon(
                   key: const ValueKey('site_settings_switch_account_button'),
                   onPressed: () {
@@ -590,463 +594,473 @@ class _SiteSettingsScreenState extends State<SiteSettingsScreen> {
     return RefreshIndicator(
       onRefresh: () => _loadSettings(_activeAccount!),
       child: SingleChildScrollView(
+        controller: primaryScrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-          ValueListenableBuilder<String?>(
-            valueListenable: _saveErrorNotifier,
-            builder: (context, saveError, _) {
-              if (saveError == null) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: ExpressiveBannerCard(
-                  key: const ValueKey('site_settings_save_error'),
-                  message: saveError,
-                  tone: ExpressiveBannerTone.error,
-                ),
-              );
-            },
-          ),
-          _buildSectionCard(
-            theme: theme,
-            colors: colors,
-            icon: Icons.block_outlined,
-            title: 'Tags & Blacklist',
-            children: [
-              TextField(
-                key: const ValueKey('site_settings_blacklisted_tags'),
-                controller: _blacklistedTagsController,
-                enabled: !_isSaving,
-                minLines: 4,
-                maxLines: 8,
-                keyboardType: TextInputType.multiline,
-                decoration: const InputDecoration(
-                  labelText: 'Blacklisted tags',
-                  helperText:
-                      'One rule per line (separate lines act independently). '
-                      'Combine multiple tags on one line separated by spaces — '
-                      'e.g. "fox feral" hides posts only when both tags are present.',
-                  helperMaxLines: 4,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('site_settings_favorite_tags'),
-                controller: _favoriteTagsController,
-                enabled: !_isSaving,
-                minLines: 2,
-                maxLines: 5,
-                keyboardType: TextInputType.multiline,
-                decoration: const InputDecoration(
-                  labelText: 'Favorite tags',
-                  helperText:
-                      'One entry per line. Enter a single tag or combine '
-                      'multiple tags on the same line separated by spaces '
-                      '(e.g. "fox feral").',
-                  helperMaxLines: 3,
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 4),
-              SwitchListTile(
-                key: const ValueKey('site_settings_blacklist_users'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Apply blacklist to comments & blips'),
-                subtitle: const Text(
-                  'Hide comments and blips from users listed in your blacklist.',
-                ),
-                value: draft.blacklistUsers,
-                onChanged: _isSaving
-                    ? null
-                    : (v) => _updateDraft((s) => s.copyWith(blacklistUsers: v)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildSectionCard(
-            theme: theme,
-            colors: colors,
-            icon: Icons.shield_outlined,
-            title: 'Privacy & Messages',
-            children: [
-              SwitchListTile(
-                key: const ValueKey('site_settings_privacy_mode'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Privacy mode'),
-                subtitle: const Text('Hide your favorites list from other users.'),
-                value: draft.enablePrivacyMode,
-                onChanged: _isSaving
-                    ? null
-                    : (v) =>
-                          _updateDraft((s) => s.copyWith(enablePrivacyMode: v)),
-              ),
-              SwitchListTile(
-                key: const ValueKey('site_settings_disable_dmails'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Disable user DMails'),
-                subtitle: const Text(
-                  'Only staff can send you direct messages when enabled.',
-                ),
-                value: draft.disableUserDmails,
-                onChanged: _isSaving
-                    ? null
-                    : (v) =>
-                          _updateDraft((s) => s.copyWith(disableUserDmails: v)),
-              ),
-              SwitchListTile(
-                key: const ValueKey('site_settings_email_notifications'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Receive email notifications'),
-                subtitle: const Text('Send an email when you receive a DMail.'),
-                value: draft.receiveEmailNotifications,
-                onChanged: _isSaving
-                    ? null
-                    : (v) => _updateDraft(
-                        (s) => s.copyWith(receiveEmailNotifications: v),
-                      ),
-              ),
-              SwitchListTile(
-                key: const ValueKey('site_settings_forum_dot'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Forum notification dot'),
-                subtitle: const Text(
-                  'Show an unread indicator when subscribed forum topics update.',
-                ),
-                value: draft.forumNotificationDot,
-                onChanged: _isSaving
-                    ? null
-                    : (v) => _updateDraft(
-                        (s) => s.copyWith(forumNotificationDot: v),
-                      ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const ValueKey('site_settings_dmail_filter_words'),
-                controller: _dmailFilterWordsController,
-                enabled: !_isSaving,
-                decoration: const InputDecoration(
-                  labelText: 'DMail filter words',
-                  hintText: 'Comma or space-separated words to filter',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildSectionCard(
-            theme: theme,
-            colors: colors,
-            icon: Icons.person_outline,
-            title: 'Profile',
-            children: [
-              TextField(
-                key: const ValueKey('site_settings_profile_about'),
-                controller: _profileAboutController,
-                enabled: !_isSaving,
-                minLines: 2,
-                maxLines: 6,
-                keyboardType: TextInputType.multiline,
-                decoration: const InputDecoration(
-                  labelText: 'About me (DText)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              MarkdownDTextHelper(
-                key: const ValueKey('about_markdown_helper'),
-                controller: _profileAboutController,
-                enabled: !_isSaving,
-                padding: const EdgeInsets.only(top: 8),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('site_settings_profile_artinfo'),
-                controller: _profileArtinfoController,
-                enabled: !_isSaving,
-                minLines: 2,
-                maxLines: 5,
-                keyboardType: TextInputType.multiline,
-                decoration: const InputDecoration(
-                  labelText: 'Commission / art info (DText)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              MarkdownDTextHelper(
-                key: const ValueKey('artinfo_markdown_helper'),
-                controller: _profileArtinfoController,
-                enabled: !_isSaving,
-                padding: const EdgeInsets.only(top: 8),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('site_settings_avatar_id'),
-                controller: _avatarIdController,
-                enabled: !_isSaving,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Avatar post ID (optional)',
-                  hintText: 'e.g. 4005902',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Card(
-            elevation: 0,
-            color: colors.surfaceContainerLow,
-            clipBehavior: Clip.antiAlias,
-            child: ExpansionTile(
-              key: const ValueKey('site_settings_web_prefs_tile'),
-              leading: Icon(Icons.web_outlined, color: colors.primary),
-              title: Text(
-                'Website preferences',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              subtitle: const Text(
-                'Safe mode, comment threshold, web display & custom CSS',
-              ),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            ValueListenableBuilder<String?>(
+              valueListenable: _saveErrorNotifier,
+              builder: (context, saveError, _) {
+                if (saveError == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: ExpressiveBannerCard(
+                    key: const ValueKey('site_settings_save_error'),
+                    message: saveError,
+                    tone: ExpressiveBannerTone.error,
+                  ),
+                );
+              },
+            ),
+            _buildSectionCard(
+              theme: theme,
+              colors: colors,
+              icon: Icons.block_outlined,
+              title: 'Tags & Blacklist',
               children: [
-                SwitchListTile(
-                  key: const ValueKey('site_settings_safe_mode'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Safe mode'),
-                  subtitle: const Text(
-                    'Only show Safe-rated posts on the website.',
-                  ),
-                  value: draft.enableSafeMode,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) =>
-                            _updateDraft((s) => s.copyWith(enableSafeMode: v)),
-                ),
-                const SizedBox(height: 8),
-                LayoutBuilder(
-                  builder: (context, fieldConstraints) {
-                    final stackVertically =
-                        fieldConstraints.maxWidth < 360 ||
-                        MediaQuery.textScalerOf(context).scale(16) > 22;
-                    final thresholdField = TextField(
-                      key: const ValueKey('site_settings_comment_threshold'),
-                      controller: _commentThresholdController,
-                      enabled: !_isSaving,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        signed: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Comment threshold',
-                        border: OutlineInputBorder(),
-                      ),
-                    );
-                    final perPageField = TextField(
-                      key: const ValueKey('site_settings_per_page'),
-                      controller: _perPageController,
-                      enabled: !_isSaving,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Posts per page (web)',
-                        border: OutlineInputBorder(),
-                      ),
-                    );
-                    if (stackVertically) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          thresholdField,
-                          const SizedBox(height: 12),
-                          perPageField,
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(child: thresholdField),
-                        const SizedBox(width: 12),
-                        Expanded(child: perPageField),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Default image size (web)',
-                    style: theme.textTheme.labelLarge,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final size in SiteUserSettings.imageSizeOptions)
-                        ChoiceChip(
-                          key: ValueKey('site_settings_image_size_$size'),
-                          label: Text(_imageSizeLabel(size)),
-                          selected: draft.defaultImageSize == size,
-                          onSelected: _isSaving
-                              ? null
-                              : (_) => _updateDraft(
-                                  (s) => s.copyWith(defaultImageSize: size),
-                                ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
                 TextField(
-                  key: const ValueKey('site_settings_time_zone'),
-                  controller: _timeZoneController,
+                  key: const ValueKey('site_settings_blacklisted_tags'),
+                  controller: _blacklistedTagsController,
                   enabled: !_isSaving,
+                  minLines: 4,
+                  maxLines: 8,
+                  keyboardType: TextInputType.multiline,
                   decoration: const InputDecoration(
-                    labelText: 'Time zone',
+                    labelText: 'Blacklisted tags',
+                    helperText:
+                        'One rule per line (separate lines act independently). '
+                        'Combine multiple tags on one line separated by spaces — '
+                        'e.g. "fox feral" hides posts only when both tags are present.',
+                    helperMaxLines: 4,
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 4),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Hide comments'),
-                  value: draft.hideComments,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft((s) => s.copyWith(hideComments: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Show hidden comments'),
-                  value: draft.showHiddenComments,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft(
-                          (s) => s.copyWith(showHiddenComments: v),
-                        ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Collapse post descriptions initially'),
-                  value: draft.descriptionCollapsedInitially,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft(
-                          (s) => s.copyWith(descriptionCollapsedInitially: v),
-                        ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Show post statistics'),
-                  value: draft.showPostStatistics,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft(
-                          (s) => s.copyWith(showPostStatistics: v),
-                        ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Enable keyboard navigation'),
-                  value: draft.enableKeyboardNavigation,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft(
-                          (s) => s.copyWith(enableKeyboardNavigation: v),
-                        ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Enable website autocomplete'),
-                  value: draft.enableAutoComplete,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft(
-                          (s) => s.copyWith(enableAutoComplete: v),
-                        ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Disable cropped thumbnails'),
-                  value: draft.disableCroppedThumbnails,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft(
-                          (s) => s.copyWith(disableCroppedThumbnails: v),
-                        ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Disable responsive mode'),
-                  value: draft.disableResponsiveMode,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft(
-                          (s) => s.copyWith(disableResponsiveMode: v),
-                        ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Enable compact uploader'),
-                  value: draft.enableCompactUploader,
-                  onChanged: _isSaving
-                      ? null
-                      : (v) => _updateDraft(
-                          (s) => s.copyWith(enableCompactUploader: v),
-                        ),
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 TextField(
-                  key: const ValueKey('site_settings_custom_style'),
-                  controller: _customStyleController,
+                  key: const ValueKey('site_settings_favorite_tags'),
+                  controller: _favoriteTagsController,
                   enabled: !_isSaving,
                   minLines: 2,
                   maxLines: 5,
                   keyboardType: TextInputType.multiline,
                   decoration: const InputDecoration(
-                    labelText: 'Custom CSS (website only)',
+                    labelText: 'Favorite tags',
+                    helperText:
+                        'One entry per line. Enter a single tag or combine '
+                        'multiple tags on the same line separated by spaces '
+                        '(e.g. "fox feral").',
+                    helperMaxLines: 3,
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  key: const ValueKey('site_settings_blacklist_users'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Apply blacklist to comments & blips'),
+                  subtitle: const Text(
+                    'Hide comments and blips from users listed in your blacklist.',
+                  ),
+                  value: draft.blacklistUsers,
+                  onChanged: _isSaving
+                      ? null
+                      : (v) =>
+                            _updateDraft((s) => s.copyWith(blacklistUsers: v)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _buildSectionCard(
+              theme: theme,
+              colors: colors,
+              icon: Icons.shield_outlined,
+              title: 'Privacy & Messages',
+              children: [
+                SwitchListTile(
+                  key: const ValueKey('site_settings_privacy_mode'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Privacy mode'),
+                  subtitle: const Text(
+                    'Hide your favorites list from other users.',
+                  ),
+                  value: draft.enablePrivacyMode,
+                  onChanged: _isSaving
+                      ? null
+                      : (v) => _updateDraft(
+                          (s) => s.copyWith(enablePrivacyMode: v),
+                        ),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('site_settings_disable_dmails'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Disable user DMails'),
+                  subtitle: const Text(
+                    'Only staff can send you direct messages when enabled.',
+                  ),
+                  value: draft.disableUserDmails,
+                  onChanged: _isSaving
+                      ? null
+                      : (v) => _updateDraft(
+                          (s) => s.copyWith(disableUserDmails: v),
+                        ),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('site_settings_email_notifications'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Receive email notifications'),
+                  subtitle: const Text(
+                    'Send an email when you receive a DMail.',
+                  ),
+                  value: draft.receiveEmailNotifications,
+                  onChanged: _isSaving
+                      ? null
+                      : (v) => _updateDraft(
+                          (s) => s.copyWith(receiveEmailNotifications: v),
+                        ),
+                ),
+                SwitchListTile(
+                  key: const ValueKey('site_settings_forum_dot'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Forum notification dot'),
+                  subtitle: const Text(
+                    'Show an unread indicator when subscribed forum topics update.',
+                  ),
+                  value: draft.forumNotificationDot,
+                  onChanged: _isSaving
+                      ? null
+                      : (v) => _updateDraft(
+                          (s) => s.copyWith(forumNotificationDot: v),
+                        ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: const ValueKey('site_settings_dmail_filter_words'),
+                  controller: _dmailFilterWordsController,
+                  enabled: !_isSaving,
+                  decoration: const InputDecoration(
+                    labelText: 'DMail filter words',
+                    hintText: 'Comma or space-separated words to filter',
                     border: OutlineInputBorder(),
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            elevation: 0,
-            color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const AppSectionHeader(
-                    title: 'Password, email, 2FA & API keys',
+            const SizedBox(height: 12),
+            _buildSectionCard(
+              theme: theme,
+              colors: colors,
+              icon: Icons.person_outline,
+              title: 'Profile',
+              children: [
+                TextField(
+                  key: const ValueKey('site_settings_profile_about'),
+                  controller: _profileAboutController,
+                  enabled: !_isSaving,
+                  minLines: 2,
+                  maxLines: 6,
+                  keyboardType: TextInputType.multiline,
+                  decoration: const InputDecoration(
+                    labelText: 'About me (DText)',
+                    border: OutlineInputBorder(),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Security-sensitive settings require browser password confirmation on $displayHost and cannot be modified via API key.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                ),
+                MarkdownDTextHelper(
+                  key: const ValueKey('about_markdown_helper'),
+                  controller: _profileAboutController,
+                  enabled: !_isSaving,
+                  padding: const EdgeInsets.only(top: 8),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('site_settings_profile_artinfo'),
+                  controller: _profileArtinfoController,
+                  enabled: !_isSaving,
+                  minLines: 2,
+                  maxLines: 5,
+                  keyboardType: TextInputType.multiline,
+                  decoration: const InputDecoration(
+                    labelText: 'Commission / art info (DText)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                MarkdownDTextHelper(
+                  key: const ValueKey('artinfo_markdown_helper'),
+                  controller: _profileArtinfoController,
+                  enabled: !_isSaving,
+                  padding: const EdgeInsets.only(top: 8),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('site_settings_avatar_id'),
+                  controller: _avatarIdController,
+                  enabled: !_isSaving,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Avatar post ID (optional)',
+                    hintText: 'e.g. 4005902',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Card(
+              elevation: 0,
+              color: colors.surfaceContainerLow,
+              clipBehavior: Clip.antiAlias,
+              child: ExpansionTile(
+                key: const ValueKey('site_settings_web_prefs_tile'),
+                leading: Icon(Icons.web_outlined, color: colors.primary),
+                title: Text(
+                  'Website preferences',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Safe mode, comment threshold, web display & custom CSS',
+                ),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  SwitchListTile(
+                    key: const ValueKey('site_settings_safe_mode'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Safe mode'),
+                    subtitle: const Text(
+                      'Only show Safe-rated posts on the website.',
+                    ),
+                    value: draft.enableSafeMode,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(enableSafeMode: v),
+                          ),
+                  ),
+                  const SizedBox(height: 8),
+                  LayoutBuilder(
+                    builder: (context, fieldConstraints) {
+                      final stackVertically =
+                          fieldConstraints.maxWidth < 360 ||
+                          MediaQuery.textScalerOf(context).scale(16) > 22;
+                      final thresholdField = TextField(
+                        key: const ValueKey('site_settings_comment_threshold'),
+                        controller: _commentThresholdController,
+                        enabled: !_isSaving,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          signed: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Comment threshold',
+                          border: OutlineInputBorder(),
+                        ),
+                      );
+                      final perPageField = TextField(
+                        key: const ValueKey('site_settings_per_page'),
+                        controller: _perPageController,
+                        enabled: !_isSaving,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Posts per page (web)',
+                          border: OutlineInputBorder(),
+                        ),
+                      );
+                      if (stackVertically) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            thresholdField,
+                            const SizedBox(height: 12),
+                            perPageField,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: thresholdField),
+                          const SizedBox(width: 12),
+                          Expanded(child: perPageField),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Default image size (web)',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final size in SiteUserSettings.imageSizeOptions)
+                          ChoiceChip(
+                            key: ValueKey('site_settings_image_size_$size'),
+                            label: Text(_imageSizeLabel(size)),
+                            selected: draft.defaultImageSize == size,
+                            onSelected: _isSaving
+                                ? null
+                                : (_) => _updateDraft(
+                                    (s) => s.copyWith(defaultImageSize: size),
+                                  ),
+                          ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    key: const ValueKey('site_settings_open_browser_button'),
-                    onPressed: _openBrowserSettings,
-                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                    label: Text('Open $displayHost settings'),
+                  TextField(
+                    key: const ValueKey('site_settings_time_zone'),
+                    controller: _timeZoneController,
+                    enabled: !_isSaving,
+                    decoration: const InputDecoration(
+                      labelText: 'Time zone',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Hide comments'),
+                    value: draft.hideComments,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) =>
+                              _updateDraft((s) => s.copyWith(hideComments: v)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show hidden comments'),
+                    value: draft.showHiddenComments,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(showHiddenComments: v),
+                          ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Collapse post descriptions initially'),
+                    value: draft.descriptionCollapsedInitially,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(descriptionCollapsedInitially: v),
+                          ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show post statistics'),
+                    value: draft.showPostStatistics,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(showPostStatistics: v),
+                          ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Enable keyboard navigation'),
+                    value: draft.enableKeyboardNavigation,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(enableKeyboardNavigation: v),
+                          ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Enable website autocomplete'),
+                    value: draft.enableAutoComplete,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(enableAutoComplete: v),
+                          ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Disable cropped thumbnails'),
+                    value: draft.disableCroppedThumbnails,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(disableCroppedThumbnails: v),
+                          ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Disable responsive mode'),
+                    value: draft.disableResponsiveMode,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(disableResponsiveMode: v),
+                          ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Enable compact uploader'),
+                    value: draft.enableCompactUploader,
+                    onChanged: _isSaving
+                        ? null
+                        : (v) => _updateDraft(
+                            (s) => s.copyWith(enableCompactUploader: v),
+                          ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const ValueKey('site_settings_custom_style'),
+                    controller: _customStyleController,
+                    enabled: !_isSaving,
+                    minLines: 2,
+                    maxLines: 5,
+                    keyboardType: TextInputType.multiline,
+                    decoration: const InputDecoration(
+                      labelText: 'Custom CSS (website only)',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 12),
+            Card(
+              elevation: 0,
+              color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const AppSectionHeader(
+                      title: 'Password, email, 2FA & API keys',
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Security-sensitive settings require browser password confirmation on $displayHost and cannot be modified via API key.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      key: const ValueKey('site_settings_open_browser_button'),
+                      onPressed: _openBrowserSettings,
+                      icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                      label: Text('Open $displayHost settings'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

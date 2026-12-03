@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:e305/data/accounts/account_repository.dart';
 import 'package:e305/data/accounts/site_account.dart';
@@ -12,6 +14,7 @@ import 'package:e305/data/posts/search_filters.dart';
 import 'package:e305/data/settings/app_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 class _StubFollowedApiClient extends E621ApiClient {
   _StubFollowedApiClient()
@@ -198,6 +201,87 @@ SyncedPost _post(int id, {List<String> artists = const ['art_a'], List<String> t
 }
 
 void main() {
+  for (final isServer in [false, true]) {
+    final mode = isServer ? 'server' : 'local';
+    test('$mode sync can retry after a failed discovery write', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final accounts = AccountRepository(prefs);
+      final settings = SettingsRepository(prefs);
+      await accounts.saveAndActivate(
+        host: 'https://e926.net',
+        username: isServer ? 'fixture_user' : null,
+        apiKey: isServer ? 'fixture_key' : null,
+      );
+      await settings.load();
+
+      final temp = await Directory.systemTemp.createTemp('followed_sync_');
+      addTearDown(() => temp.delete(recursive: true));
+      final db = FollowedTagsDatabase(baseDirectoryProvider: () async => temp);
+      addTearDown(db.close);
+      final api = _StubFollowedApiClient();
+      var now = DateTime.utc(2026, 1, 1);
+      final repo = FollowedTagsRepository(
+        accountRepository: accounts,
+        settingsRepository: settings,
+        apiClient: api,
+        database: db,
+        now: () => now,
+      );
+      addTearDown(repo.dispose);
+      await repo.initialize();
+      expect(repo.isUsingServerSync, isServer);
+      expect((await repo.followTag('fox')).succeeded, isTrue);
+
+      final accountId = accounts.activeAccount!.id;
+      final seedTime = now;
+      final query = isServer ? 'search:subscriptions' : 'fox';
+      api.onFetchExtended = (tags, _) => tags == query ? [_post(100)] : [];
+      expect((await repo.syncNewPosts()).newPostCount, 0);
+      expect(db.getSyncMeta(accountId).lastSeenPostId, 100);
+
+      final raw = sqlite3.open(
+        '${temp.path}${Platform.pathSeparator}${FollowedTagsDatabase.fileName}',
+      );
+      addTearDown(raw.dispose);
+      final failedWrite = isServer
+          ? 'UPDATE ON followed_sync_meta'
+          : 'INSERT ON followed_new_posts';
+      final failureAction = isServer ? 'ROLLBACK' : 'ABORT';
+      raw.execute('''
+        CREATE TRIGGER reject_sync_write BEFORE $failedWrite
+        BEGIN
+          SELECT RAISE($failureAction, 'fixture write rejected');
+        END;
+      ''');
+
+      now = now.add(const Duration(hours: 1));
+      api.onFetchExtended = (tags, _) =>
+          tags == '$query id:>100' ? [_post(101)] : [];
+      await expectLater(
+        repo.syncNewPosts(),
+        throwsA(
+          isA<SqliteException>().having(
+            (error) => error.message,
+            'message',
+            contains('fixture write rejected'),
+          ),
+        ),
+      );
+      expect(db.getSyncMeta(accountId).lastSeenPostId, 100);
+      expect(db.getSyncMeta(accountId).lastSyncedAt, seedTime);
+      expect(db.getNewPostIds(accountId), isEmpty);
+      expect(repo.isSyncing, isFalse);
+
+      raw.execute('DROP TRIGGER reject_sync_write');
+      final retried = await repo.syncNewPosts();
+      expect(retried.newPostCount, 1);
+      expect(db.getSyncMeta(accountId).lastSeenPostId, 101);
+      expect(db.getSyncMeta(accountId).lastSyncedAt, now);
+      expect(db.getNewPostIds(accountId), {101});
+    });
+  }
+
   test('Server mode syncs tags alphabetically, enforces 500 limit, and tallies new artist posts', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

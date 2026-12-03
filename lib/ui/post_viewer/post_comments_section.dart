@@ -954,6 +954,7 @@ class _PostCommentsSectionState extends State<PostCommentsSection> {
         listChild = ListView.builder(
           controller: widget.scrollController,
           padding: const EdgeInsets.only(bottom: 16),
+          addAutomaticKeepAlives: false,
           itemCount: itemCount,
           itemBuilder: (context, index) {
             if (index >= visible.length) {

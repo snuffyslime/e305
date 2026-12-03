@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/accounts/site_account.dart';
 import '../../data/api/e621_api_client.dart';
+import '../../data/cache/image_cache_service.dart';
 import '../../data/notes/post_notes_api.dart';
 import '../../data/posts/post_detail.dart';
 import '../../data/posts/post_summary.dart';
@@ -71,10 +72,12 @@ class PostMediaView extends StatefulWidget {
     this.onScrollSwitchPost,
     this.onOpenFullscreen,
     this.videoPlayerBuilder,
+    this.videoResumePosition,
     this.fillHeight = false,
     this.bottomOverlayClearance = 0.0,
-    this.autoRotateWidescreenVideos = true,
-    this.autoRotateWidescreenImages = true,
+    this.autoRotateWidescreenVideos = false,
+    this.autoRotateWidescreenImages = false,
+    this.videoLongPressSpeed = AppSettings.defaultVideoLongPressSpeed,
     this.heroTag,
     this.notes = const [],
     this.showNotes = false,
@@ -110,10 +113,12 @@ class PostMediaView extends StatefulWidget {
   final ValueChanged<int>? onScrollSwitchPost;
   final void Function({required bool autoRotateIfWidescreen})? onOpenFullscreen;
   final PostVideoPlayerBuilder? videoPlayerBuilder;
+  final PostVideoResumePosition? videoResumePosition;
   final bool fillHeight;
   final double bottomOverlayClearance;
   final bool autoRotateWidescreenVideos;
   final bool autoRotateWidescreenImages;
+  final double videoLongPressSpeed;
   final Object? heroTag;
 
   // Interactive post notes overlay parameters (optional, backward-compatible).
@@ -297,12 +302,14 @@ class _PostMediaViewState extends State<PostMediaView> {
 
       final config = PostVideoPlayerConfig(
         url: videoUrl,
+        resumePosition: widget.videoResumePosition,
         posterUrl:
             widget.summary.thumbnailUrlFor(widget.gridResolution) ??
             widget.summary.thumbnailUrlFor(ImageResolution.sample),
         isActive: widget.isActive,
         aspectRatio: _safeAspectRatio,
         autoRotateWidescreenVideos: widget.autoRotateWidescreenVideos,
+        videoLongPressSpeed: widget.videoLongPressSpeed,
         canStartDismiss: widget.canStartMinimizeDismiss,
         onMinimizeDismiss: widget.onMinimizeDismiss,
         onOpenExternal: widget.onOpenInBrowser,
@@ -399,6 +406,9 @@ class _PostMediaViewState extends State<PostMediaView> {
       url: imageUrl,
       placeholderUrl: effectivePlaceholderUrl,
       cacheWidth: viewerCacheWidth,
+      priority: widget.isActive
+          ? ImageFetchPriority.high
+          : ImageFetchPriority.low,
     );
 
     final hasNotesOverlay = widget.notes.isNotEmpty || widget.isEditingNotes;
@@ -694,11 +704,13 @@ class _NetworkPostImage extends StatelessWidget {
     required this.url,
     this.placeholderUrl,
     this.cacheWidth,
+    this.priority = ImageFetchPriority.high,
   });
 
   final String url;
   final String? placeholderUrl;
   final int? cacheWidth;
+  final ImageFetchPriority priority;
 
   @override
   Widget build(BuildContext context) {
@@ -706,6 +718,7 @@ class _NetworkPostImage extends StatelessWidget {
       url: url,
       placeholderUrl: placeholderUrl,
       cacheWidth: cacheWidth,
+      priority: priority,
       fit: BoxFit.contain,
       showProgressIndicator: true,
       errorBuilder: (_, _, _) => const Center(

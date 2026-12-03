@@ -90,18 +90,10 @@ class _ListingsMockAdapter implements HttpClientAdapter {
       ];
     } else if (path.endsWith('/blips.json') && method == 'GET') {
       body = [
-        {
-          'id': 50,
-          'body': 'Good evening everyone!',
-          'creator_name': 'blipper',
-        },
+        {'id': 50, 'body': 'Good evening everyone!', 'creator_name': 'blipper'},
       ];
     } else if (path.endsWith('/blips.json') && method == 'POST') {
-      body = {
-        'id': 51,
-        'body': 'Hello from e305!',
-        'creator_name': 'tester',
-      };
+      body = {'id': 51, 'body': 'Hello from e305!', 'creator_name': 'tester'};
     } else if (path.endsWith('/users.json')) {
       body = [
         {
@@ -220,6 +212,7 @@ void main() {
       // Artists
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData(useMaterial3: true, platform: TargetPlatform.linux),
           home: ArtistsScreen(
             accountRepository: deps.accountRepo,
             apiClient: deps.api,
@@ -647,9 +640,8 @@ void main() {
               key: ValueKey(label),
               theme: theme,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2.0)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
                 child: child!,
               ),
               home: builder(),
@@ -667,12 +659,13 @@ void main() {
 
           final actionPill = find.byType(AppActionPill);
           if (actionPill.evaluate().isNotEmpty) {
-            for (final element in find
-                .descendant(
-                  of: actionPill,
-                  matching: find.byType(IconButton),
-                )
-                .evaluate()) {
+            for (final element
+                in find
+                    .descendant(
+                      of: actionPill,
+                      matching: find.byType(IconButton),
+                    )
+                    .evaluate()) {
               final btn = element.widget as IconButton;
               expect(
                 btn.visualDensity,
@@ -728,9 +721,8 @@ void main() {
             key: ValueKey('notes_pills_$scale'),
             theme: buildAppTheme(brightness: Brightness.dark),
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(scale)),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
               child: child!,
             ),
             home: NotesScreen(

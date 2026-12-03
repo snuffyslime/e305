@@ -558,7 +558,7 @@ ThemeData buildAppTheme({
       surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
       overlayColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.focused)) {
-          return focusHighlight.withValues(alpha: 0.08);
+          return Colors.transparent;
         }
         return null;
       }),
@@ -686,5 +686,40 @@ ThemeData buildAppTheme({
         color: scheme.onSurfaceVariant,
       ),
     ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: <TargetPlatform, PageTransitionsBuilder>{
+        TargetPlatform.linux: _DesktopFadePageTransitionsBuilder(),
+        TargetPlatform.windows: _DesktopFadePageTransitionsBuilder(),
+        TargetPlatform.macOS: _DesktopFadePageTransitionsBuilder(),
+      },
+    ),
   );
+}
+
+/// Subtle opacity-only page transition for desktop platforms so pushing or
+/// popping nested routes never zooms or shrinks the entire app window like a
+/// full-screen mobile app relaunch.
+class _DesktopFadePageTransitionsBuilder extends PageTransitionsBuilder {
+  const _DesktopFadePageTransitionsBuilder();
+
+  static final Animatable<double> _easeOutTween = CurveTween(
+    curve: Curves.easeOutCubic,
+  );
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    return FadeTransition(
+      opacity: animation.drive(_easeOutTween),
+      child: child,
+    );
+  }
 }

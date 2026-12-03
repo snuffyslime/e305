@@ -83,6 +83,8 @@ class DownloadRecordStore {
 
   void _initSchema(Database db) {
     db.execute('PRAGMA journal_mode = WAL;');
+    db.execute('PRAGMA synchronous = NORMAL;');
+    db.execute('PRAGMA temp_store = MEMORY;');
     db.execute('PRAGMA busy_timeout = 5000;');
     db.execute('''
       CREATE TABLE IF NOT EXISTS downloaded_files (

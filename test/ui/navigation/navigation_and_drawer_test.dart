@@ -42,7 +42,13 @@ class _EmptyPostsAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-Future<({AccountRepository accountRepo, SettingsRepository settingsRepo, E621ApiClient api})>
+Future<
+  ({
+    AccountRepository accountRepo,
+    SettingsRepository settingsRepo,
+    E621ApiClient api,
+  })
+>
 _buildDeps() async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -88,12 +94,18 @@ void main() {
       expect(find.text('Hot'), findsOneWidget);
       expect(find.text('Followed Tags'), findsOneWidget);
       expect(find.text('History'), findsOneWidget);
-      expect(find.byKey(const ValueKey('drawer_section_pools')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('drawer_section_pools')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('drawer_section_forums')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('drawer_upload_post_tile')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('drawer_upload_post_tile')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('drawer_section_settings')),
         findsOneWidget,
@@ -109,10 +121,7 @@ void main() {
       // Tapping Pools opens the native PoolsScreen cleanly.
       await tester.tap(find.byKey(const ValueKey('drawer_section_pools')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('pools_screen')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('pools_screen')), findsOneWidget);
     },
   );
 
@@ -171,14 +180,12 @@ void main() {
       // Tapping Open DMails opens the native DMails screen.
       await tester.tap(find.byKey(const ValueKey('quick_jump_dmails')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('dmails_screen')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('dmails_screen')), findsOneWidget);
 
       // Returning from DMails keeps search bar synced (empty since no prior query)
       // and unfocused so quick-jump does not stay open.
-      Navigator.of(tester.element(find.byKey(const ValueKey('dmails_screen')))).pop();
+      Navigator.of(tester.element(find.byKey(const ValueKey('dmails_screen'))))
+          .pop();
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('section_quick_jump_panel')),
@@ -200,7 +207,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('quick_jump_dmails')));
       await tester.pumpAndSettle();
-      Navigator.of(tester.element(find.byKey(const ValueKey('dmails_screen')))).pop();
+      Navigator.of(tester.element(find.byKey(const ValueKey('dmails_screen'))))
+          .pop();
       await tester.pumpAndSettle();
       final searchBar = tester.widget<SearchBar>(
         find.byKey(const ValueKey('search_bar_input')),
@@ -237,7 +245,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('drawer_section_settings')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_browsing')),
+      );
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(
@@ -272,7 +282,10 @@ void main() {
       // Drawer now shows DMails and hides Hot.
       await tester.tap(find.byKey(const ValueKey('drawer_menu_button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('drawer_section_dmails')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('drawer_section_dmails')),
+        findsOneWidget,
+      );
       expect(find.text('Hot'), findsNothing);
       Navigator.of(tester.element(find.byType(NavigationDrawer))).pop();
       await tester.pumpAndSettle();
@@ -327,7 +340,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('quick_jump_settings')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_browsing')),
+      );
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(
@@ -348,17 +363,30 @@ void main() {
   );
 
   testWidgets(
-    'SectionPlaceholderScreen reacts to account sign-in and Settings Hamburger menu tile reacts to staff toggle',
+    'SectionPlaceholderScreen reacts to account sign-in and Settings Hamburger menu tile reacts to staff permissions',
     (tester) async {
       tester.view.physicalSize = const Size(800, 1400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
       final deps = await _buildDeps();
+      var grantStaffPermissions = false;
       final permissions = UserPermissionsController(
         accountRepository: deps.accountRepo,
-        fetchPermissions: (_) async => const UserPermissions.anonymous(),
-        staffPreviewOverride: false,
+        fetchPermissions: (_) async => grantStaffPermissions
+            ? const UserPermissions(
+                userId: 7,
+                username: 'member',
+                level: 70,
+                levelString: 'Moderator',
+                canApprovePosts: true,
+              )
+            : const UserPermissions(
+                userId: 7,
+                username: 'member',
+                level: 20,
+                levelString: 'Member',
+              ),
       );
       addTearDown(permissions.dispose);
 
@@ -374,7 +402,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('requires a signed-in account'), findsOneWidget);
+      expect(
+        find.textContaining('requires a signed-in account'),
+        findsOneWidget,
+      );
 
       await deps.accountRepo.saveAndActivate(
         host: 'https://e926.net',
@@ -384,7 +415,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('requires a signed-in account'), findsNothing);
 
-      // 2. Settings Hamburger menu count updates live when staff preview toggles.
+      // 2. Settings Hamburger menu count updates live when staff permissions refresh.
       await tester.pumpWidget(
         MaterialApp(
           home: SearchScreen(
@@ -401,7 +432,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('drawer_section_settings')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_browsing')),
+      );
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
@@ -410,7 +443,8 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.textContaining('12 of 40 sections shown'), findsOneWidget);
-      permissions.setStaffPreviewOverride(true);
+      grantStaffPermissions = true;
+      await permissions.refresh();
       await tester.pumpAndSettle();
       expect(find.textContaining('17 of 45 sections shown'), findsOneWidget);
     },
@@ -431,6 +465,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData(useMaterial3: true, platform: TargetPlatform.linux),
           home: SearchScreen(
             accountRepository: deps.accountRepo,
             settingsRepository: deps.settingsRepo,
@@ -596,7 +631,10 @@ void main() {
         find.byKey(const ValueKey('drawer_staff_related_note')),
         findsOneWidget,
       );
-      expect(find.textContaining('non-staff users can view them too'), findsOneWidget);
+      expect(
+        find.textContaining('non-staff users can view them too'),
+        findsOneWidget,
+      );
       expect(find.text('0 of 7 shown'), findsOneWidget);
       expect(find.text('0 of 13 shown'), findsOneWidget);
 
@@ -623,8 +661,14 @@ void main() {
         find.byKey(const ValueKey('drawer_toggle_upload_whitelists')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('drawer_toggle_mod_actions')), findsOneWidget);
-      expect(find.byKey(const ValueKey('drawer_toggle_modqueue')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('drawer_toggle_mod_actions')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('drawer_toggle_modqueue')),
+        findsNothing,
+      );
 
       // Expand More selections and enable Tags.
       await tester.scrollUntilVisible(
@@ -639,8 +683,14 @@ void main() {
         200,
         scrollable: listScrollable,
       );
-      expect(find.byKey(const ValueKey('drawer_toggle_mascots')), findsOneWidget);
-      expect(find.byKey(const ValueKey('drawer_toggle_news_updates')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('drawer_toggle_mascots')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('drawer_toggle_news_updates')),
+        findsOneWidget,
+      );
 
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('drawer_toggle_tags')),
@@ -704,7 +754,10 @@ void main() {
         200,
         scrollable: staffListScrollable,
       );
-      expect(find.byKey(const ValueKey('drawer_toggle_modqueue')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('drawer_toggle_modqueue')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('drawer_toggle_staff_workbench')),
         findsOneWidget,
@@ -741,6 +794,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData(useMaterial3: true, platform: TargetPlatform.linux),
           home: SearchScreen(
             accountRepository: deps.accountRepo,
             settingsRepository: deps.settingsRepo,
@@ -797,6 +851,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          theme: ThemeData(useMaterial3: true, platform: TargetPlatform.linux),
           home: SearchScreen(
             accountRepository: deps.accountRepo,
             settingsRepository: deps.settingsRepo,
@@ -823,7 +878,7 @@ void main() {
   );
 
   testWidgets(
-    'Drawer hero shows username without @host duplication and UserPermissionsController defaults staffPreviewOverride to false',
+    'Drawer hero shows username without @host duplication and hides staff destinations for non-staff accounts',
     (tester) async {
       tester.view.physicalSize = const Size(412, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -845,7 +900,7 @@ void main() {
         deps.settingsRepo.dispose();
       });
 
-      expect(permissions.staffPreviewOverride, isFalse);
+      expect(permissions.permissions.isStaff, isFalse);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -868,7 +923,10 @@ void main() {
       expect(find.text('e926.net'), findsOneWidget);
       expect(find.text('Signed in'), findsOneWidget);
       expect(find.text('Admin (Preview)'), findsNothing);
-      expect(find.byKey(const ValueKey('drawer_section_modqueue')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('drawer_section_modqueue')),
+        findsNothing,
+      );
     },
   );
 
@@ -890,7 +948,6 @@ void main() {
           levelString: 'Admin',
           canApprovePosts: true,
         ),
-        staffPreviewOverride: true,
       );
       addTearDown(() {
         permissions.dispose();

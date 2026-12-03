@@ -11,10 +11,7 @@ void main() {
   test('normalizeHostUrl defaults to https and strips trailing slash', () {
     expect(normalizeHostUrl('e926.net'), 'https://e926.net');
     expect(normalizeHostUrl('  https://e621.net/  '), 'https://e621.net');
-    expect(
-      normalizeHostUrl('http://localhost:3000/'),
-      'http://localhost:3000',
-    );
+    expect(normalizeHostUrl('http://localhost:3000/'), 'http://localhost:3000');
     expect(
       normalizeHostUrl('http://local.booru.local:3000/'),
       'http://local.booru.local:3000',
@@ -35,61 +32,60 @@ void main() {
     );
   });
 
-  test(
-    'AccountRepository saves, deduplicates, switches, and removes accounts',
-    () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final repo = AccountRepository(prefs);
-      await repo.load();
-      expect(repo.accounts, isEmpty);
-      expect(repo.activeAccount, isNull);
+  test('AccountRepository saves, deduplicates, switches, and removes accounts', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final repo = AccountRepository(prefs);
+    await repo.load();
+    expect(repo.accounts, isEmpty);
+    expect(repo.activeAccount, isNull);
 
-      final anon = await repo.saveAndActivate(host: 'e926.net');
-      expect(anon.isAnonymous, isTrue);
-      expect(anon.host, 'https://e926.net');
-      expect(repo.activeAccount?.id, anon.id);
+    final anon = await repo.saveAndActivate(host: 'e926.net');
+    expect(anon.isAnonymous, isTrue);
+    expect(anon.host, 'https://e926.net');
+    expect(repo.activeAccount?.id, anon.id);
 
-      final authed = await repo.saveAndActivate(
-        host: 'e621.net',
-        username: 'snuffyslime',
-        apiKey: 'abc123456789012345678901',
-      );
-      expect(authed.isAnonymous, isFalse);
-      expect(repo.accounts.length, 2);
-      expect(repo.activeAccount?.id, authed.id);
+    final authed = await repo.saveAndActivate(
+      host: 'e621.net',
+      username: 'snuffyslime',
+      apiKey: 'abc123456789012345678901',
+    );
+    expect(authed.isAnonymous, isFalse);
+    expect(repo.accounts.length, 2);
+    expect(repo.activeAccount?.id, authed.id);
 
-      // Re-adding same (host, username) updates in place instead of duplicating.
-      final updated = await repo.saveAndActivate(
-        host: 'https://e621.net/',
-        username: 'snuffyslime',
-        apiKey: 'newkey123456789012345678',
-      );
-      expect(repo.accounts.length, 2);
-      expect(updated.id, authed.id);
-      expect(updated.apiKey, 'newkey123456789012345678');
+    // Re-adding same (host, username) updates in place instead of duplicating.
+    final updated = await repo.saveAndActivate(
+      host: 'https://e621.net/',
+      username: 'snuffyslime',
+      apiKey: 'newkey123456789012345678',
+    );
+    expect(repo.accounts.length, 2);
+    expect(updated.id, authed.id);
+    expect(updated.apiKey, 'newkey123456789012345678');
 
-      await repo.activate(anon.id);
-      expect(repo.activeAccount?.id, anon.id);
+    await repo.activate(anon.id);
+    expect(repo.activeAccount?.id, anon.id);
 
-      // Persistence check across fresh repository instance.
-      final reloaded = AccountRepository(prefs);
-      await reloaded.load();
-      expect(reloaded.accounts.length, 2);
-      expect(reloaded.activeAccount?.id, anon.id);
+    // Persistence check across fresh repository instance.
+    final reloaded = AccountRepository(prefs);
+    await reloaded.load();
+    expect(reloaded.accounts.length, 2);
+    expect(reloaded.activeAccount?.id, anon.id);
 
-      await reloaded.remove(anon.id);
-      expect(reloaded.accounts.length, 1);
-      expect(reloaded.activeAccount?.id, updated.id);
+    await reloaded.remove(anon.id);
+    expect(reloaded.accounts.length, 1);
+    expect(reloaded.activeAccount?.id, updated.id);
 
-      await reloaded.remove(updated.id);
-      expect(reloaded.accounts, isEmpty);
-      expect(reloaded.activeAccount, isNull);
-    },
-  );
+    await reloaded.remove(updated.id);
+    expect(reloaded.accounts, isEmpty);
+    expect(reloaded.activeAccount, isNull);
+  });
 
   group('AccountRepository SecureSecretStore integration', () {
-    const channel = MethodChannel('org.snuffyslime.e305/secure_storage_acct_test');
+    const channel = MethodChannel(
+      'org.snuffyslime.e305/secure_storage_acct_test',
+    );
 
     setUp(() {
       TestWidgetsFlutterBinding.ensureInitialized();
@@ -189,7 +185,10 @@ void main() {
                 return nativeSecrets[key];
               case 'write':
                 if (key == AccountRepository.apiKeySecretKey('acc_fail')) {
-                  throw PlatformException(code: 'ERR', message: 'Keystore failure');
+                  throw PlatformException(
+                    code: 'ERR',
+                    message: 'Keystore failure',
+                  );
                 }
                 nativeSecrets[key!] = args!['value'] as String;
                 return null;
@@ -215,7 +214,8 @@ void main() {
       expect(repo.accounts[0].apiKey, 'legacy_ok_secret');
       expect(repo.accounts[1].apiKey, 'legacy_fail_secret');
 
-      final scrubbedList = jsonDecode(prefs.getString('e305.accounts.v1')!) as List;
+      final scrubbedList =
+          jsonDecode(prefs.getString('e305.accounts.v1')!) as List;
       expect((scrubbedList[0] as Map).containsKey('apiKey'), isFalse);
       expect((scrubbedList[1] as Map)['apiKey'], 'legacy_fail_secret');
 
@@ -231,19 +231,138 @@ void main() {
         ],
         activeAccountId: 'acc_new',
       );
-      expect(nativeSecrets[AccountRepository.apiKeySecretKey('acc_new')], 'carol_key');
-      expect(nativeSecrets.containsKey(AccountRepository.apiKeySecretKey('acc_ok')), isFalse);
+      expect(
+        nativeSecrets[AccountRepository.apiKeySecretKey('acc_new')],
+        'carol_key',
+      );
+      expect(
+        nativeSecrets.containsKey(AccountRepository.apiKeySecretKey('acc_ok')),
+        isFalse,
+      );
       expect(prefs.getString('e305.accounts.v1'), isNot(contains('carol_key')));
 
       // PlatformException during read on load does not crash.
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-            throw PlatformException(code: 'ERR', message: 'Keystore unavailable');
+            throw PlatformException(
+              code: 'ERR',
+              message: 'Keystore unavailable',
+            );
           });
       final resilient = AccountRepository(prefs, secretStore: store);
       await resilient.load();
       expect(resilient.accounts.length, 1);
       expect(resilient.accounts.first.isAnonymous, isTrue);
+    });
+
+    test('restoreFromBackup rejects local API key reuse when host or username is substituted for same account id', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final nativeSecrets = <String, String>{};
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            final args = call.arguments as Map<Object?, Object?>?;
+            final key = args?['key'] as String?;
+            switch (call.method) {
+              case 'read':
+                return nativeSecrets[key];
+              case 'write':
+                nativeSecrets[key!] = args!['value'] as String;
+                return null;
+              case 'delete':
+                nativeSecrets.remove(key);
+                return null;
+              case 'deleteAll':
+                nativeSecrets.clear();
+                return null;
+            }
+            return null;
+          });
+
+      final store = SecureSecretStore(
+        channel: channel,
+        prefs: prefs,
+        nativeSupportedOverride: true,
+      );
+      final repo = AccountRepository(prefs, secretStore: store);
+      await repo.load();
+
+      final victim = await repo.saveAndActivate(
+        host: 'https://e621.net',
+        username: 'victim',
+        apiKey: 'victim_secret_api_key',
+      );
+
+      // Attacker supplies the victim's account id with a substituted host and no apiKey.
+      final hostSwapResult = await repo.restoreFromBackup(
+        rawAccounts: [
+          {
+            'id': victim.id,
+            'host': 'https://evil.example',
+            'username': 'victim',
+            'apiKey': null,
+          },
+        ],
+        activeAccountId: victim.id,
+      );
+      expect(hostSwapResult.restored, 1);
+      expect(hostSwapResult.missingApiKey, 1);
+      expect(repo.activeAccount?.host, 'https://evil.example');
+      expect(repo.activeAccount?.apiKey, isNull);
+      expect(
+        nativeSecrets.containsKey(AccountRepository.apiKeySecretKey(victim.id)),
+        isFalse,
+      );
+
+      // Re-seed victim account and verify username substitution with same id & host also refuses reuse.
+      await repo.remove(victim.id);
+      final victim2 = await repo.saveAndActivate(
+        host: 'https://e621.net',
+        username: 'victim',
+        apiKey: 'victim_secret_api_key_2',
+      );
+      final userSwapResult = await repo.restoreFromBackup(
+        rawAccounts: [
+          {
+            'id': victim2.id,
+            'host': 'https://e621.net',
+            'username': 'attacker',
+            'apiKey': null,
+          },
+        ],
+        activeAccountId: victim2.id,
+      );
+      expect(userSwapResult.restored, 1);
+      expect(userSwapResult.missingApiKey, 1);
+      expect(repo.activeAccount?.apiKey, isNull);
+      expect(
+        nativeSecrets.containsKey(
+          AccountRepository.apiKeySecretKey(victim2.id),
+        ),
+        isFalse,
+      );
+
+      // Matching host (case-insensitive) AND username (case-insensitive) preserves the local key.
+      await repo.remove(victim2.id);
+      final legit = await repo.saveAndActivate(
+        host: 'https://e621.net',
+        username: 'Alice',
+        apiKey: 'alice_legit_key',
+      );
+      final legitResult = await repo.restoreFromBackup(
+        rawAccounts: [
+          {
+            'id': legit.id,
+            'host': 'https://E621.NET/',
+            'username': 'alice',
+            'apiKey': null,
+          },
+        ],
+        activeAccountId: legit.id,
+      );
+      expect(legitResult.restored, 1);
+      expect(legitResult.missingApiKey, 0);
+      expect(repo.activeAccount?.apiKey, 'alice_legit_key');
     });
   });
 }

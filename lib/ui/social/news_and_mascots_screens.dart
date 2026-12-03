@@ -197,7 +197,8 @@ class NewsUpdatesScreen extends StatefulWidget {
   State<NewsUpdatesScreen> createState() => _NewsUpdatesScreenState();
 }
 
-class _NewsUpdatesScreenState extends State<NewsUpdatesScreen> {
+class _NewsUpdatesScreenState extends State<NewsUpdatesScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<NewsUpdateItem>>();
   CancelToken? _cancelToken;
@@ -553,6 +554,7 @@ class _NewsUpdatesScreenState extends State<NewsUpdatesScreen> {
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page, forceRefresh: true),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                   itemCount: visible.length + (_isScanningSearch ? 1 : 0),
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -777,7 +779,8 @@ class MascotsScreen extends StatefulWidget {
   State<MascotsScreen> createState() => _MascotsScreenState();
 }
 
-class _MascotsScreenState extends State<MascotsScreen> {
+class _MascotsScreenState extends State<MascotsScreen>
+    with AppScrollToTopStateMixin {
   late final ListingPagePreloader<List<MascotItem>> _preloader =
       ListingPagePreloader(imageCacheService: widget.imageCacheService);
   CancelToken? _cancelToken;
@@ -1075,6 +1078,7 @@ class _MascotsScreenState extends State<MascotsScreen> {
                               104.0 +
                               72.0 * math.max(1.0, textScale);
                           return GridView.builder(
+                            controller: primaryScrollController,
                             padding: EdgeInsets.fromLTRB(
                               12,
                               12,
@@ -1110,9 +1114,10 @@ class _MascotsScreenState extends State<MascotsScreen> {
                   ),
                 ),
                 Positioned(
-                  left: 0,
+                  left: shouldDockFloatingActionsTopRight(context) ? null : 0,
                   right: 0,
-                  bottom: 0,
+                  top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+                  bottom: shouldDockFloatingActionsTopRight(context) ? null : 0,
                   child: ListingFloatingBottomActions(
                     pager: ListingPagerBar(
                       page: _page,
@@ -1159,7 +1164,13 @@ class _MascotsScreenState extends State<MascotsScreen> {
           label: const Text('All sites'),
           selected: _siteFilter == null,
           backgroundColor: colors.surfaceContainerHigh,
-          onSelected: (_) => setState(() => _siteFilter = null),
+          onSelected: (_) {
+            if (_siteFilter == null) {
+              scrollToTop();
+              return;
+            }
+            setState(() => _siteFilter = null);
+          },
         ),
         ChoiceChip(
           key: const ValueKey('mascots_filter_site_e621'),
@@ -1485,13 +1496,16 @@ class _MascotPreviewDialog extends StatelessWidget {
                                   const SizedBox(width: 8),
                                   Flexible(
                                     child: Text(
-                                      mascot.backgroundColor.trim().toUpperCase(),
+                                      mascot.backgroundColor
+                                          .trim()
+                                          .toUpperCase(),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.labelSmall?.copyWith(
-                                        fontFamily: 'monospace',
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            fontFamily: 'monospace',
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                     ),
                                   ),
                                 ],
@@ -1630,15 +1644,13 @@ Color _contrastingFallbackIconColor(
     effectiveBg,
     surfaceFallback: effectiveBg,
   );
-  final inkCandidates = <Color>[
-    ?preferredInk,
-    bestInk,
-  ];
+  final inkCandidates = <Color>[?preferredInk, bestInk];
   for (final ink in inkCandidates) {
     for (final alpha in <double>[preferredAlpha, 0.85, 0.95, 1.0]) {
       final candidate = alpha >= 1.0 ? ink : ink.withValues(alpha: alpha);
-      final composited =
-          alpha >= 1.0 ? candidate : Color.alphaBlend(candidate, effectiveBg);
+      final composited = alpha >= 1.0
+          ? candidate
+          : Color.alphaBlend(candidate, effectiveBg);
       if (_wcagContrastRatio(composited, effectiveBg) >= minAaContrast) {
         return candidate;
       }

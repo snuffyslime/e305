@@ -90,6 +90,8 @@ class UserSignalStore extends ChangeNotifier {
 
   void _initSchema(Database db) {
     db.execute('PRAGMA journal_mode = WAL;');
+    db.execute('PRAGMA synchronous = NORMAL;');
+    db.execute('PRAGMA temp_store = MEMORY;');
     db.execute('PRAGMA busy_timeout = 5000;');
     db.execute('''
       CREATE TABLE IF NOT EXISTS signal_events (
@@ -109,6 +111,10 @@ class UserSignalStore extends ChangeNotifier {
     db.execute('''
       CREATE INDEX IF NOT EXISTS idx_signal_events_account_type_post
       ON signal_events (account_id, signal_type, post_id);
+    ''');
+    db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_signal_events_account_type_time
+      ON signal_events (account_id, signal_type, created_at ASC, id ASC);
     ''');
     db.execute('''
       CREATE TABLE IF NOT EXISTS feed_hydration_cache (
@@ -964,21 +970,59 @@ class UserSignalStore extends ChangeNotifier {
       [accountId],
     );
     final count = (countRows.first['c'] as num?)?.toInt() ?? 0;
-    if (count <= maxSignalsPerAccount) return;
+    var remaining = count - maxSignalsPerAccount;
+    if (remaining <= 0) return;
 
-    db.execute(
+    void deleteIds(List<int> ids) {
+      const chunkSize = 400;
+      for (var start = 0; start < ids.length; start += chunkSize) {
+        final end = (start + chunkSize).clamp(0, ids.length);
+        final chunk = ids.sublist(start, end);
+        final placeholders = List<String>.filled(chunk.length, '?').join(',');
+        db.execute(
+          'DELETE FROM signal_events WHERE id IN ($placeholders)',
+          chunk,
+        );
+      }
+    }
+
+    // Evict oldest passive `viewer_open` events first using
+    // idx_signal_events_account_type_time (O(log N + excess), zero full-table sort).
+    final viewerOpenVictims = db.select(
       '''
-      DELETE FROM signal_events
-      WHERE account_id = ?
-        AND id NOT IN (
-          SELECT id FROM signal_events
-          WHERE account_id = ?
-          ORDER BY (signal_type = 'viewer_open'), created_at DESC, id DESC
-          LIMIT ?
-        )
+      SELECT id FROM signal_events
+      WHERE account_id = ? AND signal_type = 'viewer_open'
+      ORDER BY created_at ASC, id ASC
+      LIMIT ?
       ''',
-      [accountId, accountId, maxSignalsPerAccount],
+      [accountId, remaining],
     );
+    if (viewerOpenVictims.isNotEmpty) {
+      final ids = [
+        for (final row in viewerOpenVictims) (row['id'] as num).toInt(),
+      ];
+      deleteIds(ids);
+      remaining -= ids.length;
+    }
+
+    if (remaining <= 0) return;
+
+    // Only if explicit/remaining signals still exceed the cap, drop the oldest
+    // via reverse scan of idx_signal_events_account_time.
+    final fallbackVictims = db.select(
+      '''
+      SELECT id FROM signal_events
+      WHERE account_id = ?
+      ORDER BY created_at ASC, id ASC
+      LIMIT ?
+      ''',
+      [accountId, remaining],
+    );
+    if (fallbackVictims.isNotEmpty) {
+      deleteIds([
+        for (final row in fallbackVictims) (row['id'] as num).toInt(),
+      ]);
+    }
   }
 
   static List<String> _normalizeTags(List<String> tags) {

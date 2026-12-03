@@ -578,6 +578,154 @@ JustifiedGridLayout _computeHingeSplitJustifiedGridLayout({
   );
 }
 
+/// Incrementally extends [previous] when [posts] strictly appends new items
+/// after the already-laid-out prefix without changing geometry parameters.
+///
+/// Reuses all finalized earlier rows verbatim (zero scroll-offset drift above
+/// the viewport and O(added) work instead of re-running full Knuth-Plass DP
+/// from index 0). Returns `null` when incremental append is not applicable so
+/// callers fall back to [computeJustifiedGridLayout].
+JustifiedGridLayout? appendJustifiedGridLayout({
+  required JustifiedGridLayout previous,
+  required List<PostSummary> posts,
+  required int crossAxisCount,
+  required double crossAxisExtent,
+  double mainAxisSpacing = 3,
+  double crossAxisSpacing = 3,
+  bool forceSquare = false,
+  double? hingeGapStart,
+  double? hingeGapEnd,
+}) {
+  final oldCount = previous.items.length;
+  final n = posts.length;
+  if (oldCount == 0 ||
+      n <= oldCount ||
+      crossAxisCount <= 0 ||
+      crossAxisExtent <= 0 ||
+      hingeGapStart != null ||
+      hingeGapEnd != null) {
+    return null;
+  }
+
+  if (forceSquare) {
+    final tileSize = math.max(
+      1.0,
+      (crossAxisExtent - crossAxisSpacing * (crossAxisCount - 1)) /
+          crossAxisCount,
+    );
+    final placed = List<PlacedJustifiedTile>.of(previous.items);
+    for (var i = oldCount; i < n; i++) {
+      final row = i ~/ crossAxisCount;
+      final col = i % crossAxisCount;
+      final x = col * (tileSize + crossAxisSpacing);
+      final y = row * (tileSize + mainAxisSpacing);
+      final isRightEdge = col == crossAxisCount - 1;
+      final width = isRightEdge
+          ? math.max(1.0, crossAxisExtent - x)
+          : tileSize;
+      placed.add(
+        PlacedJustifiedTile(
+          post: posts[i],
+          rowIndex: row,
+          geometry: SliverGridGeometry(
+            scrollOffset: y,
+            crossAxisOffset: x,
+            mainAxisExtent: tileSize,
+            crossAxisExtent: width,
+          ),
+        ),
+      );
+    }
+    final totalRows = (n + crossAxisCount - 1) ~/ crossAxisCount;
+    final maxScrollOffset = totalRows > 0
+        ? math.max(
+            0.0,
+            totalRows * tileSize + (totalRows - 1) * mainAxisSpacing,
+          )
+        : 0.0;
+    return JustifiedGridLayout(
+      items: List.unmodifiable(placed),
+      crossAxisCount: crossAxisCount,
+      mainAxisSpacing: mainAxisSpacing,
+      maxScrollOffset: maxScrollOffset,
+    );
+  }
+
+  if (crossAxisCount == 1) {
+    final placed = List<PlacedJustifiedTile>.of(previous.items);
+    var currentY = previous.maxScrollOffset + mainAxisSpacing;
+    for (var i = oldCount; i < n; i++) {
+      final ratio = posts[i].displayAspectRatio
+          .clamp(kJustifiedMinAspectRatio, kJustifiedMaxAspectRatio)
+          .toDouble();
+      final tileHeight = crossAxisExtent / ratio;
+      placed.add(
+        PlacedJustifiedTile(
+          post: posts[i],
+          rowIndex: i,
+          geometry: SliverGridGeometry(
+            scrollOffset: currentY,
+            crossAxisOffset: 0,
+            mainAxisExtent: tileHeight,
+            crossAxisExtent: crossAxisExtent,
+          ),
+        ),
+      );
+      currentY += tileHeight + mainAxisSpacing;
+    }
+    return JustifiedGridLayout(
+      items: List.unmodifiable(placed),
+      crossAxisCount: 1,
+      mainAxisSpacing: mainAxisSpacing,
+      maxScrollOffset: math.max(0.0, currentY - mainAxisSpacing),
+    );
+  }
+
+  // Justified Knuth-Plass: keep every finalized row before the previous tail
+  // row verbatim, and only re-run DP on the tail row + newly appended items.
+  final lastRowIndex = previous.items.last.rowIndex;
+  var tailStartIndex = oldCount - 1;
+  while (tailStartIndex > 0 &&
+      previous.items[tailStartIndex - 1].rowIndex == lastRowIndex) {
+    tailStartIndex--;
+  }
+  if (tailStartIndex == 0) {
+    return null;
+  }
+
+  final tailStartY = previous.items[tailStartIndex].geometry.scrollOffset;
+  final tailLayout = computeJustifiedGridLayout(
+    posts: posts.sublist(tailStartIndex),
+    crossAxisCount: crossAxisCount,
+    crossAxisExtent: crossAxisExtent,
+    mainAxisSpacing: mainAxisSpacing,
+    crossAxisSpacing: crossAxisSpacing,
+    forceSquare: false,
+  );
+
+  final placed = <PlacedJustifiedTile>[
+    ...previous.items.sublist(0, tailStartIndex),
+    for (final tile in tailLayout.items)
+      PlacedJustifiedTile(
+        post: tile.post,
+        rowIndex: lastRowIndex + tile.rowIndex,
+        geometry: SliverGridGeometry(
+          scrollOffset: tailStartY + tile.geometry.scrollOffset,
+          crossAxisOffset: tile.geometry.crossAxisOffset,
+          mainAxisExtent: tile.geometry.mainAxisExtent,
+          crossAxisExtent: tile.geometry.crossAxisExtent,
+        ),
+      ),
+  ];
+
+  return JustifiedGridLayout(
+    items: List.unmodifiable(placed),
+    crossAxisCount: crossAxisCount,
+    mainAxisSpacing: mainAxisSpacing,
+    maxScrollOffset: tailStartY + tailLayout.maxScrollOffset,
+  );
+}
+
 /// Sliver grid laying out posts in justified edge-to-edge rows with zero
 /// inter-post holes and preserved natural aspect ratios.
 ///
@@ -599,9 +747,14 @@ class SliverJustifiedPostGrid extends StatefulWidget {
   });
 
   /// Diagnostic counter incremented only when [SliverJustifiedPostGrid] runs a
-  /// fresh Knuth-Plass [computeJustifiedGridLayout] pass on a cache miss.
+  /// fresh full [computeJustifiedGridLayout] pass on a cache miss.
   @visibleForTesting
   static int debugLayoutComputeCount = 0;
+
+  /// Diagnostic counter incremented when [SliverJustifiedPostGrid] extends an
+  /// existing layout via the O(added) [appendJustifiedGridLayout] fast-path.
+  @visibleForTesting
+  static int debugIncrementalAppendCount = 0;
 
   final List<PostSummary> posts;
   final int crossAxisCount;
@@ -629,6 +782,7 @@ class _SliverJustifiedPostGridState extends State<SliverJustifiedPostGrid> {
       delegate: SliverChildBuilderDelegate(
         (context, index) => widget.itemBuilder(context, posts[index]),
         childCount: posts.length,
+        addAutomaticKeepAlives: false,
       ),
       gridDelegate: _JustifiedPostGridDelegate(
         cache: _layoutCache,
@@ -688,6 +842,30 @@ class _JustifiedGridLayoutCache {
         _posts = posts;
         return cachedSliver;
       }
+      if (_posts != null &&
+          posts.length > _posts!.length &&
+          _samePrefixGeometry(_posts!, posts, forceSquare: forceSquare)) {
+        final appended = appendJustifiedGridLayout(
+          previous: cachedLayout,
+          posts: posts,
+          crossAxisCount: crossAxisCount,
+          crossAxisExtent: crossAxisExtent,
+          mainAxisSpacing: mainAxisSpacing,
+          crossAxisSpacing: crossAxisSpacing,
+          forceSquare: forceSquare,
+          hingeGapStart: hingeGapStart,
+          hingeGapEnd: hingeGapEnd,
+        );
+        if (appended != null) {
+          SliverJustifiedPostGrid.debugIncrementalAppendCount++;
+          final sliverLayout = _JustifiedPostSliverLayout(appended);
+          _posts = posts;
+          _layout = appended;
+          _sliverLayout = sliverLayout;
+          onLayoutComputed?.call(appended);
+          return sliverLayout;
+        }
+      }
     }
 
     SliverJustifiedPostGrid.debugLayoutComputeCount++;
@@ -722,15 +900,24 @@ class _JustifiedGridLayoutCache {
     required bool forceSquare,
   }) {
     if (a.length != b.length) return false;
+    return _samePrefixGeometry(a, b, forceSquare: forceSquare);
+  }
+
+  static bool _samePrefixGeometry(
+    List<PostSummary> prefix,
+    List<PostSummary> full, {
+    required bool forceSquare,
+  }) {
+    if (prefix.length > full.length) return false;
     if (forceSquare) {
-      for (var i = 0; i < a.length; i++) {
-        if (a[i].id != b[i].id) return false;
+      for (var i = 0; i < prefix.length; i++) {
+        if (prefix[i].id != full[i].id) return false;
       }
       return true;
     }
-    for (var i = 0; i < a.length; i++) {
-      if (a[i].id != b[i].id ||
-          a[i].displayAspectRatio != b[i].displayAspectRatio) {
+    for (var i = 0; i < prefix.length; i++) {
+      if (prefix[i].id != full[i].id ||
+          prefix[i].displayAspectRatio != full[i].displayAspectRatio) {
         return false;
       }
     }

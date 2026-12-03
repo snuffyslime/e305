@@ -48,22 +48,6 @@ class UserPermissions {
       hasMail = false,
       avatarId = null;
 
-  // TODO(pre-release): Remove temporary staff UI preview before publishing.
-  const UserPermissions.staffPreview({
-    this.userId,
-    this.username,
-    this.hasMail = false,
-    this.avatarId,
-  }) : level = 80,
-       levelString = 'Admin (Preview)',
-       canApprovePosts = true,
-       isBdStaff = true,
-       isBdAuditor = true,
-       canUploadFree = true,
-       noUploading = false,
-       noFlagging = false,
-       replacementsBeta = true;
-
   final int? userId;
   final String? username;
   final int level;
@@ -96,24 +80,14 @@ class UserPermissions {
   /// Eligible to see Staff moderation queues (`Pending Posts` / `Modqueue`).
   bool get canModerateQueue => canApprovePosts || isStaff;
 
-  /// Returns an Admin preview copy of these permissions while preserving the
-  /// signed-in account's identity fields (`userId`, `username`, `hasMail`,
-  /// `avatarId`).
-  // TODO(pre-release): Remove temporary staff UI preview before publishing.
-  UserPermissions withStaffPreview() => UserPermissions.staffPreview(
-    userId: userId,
-    username: username,
-    hasMail: hasMail,
-    avatarId: avatarId,
-  );
-
   factory UserPermissions.fromJson(Map<String, dynamic> json) {
     final level = _asInt(json['level']) ?? 0;
     return UserPermissions(
       userId: _asInt(json['id']),
       username: _asString(json['name']),
       level: level,
-      levelString: _asString(json['level_string']) ?? _defaultLevelString(level),
+      levelString:
+          _asString(json['level_string']) ?? _defaultLevelString(level),
       canApprovePosts: json['can_approve_posts'] == true,
       isBdStaff: json['is_bd_staff'] == true,
       isBdAuditor: json['is_bd_auditor'] == true,
@@ -148,11 +122,14 @@ class UserPermissions {
   static String? _asString(dynamic value) => value is String ? value : null;
 }
 
-typedef PermissionsFetcher =
-    Future<UserPermissions> Function(SiteAccount account);
+typedef PermissionsFetcher = Future<UserPermissions> Function(
+  SiteAccount account,
+);
 
-typedef AvatarUrlFetcher =
-    Future<String?> Function(SiteAccount account, int avatarId);
+typedef AvatarUrlFetcher = Future<String?> Function(
+  SiteAccount account,
+  int avatarId,
+);
 
 /// Tracks the active account's [UserPermissions] and refreshes automatically
 /// whenever [AccountRepository.activeAccount] changes.
@@ -161,9 +138,7 @@ class UserPermissionsController extends ChangeNotifier {
     required this.accountRepository,
     required this.fetchPermissions,
     this.fetchAvatarUrl,
-    // TODO(pre-release): Remove temporary staff UI preview before publishing.
-    bool staffPreviewOverride = false,
-  }) : _previewStaffTools = staffPreviewOverride {
+  }) {
     accountRepository.addListener(_onAccountChanged);
     _lastAccountKey = _accountKey(accountRepository.activeAccount);
     if (accountRepository.activeAccount != null &&
@@ -177,23 +152,12 @@ class UserPermissionsController extends ChangeNotifier {
   final AvatarUrlFetcher? fetchAvatarUrl;
 
   UserPermissions _permissions = const UserPermissions.anonymous();
-  bool _previewStaffTools;
   bool _isLoading = false;
   String? _lastAccountKey;
   int _generation = 0;
   bool _disposed = false;
 
-  // TODO(pre-release): Remove temporary staff UI preview before publishing.
-  bool get staffPreviewOverride => _previewStaffTools;
-
-  void setStaffPreviewOverride(bool enabled) {
-    if (_disposed || _previewStaffTools == enabled) return;
-    _previewStaffTools = enabled;
-    notifyListeners();
-  }
-
-  UserPermissions get permissions =>
-      _previewStaffTools ? _permissions.withStaffPreview() : _permissions;
+  UserPermissions get permissions => _permissions;
   bool get isLoading => _isLoading;
 
   static String? _accountKey(SiteAccount? account) {

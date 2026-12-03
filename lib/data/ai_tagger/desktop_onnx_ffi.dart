@@ -6,6 +6,9 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:path/path.dart' as p;
+
+import '../security/network_security.dart';
 import 'ai_tagger_models.dart';
 import 'native_ai_tagger_bridge.dart';
 
@@ -227,13 +230,23 @@ abstract final class OnnxImageProcessor {
     if (shape.length != 3) return null;
     final numPatches = shape[1];
     final patchDim = shape[2];
-    if (numPatches <= 0 || patchDim <= 0 || patchDim % 3 != 0) return null;
+    if (numPatches <= 0 ||
+        patchDim <= 0 ||
+        patchDim % 3 != 0 ||
+        numPatches > DesktopOnnxRuntime.maxInputTensorElements ||
+        patchDim > DesktopOnnxRuntime.maxInputTensorElements ||
+        numPatches > DesktopOnnxRuntime.maxInputTensorElements ~/ patchDim) {
+      return null;
+    }
     final patchArea = patchDim ~/ 3;
     final patchSize = math.sqrt(patchArea).round();
     final gridSize = math.sqrt(numPatches).round();
     if (patchSize <= 0 || gridSize <= 0) return null;
     if (patchSize * patchSize * 3 != patchDim ||
         gridSize * gridSize != numPatches) {
+      return null;
+    }
+    if (gridSize > DesktopOnnxRuntime.maxInputDimension ~/ patchSize) {
       return null;
     }
     return OnnxPatchInputSpec(
@@ -536,7 +549,9 @@ abstract final class OnnxImageProcessor {
   }
 }
 
-/// Locates and opens the bundled (or system) ONNX Runtime shared library.
+/// Locates and opens the bundled ONNX Runtime shared library strictly from
+/// verified absolute paths inside the application bundle/executable directory
+/// (unless an explicit override path is injected, e.g. in tests).
 abstract final class DesktopOnnxLibraryLocator {
   /// Returns ordered candidate library paths for the current (or overridden) desktop OS.
   static List<String> resolveCandidatePaths({
@@ -545,66 +560,103 @@ abstract final class DesktopOnnxLibraryLocator {
     String? platformOverride,
   }) {
     final candidates = <String>[];
-    if (explicitLibraryPath != null && explicitLibraryPath.trim().isNotEmpty) {
-      candidates.add(explicitLibraryPath.trim());
+    final trimmedExplicit = explicitLibraryPath?.trim();
+    if (trimmedExplicit != null && trimmedExplicit.isNotEmpty) {
+      candidates.add(trimmedExplicit);
     }
 
     final exe = executablePath ?? Platform.resolvedExecutable;
-    final exeDir = File(exe).parent.path;
-    final sep = Platform.pathSeparator;
     final os = platformOverride ?? Platform.operatingSystem;
+    final ctx = os == 'windows' ? p.windows : p.posix;
+    final exeDir = ctx.dirname(exe);
 
     switch (os) {
       case 'linux':
         candidates.addAll([
-          '$exeDir${sep}lib${sep}libonnxruntime.so',
-          '$exeDir${sep}lib${sep}libonnxruntime.so.1',
-          'libonnxruntime.so.1',
-          'libonnxruntime.so',
-          '/usr/lib/libonnxruntime.so',
-          '/usr/local/lib/libonnxruntime.so',
-          '/usr/lib/x86_64-linux-gnu/libonnxruntime.so',
-          '/usr/lib/aarch64-linux-gnu/libonnxruntime.so',
+          ctx.normalize(ctx.join(exeDir, 'lib', 'libonnxruntime.so')),
+          ctx.normalize(ctx.join(exeDir, 'lib', 'libonnxruntime.so.1')),
         ]);
       case 'windows':
-        candidates.addAll(['$exeDir${sep}onnxruntime.dll', 'onnxruntime.dll']);
+        candidates.add(ctx.normalize(ctx.join(exeDir, 'onnxruntime.dll')));
       case 'macos':
-        final frameworksDir = File(
-          '$exeDir$sep..${sep}Frameworks${sep}libonnxruntime.dylib',
-        ).path;
-        candidates.addAll([
-          frameworksDir,
-          '/opt/homebrew/lib/libonnxruntime.dylib',
-          '/usr/local/lib/libonnxruntime.dylib',
-          'libonnxruntime.dylib',
-        ]);
+        candidates.add(
+          ctx.normalize(
+            ctx.join(exeDir, '..', 'Frameworks', 'libonnxruntime.dylib'),
+          ),
+        );
     }
     return candidates;
+  }
+
+  static String? _bundleDirectoryForPlatform({
+    required String executablePath,
+    required String os,
+  }) {
+    final ctx = os == 'windows' ? p.windows : p.posix;
+    final exeDir = ctx.dirname(executablePath);
+    return switch (os) {
+      'linux' => ctx.normalize(ctx.join(exeDir, 'lib')),
+      'windows' => ctx.normalize(exeDir),
+      'macos' => ctx.normalize(ctx.join(exeDir, '..', 'Frameworks')),
+      _ => null,
+    };
   }
 
   /// Opens the first loadable ONNX Runtime shared library, or throws [OnnxRuntimeException].
   static (DynamicLibrary library, String resolvedPath) open({
     String? explicitLibraryPath,
   }) {
+    final trimmedExplicit = explicitLibraryPath?.trim();
+    final hasExplicit = trimmedExplicit != null && trimmedExplicit.isNotEmpty;
+    final exePath = Platform.resolvedExecutable;
+    final bundleDirPath = _bundleDirectoryForPlatform(
+      executablePath: exePath,
+      os: Platform.operatingSystem,
+    );
+    String? canonicalBundleDir;
+    if (bundleDirPath != null) {
+      final dir = Directory(bundleDirPath);
+      if (dir.existsSync()) {
+        try {
+          canonicalBundleDir = p.normalize(dir.resolveSymbolicLinksSync());
+        } catch (_) {
+          canonicalBundleDir = null;
+        }
+      }
+    }
+
     final candidates = resolveCandidatePaths(
+      executablePath: exePath,
       explicitLibraryPath: explicitLibraryPath,
     );
     final errors = <String>[];
     for (final path in candidates) {
       try {
-        // Avoid calling DynamicLibrary.open on obviously missing absolute paths
-        // so error messages stay clean and fast.
-        if (path.contains(Platform.pathSeparator) && !File(path).existsSync()) {
+        final isExplicitCandidate = hasExplicit && path == trimmedExplicit;
+        if (!p.isAbsolute(path)) {
+          errors.add('$path (non-absolute path rejected)');
           continue;
         }
-        final lib = DynamicLibrary.open(path);
-        return (lib, path);
+        final file = File(path);
+        if (!file.existsSync()) {
+          continue;
+        }
+        final canonicalPath = p.normalize(file.resolveSymbolicLinksSync());
+        if (!isExplicitCandidate) {
+          if (canonicalBundleDir == null ||
+              !p.isWithin(canonicalBundleDir, canonicalPath)) {
+            errors.add('$path (resolved outside app bundle directory)');
+            continue;
+          }
+        }
+        final lib = DynamicLibrary.open(canonicalPath);
+        return (lib, canonicalPath);
       } catch (e) {
         errors.add('$path ($e)');
       }
     }
     throw OnnxRuntimeException(
-      'Could not load bundled or system ONNX Runtime shared library. '
+      'Could not load bundled ONNX Runtime shared library. '
       'Tried: ${candidates.join(', ')}.'
       '${errors.isEmpty ? '' : ' Last error: ${errors.last}'}',
       code: 'ONNX_LIBRARY_NOT_FOUND',
@@ -720,147 +772,197 @@ typedef _OrtGetVersionStringDart = Pointer<Uint8> Function();
 typedef _GetErrorMessageNative = Pointer<Uint8> Function(Pointer<Void>);
 typedef _GetErrorMessageDart = Pointer<Uint8> Function(Pointer<Void>);
 
-typedef _CreateEnvNative =
-    Pointer<Void> Function(Int32, Pointer<Uint8>, Pointer<Pointer<Void>>);
-typedef _CreateEnvDart =
-    Pointer<Void> Function(int, Pointer<Uint8>, Pointer<Pointer<Void>>);
+typedef _CreateEnvNative = Pointer<Void> Function(
+  Int32,
+  Pointer<Uint8>,
+  Pointer<Pointer<Void>>,
+);
+typedef _CreateEnvDart = Pointer<Void> Function(
+  int,
+  Pointer<Uint8>,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _CreateSessionNative =
-    Pointer<Void> Function(
-      Pointer<Void>,
-      Pointer<Void>,
-      Pointer<Void>,
-      Pointer<Pointer<Void>>,
-    );
-typedef _CreateSessionDart =
-    Pointer<Void> Function(
-      Pointer<Void>,
-      Pointer<Void>,
-      Pointer<Void>,
-      Pointer<Pointer<Void>>,
-    );
+typedef _CreateSessionNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Void>,
+  Pointer<Void>,
+  Pointer<Pointer<Void>>,
+);
+typedef _CreateSessionDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Void>,
+  Pointer<Void>,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _RunNative =
-    Pointer<Void> Function(
-      Pointer<Void>,
-      Pointer<Void>,
-      Pointer<Pointer<Uint8>>,
-      Pointer<Pointer<Void>>,
-      Size,
-      Pointer<Pointer<Uint8>>,
-      Size,
-      Pointer<Pointer<Void>>,
-    );
-typedef _RunDart =
-    Pointer<Void> Function(
-      Pointer<Void>,
-      Pointer<Void>,
-      Pointer<Pointer<Uint8>>,
-      Pointer<Pointer<Void>>,
-      int,
-      Pointer<Pointer<Uint8>>,
-      int,
-      Pointer<Pointer<Void>>,
-    );
+typedef _RunNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Void>,
+  Pointer<Pointer<Uint8>>,
+  Pointer<Pointer<Void>>,
+  Size,
+  Pointer<Pointer<Uint8>>,
+  Size,
+  Pointer<Pointer<Void>>,
+);
+typedef _RunDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Void>,
+  Pointer<Pointer<Uint8>>,
+  Pointer<Pointer<Void>>,
+  int,
+  Pointer<Pointer<Uint8>>,
+  int,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _CreateSessionOptionsNative =
-    Pointer<Void> Function(Pointer<Pointer<Void>>);
-typedef _CreateSessionOptionsDart =
-    Pointer<Void> Function(Pointer<Pointer<Void>>);
+typedef _CreateSessionOptionsNative = Pointer<Void> Function(
+  Pointer<Pointer<Void>>,
+);
+typedef _CreateSessionOptionsDart = Pointer<Void> Function(
+  Pointer<Pointer<Void>>,
+);
 
 typedef _SetIntOptionNative = Pointer<Void> Function(Pointer<Void>, Int32);
 typedef _SetIntOptionDart = Pointer<Void> Function(Pointer<Void>, int);
 
-typedef _SessionGetCountNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<UintPtr>);
-typedef _SessionGetCountDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<UintPtr>);
+typedef _SessionGetCountNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<UintPtr>,
+);
+typedef _SessionGetCountDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<UintPtr>,
+);
 
-typedef _SessionGetTypeInfoNative =
-    Pointer<Void> Function(Pointer<Void>, Size, Pointer<Pointer<Void>>);
-typedef _SessionGetTypeInfoDart =
-    Pointer<Void> Function(Pointer<Void>, int, Pointer<Pointer<Void>>);
+typedef _SessionGetTypeInfoNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Size,
+  Pointer<Pointer<Void>>,
+);
+typedef _SessionGetTypeInfoDart = Pointer<Void> Function(
+  Pointer<Void>,
+  int,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _SessionGetNameNative =
-    Pointer<Void> Function(
-      Pointer<Void>,
-      Size,
-      Pointer<Void>,
-      Pointer<Pointer<Uint8>>,
-    );
-typedef _SessionGetNameDart =
-    Pointer<Void> Function(
-      Pointer<Void>,
-      int,
-      Pointer<Void>,
-      Pointer<Pointer<Uint8>>,
-    );
+typedef _SessionGetNameNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Size,
+  Pointer<Void>,
+  Pointer<Pointer<Uint8>>,
+);
+typedef _SessionGetNameDart = Pointer<Void> Function(
+  Pointer<Void>,
+  int,
+  Pointer<Void>,
+  Pointer<Pointer<Uint8>>,
+);
 
-typedef _CreateTensorWithDataNative =
-    Pointer<Void> Function(
-      Pointer<Void>,
-      Pointer<Void>,
-      Size,
-      Pointer<Int64>,
-      Size,
-      Int32,
-      Pointer<Pointer<Void>>,
-    );
-typedef _CreateTensorWithDataDart =
-    Pointer<Void> Function(
-      Pointer<Void>,
-      Pointer<Void>,
-      int,
-      Pointer<Int64>,
-      int,
-      int,
-      Pointer<Pointer<Void>>,
-    );
+typedef _CreateTensorWithDataNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Void>,
+  Size,
+  Pointer<Int64>,
+  Size,
+  Int32,
+  Pointer<Pointer<Void>>,
+);
+typedef _CreateTensorWithDataDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Void>,
+  int,
+  Pointer<Int64>,
+  int,
+  int,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _GetTensorMutableDataNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Pointer<Void>>);
-typedef _GetTensorMutableDataDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Pointer<Void>>);
+typedef _GetTensorMutableDataNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Pointer<Void>>,
+);
+typedef _GetTensorMutableDataDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _CastTypeInfoNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Pointer<Void>>);
-typedef _CastTypeInfoDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Pointer<Void>>);
+typedef _CastTypeInfoNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Pointer<Void>>,
+);
+typedef _CastTypeInfoDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _GetTensorElementTypeNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Int32>);
-typedef _GetTensorElementTypeDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Int32>);
+typedef _GetTensorElementTypeNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Int32>,
+);
+typedef _GetTensorElementTypeDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Int32>,
+);
 
-typedef _GetDimensionsCountNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<UintPtr>);
-typedef _GetDimensionsCountDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<UintPtr>);
+typedef _GetDimensionsCountNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<UintPtr>,
+);
+typedef _GetDimensionsCountDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<UintPtr>,
+);
 
-typedef _GetDimensionsNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Int64>, Size);
-typedef _GetDimensionsDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Int64>, int);
+typedef _GetDimensionsNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Int64>,
+  Size,
+);
+typedef _GetDimensionsDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Int64>,
+  int,
+);
 
-typedef _GetShapeElementCountNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<UintPtr>);
-typedef _GetShapeElementCountDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<UintPtr>);
+typedef _GetShapeElementCountNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<UintPtr>,
+);
+typedef _GetShapeElementCountDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<UintPtr>,
+);
 
-typedef _GetTensorTypeAndShapeNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Pointer<Void>>);
-typedef _GetTensorTypeAndShapeDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Pointer<Void>>);
+typedef _GetTensorTypeAndShapeNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Pointer<Void>>,
+);
+typedef _GetTensorTypeAndShapeDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _CreateCpuMemoryInfoNative =
-    Pointer<Void> Function(Int32, Int32, Pointer<Pointer<Void>>);
-typedef _CreateCpuMemoryInfoDart =
-    Pointer<Void> Function(int, int, Pointer<Pointer<Void>>);
+typedef _CreateCpuMemoryInfoNative = Pointer<Void> Function(
+  Int32,
+  Int32,
+  Pointer<Pointer<Void>>,
+);
+typedef _CreateCpuMemoryInfoDart = Pointer<Void> Function(
+  int,
+  int,
+  Pointer<Pointer<Void>>,
+);
 
-typedef _AllocatorFreeNative =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Void>);
-typedef _AllocatorFreeDart =
-    Pointer<Void> Function(Pointer<Void>, Pointer<Void>);
+typedef _AllocatorFreeNative = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Void>,
+);
+typedef _AllocatorFreeDart = Pointer<Void> Function(
+  Pointer<Void>,
+  Pointer<Void>,
+);
 
 typedef _GetAllocatorNative = Pointer<Void> Function(Pointer<Pointer<Void>>);
 typedef _GetAllocatorDart = Pointer<Void> Function(Pointer<Pointer<Void>>);
@@ -951,9 +1053,10 @@ class OrtApiBindings {
     );
     final alloc = _NativeAlloc();
 
-    final getApiBase = lib.lookupFunction<_OrtGetApiBaseNative, _OrtGetApiBaseDart>(
-      'OrtGetApiBase',
-    );
+    final getApiBase = lib
+        .lookupFunction<_OrtGetApiBaseNative, _OrtGetApiBaseDart>(
+          'OrtGetApiBase',
+        );
     final basePtr = getApiBase();
     if (basePtr == nullptr) {
       throw const OnnxRuntimeException(
@@ -1007,15 +1110,12 @@ class OrtApiBindings {
       versionString: versionString,
       apiVersion: selectedApiVersion,
       alloc: alloc,
-      getErrorMessage: fnPtr<_GetErrorMessageNative>(
-        _idxGetErrorMessage,
-      ).asFunction<_GetErrorMessageDart>(),
-      createEnv: fnPtr<_CreateEnvNative>(
-        _idxCreateEnv,
-      ).asFunction<_CreateEnvDart>(),
-      createSession: fnPtr<_CreateSessionNative>(
-        _idxCreateSession,
-      ).asFunction<_CreateSessionDart>(),
+      getErrorMessage: fnPtr<_GetErrorMessageNative>(_idxGetErrorMessage)
+          .asFunction<_GetErrorMessageDart>(),
+      createEnv: fnPtr<_CreateEnvNative>(_idxCreateEnv)
+          .asFunction<_CreateEnvDart>(),
+      createSession: fnPtr<_CreateSessionNative>(_idxCreateSession)
+          .asFunction<_CreateSessionDart>(),
       run: fnPtr<_RunNative>(_idxRun).asFunction<_RunDart>(),
       createSessionOptions: fnPtr<_CreateSessionOptionsNative>(
         _idxCreateSessionOptions,
@@ -1023,9 +1123,8 @@ class OrtApiBindings {
       setSessionGraphOptimizationLevel: fnPtr<_SetIntOptionNative>(
         _idxSetSessionGraphOptimizationLevel,
       ).asFunction<_SetIntOptionDart>(),
-      setIntraOpNumThreads: fnPtr<_SetIntOptionNative>(
-        _idxSetIntraOpNumThreads,
-      ).asFunction<_SetIntOptionDart>(),
+      setIntraOpNumThreads: fnPtr<_SetIntOptionNative>(_idxSetIntraOpNumThreads)
+          .asFunction<_SetIntOptionDart>(),
       sessionGetInputCount: fnPtr<_SessionGetCountNative>(
         _idxSessionGetInputCount,
       ).asFunction<_SessionGetCountDart>(),
@@ -1035,9 +1134,8 @@ class OrtApiBindings {
       sessionGetInputTypeInfo: fnPtr<_SessionGetTypeInfoNative>(
         _idxSessionGetInputTypeInfo,
       ).asFunction<_SessionGetTypeInfoDart>(),
-      sessionGetInputName: fnPtr<_SessionGetNameNative>(
-        _idxSessionGetInputName,
-      ).asFunction<_SessionGetNameDart>(),
+      sessionGetInputName: fnPtr<_SessionGetNameNative>(_idxSessionGetInputName)
+          .asFunction<_SessionGetNameDart>(),
       sessionGetOutputName: fnPtr<_SessionGetNameNative>(
         _idxSessionGetOutputName,
       ).asFunction<_SessionGetNameDart>(),
@@ -1056,9 +1154,8 @@ class OrtApiBindings {
       getDimensionsCount: fnPtr<_GetDimensionsCountNative>(
         _idxGetDimensionsCount,
       ).asFunction<_GetDimensionsCountDart>(),
-      getDimensions: fnPtr<_GetDimensionsNative>(
-        _idxGetDimensions,
-      ).asFunction<_GetDimensionsDart>(),
+      getDimensions: fnPtr<_GetDimensionsNative>(_idxGetDimensions)
+          .asFunction<_GetDimensionsDart>(),
       getTensorShapeElementCount: fnPtr<_GetShapeElementCountNative>(
         _idxGetTensorShapeElementCount,
       ).asFunction<_GetShapeElementCountDart>(),
@@ -1068,36 +1165,28 @@ class OrtApiBindings {
       createCpuMemoryInfo: fnPtr<_CreateCpuMemoryInfoNative>(
         _idxCreateCpuMemoryInfo,
       ).asFunction<_CreateCpuMemoryInfoDart>(),
-      allocatorFree: fnPtr<_AllocatorFreeNative>(
-        _idxAllocatorFree,
-      ).asFunction<_AllocatorFreeDart>(),
+      allocatorFree: fnPtr<_AllocatorFreeNative>(_idxAllocatorFree)
+          .asFunction<_AllocatorFreeDart>(),
       getAllocatorWithDefaultOptions: fnPtr<_GetAllocatorNative>(
         _idxGetAllocatorWithDefaultOptions,
       ).asFunction<_GetAllocatorDart>(),
-      releaseEnv: fnPtr<_ReleaseNative>(
-        _idxReleaseEnv,
-      ).asFunction<_ReleaseDart>(),
-      releaseStatus: fnPtr<_ReleaseNative>(
-        _idxReleaseStatus,
-      ).asFunction<_ReleaseDart>(),
-      releaseMemoryInfo: fnPtr<_ReleaseNative>(
-        _idxReleaseMemoryInfo,
-      ).asFunction<_ReleaseDart>(),
-      releaseSession: fnPtr<_ReleaseNative>(
-        _idxReleaseSession,
-      ).asFunction<_ReleaseDart>(),
-      releaseValue: fnPtr<_ReleaseNative>(
-        _idxReleaseValue,
-      ).asFunction<_ReleaseDart>(),
-      releaseTypeInfo: fnPtr<_ReleaseNative>(
-        _idxReleaseTypeInfo,
-      ).asFunction<_ReleaseDart>(),
+      releaseEnv: fnPtr<_ReleaseNative>(_idxReleaseEnv)
+          .asFunction<_ReleaseDart>(),
+      releaseStatus: fnPtr<_ReleaseNative>(_idxReleaseStatus)
+          .asFunction<_ReleaseDart>(),
+      releaseMemoryInfo: fnPtr<_ReleaseNative>(_idxReleaseMemoryInfo)
+          .asFunction<_ReleaseDart>(),
+      releaseSession: fnPtr<_ReleaseNative>(_idxReleaseSession)
+          .asFunction<_ReleaseDart>(),
+      releaseValue: fnPtr<_ReleaseNative>(_idxReleaseValue)
+          .asFunction<_ReleaseDart>(),
+      releaseTypeInfo: fnPtr<_ReleaseNative>(_idxReleaseTypeInfo)
+          .asFunction<_ReleaseDart>(),
       releaseTensorTypeAndShapeInfo: fnPtr<_ReleaseNative>(
         _idxReleaseTensorTypeAndShapeInfo,
       ).asFunction<_ReleaseDart>(),
-      releaseSessionOptions: fnPtr<_ReleaseNative>(
-        _idxReleaseSessionOptions,
-      ).asFunction<_ReleaseDart>(),
+      releaseSessionOptions: fnPtr<_ReleaseNative>(_idxReleaseSessionOptions)
+          .asFunction<_ReleaseDart>(),
     );
   }
 
@@ -1166,10 +1255,7 @@ class _TensorMeta {
 }
 
 class _NativeTensorHandle {
-  const _NativeTensorHandle({
-    required this.value,
-    required this.backingBuffer,
-  });
+  const _NativeTensorHandle({required this.value, required this.backingBuffer});
 
   final Pointer<Void> value;
   final Pointer<Void> backingBuffer;
@@ -1178,9 +1264,116 @@ class _NativeTensorHandle {
 /// Stateful native ONNX Runtime session engine (designed to live inside a
 /// dedicated background worker isolate or direct test harness).
 class DesktopOnnxRuntime {
-  DesktopOnnxRuntime({this.explicitLibraryPath});
+  DesktopOnnxRuntime({this.explicitLibraryPath, this.allowedModelRoot});
+
+  /// Maximum allowed input image width or height (in pixels).
+  static const int maxInputDimension = 4096;
+
+  /// Maximum allowed primary input tensor elements (4096 x 4096 x 3).
+  static const int maxInputTensorElements =
+      maxInputDimension * maxInputDimension * 3;
+
+  /// Maximum allowed secondary mask tensor elements.
+  static const int maxMaskTensorElements = 10 * 1000 * 1000;
+
+  /// Maximum allowed output tensor score count.
+  static const int maxOutputScores = 10 * 1000 * 1000;
+
+  /// Maximum supported tensor rank for inspected model metadata.
+  static const int maxTensorRank = 16;
+
+  /// Maximum supported input/output tensor count per ONNX session.
+  static const int maxSessionIoCount = 64;
 
   final String? explicitLibraryPath;
+  final String? allowedModelRoot;
+
+  /// Computes the total element count for [shape] using overflow-safe
+  /// multiplication, throwing [OnnxRuntimeException] if empty, non-positive,
+  /// exceeding [maxTensorRank], or exceeding [maxElements].
+  static int checkedTensorElementCount(
+    List<int> shape, {
+    required int maxElements,
+  }) {
+    if (shape.isEmpty || shape.length > maxTensorRank) {
+      throw OnnxRuntimeException(
+        'ONNX tensor rank ${shape.length} is out of safe bounds (1..$maxTensorRank).',
+        code: 'ONNX_INVALID_TENSOR',
+      );
+    }
+    var total = 1;
+    for (final dim in shape) {
+      if (dim <= 0 || dim > maxElements) {
+        throw OnnxRuntimeException(
+          'ONNX tensor dimension $dim exceeds safe limit ($maxElements).',
+          code: 'ONNX_INVALID_TENSOR',
+        );
+      }
+      if (total > maxElements ~/ dim) {
+        throw OnnxRuntimeException(
+          'ONNX tensor element count overflows safe limit ($maxElements).',
+          code: 'ONNX_INVALID_TENSOR',
+        );
+      }
+      total *= dim;
+    }
+    return total;
+  }
+
+  /// Validates an output tensor element count returned from ONNX Runtime
+  /// (rejecting `<= 0` including `(size_t)-1` for symbolic dims, and counts
+  /// exceeding [maxElements]).
+  static int validateOutputElementCount(
+    int count, {
+    int maxElements = maxOutputScores,
+  }) {
+    if (count <= 0 || count > maxElements) {
+      throw OnnxRuntimeException(
+        'ONNX output tensor element count $count is out of safe bounds (1..$maxElements).',
+        code: 'ONNX_INVALID_TENSOR',
+      );
+    }
+    return count;
+  }
+
+  /// Validates that [modelPath] is a regular non-symlink file strictly inside
+  /// [allowedModelRoot], returning its canonical path.
+  static String validateModelPath(
+    String modelPath, {
+    required String allowedModelRoot,
+  }) {
+    final trimmedPath = modelPath.trim();
+    final trimmedRoot = allowedModelRoot.trim();
+    if (trimmedPath.isEmpty ||
+        trimmedRoot.isEmpty ||
+        trimmedPath.contains('\x00') ||
+        trimmedRoot.contains('\x00')) {
+      throw const OnnxRuntimeException(
+        'ONNX model file path is invalid.',
+        code: 'MODEL_NOT_FOUND',
+      );
+    }
+    if (FileSystemEntity.isLinkSync(trimmedPath)) {
+      throw const OnnxRuntimeException(
+        'ONNX model file must not be a symbolic link.',
+        code: 'MODEL_NOT_FOUND',
+      );
+    }
+    final type = FileSystemEntity.typeSync(trimmedPath, followLinks: false);
+    if (type != FileSystemEntityType.file) {
+      throw OnnxRuntimeException(
+        'ONNX model file not found at "$trimmedPath".',
+        code: 'MODEL_NOT_FOUND',
+      );
+    }
+    if (!NetworkSecurity.isPathWithinDirectory(trimmedPath, trimmedRoot)) {
+      throw const OnnxRuntimeException(
+        'ONNX model file must reside inside application support storage.',
+        code: 'MODEL_NOT_FOUND',
+      );
+    }
+    return p.normalize(File(trimmedPath).resolveSymbolicLinksSync());
+  }
 
   OrtApiBindings? _api;
   Pointer<Void> _env = nullptr;
@@ -1281,9 +1474,31 @@ class DesktopOnnxRuntime {
     required double threshold,
     required int maxTags,
     int alwaysIncludeCount = 6,
+    String? allowedModelRoot,
   }) {
+    if (imageWidth <= 0 ||
+        imageHeight <= 0 ||
+        imageWidth > maxInputDimension ||
+        imageHeight > maxInputDimension) {
+      throw OnnxRuntimeException(
+        'Input image dimensions ${imageWidth}x$imageHeight are out of safe bounds (1..$maxInputDimension).',
+        code: 'ONNX_INVALID_TENSOR',
+      );
+    }
+    final expectedRgbaBytes = checkedTensorElementCount([
+      imageWidth,
+      imageHeight,
+      4,
+    ], maxElements: maxInputDimension * maxInputDimension * 4);
+    if (rgba.length < expectedRgbaBytes) {
+      throw OnnxRuntimeException(
+        'Input RGBA buffer (${rgba.length} bytes) is smaller than expected ($expectedRgbaBytes bytes).',
+        code: 'ONNX_INVALID_TENSOR',
+      );
+    }
+
     initialize();
-    _ensureSession(modelPath);
+    _ensureSession(modelPath, allowedModelRoot: allowedModelRoot);
 
     final api = _api!;
     final alloc = api._alloc;
@@ -1323,6 +1538,15 @@ class DesktopOnnxRuntime {
           ? modelW
           : (preprocess.inputSize > 0 ? preprocess.inputSize : 448);
     }
+    if (targetWidth <= 0 ||
+        targetHeight <= 0 ||
+        targetWidth > maxInputDimension ||
+        targetHeight > maxInputDimension) {
+      throw OnnxRuntimeException(
+        'ONNX model input dimensions ${targetWidth}x$targetHeight exceed safe limit ($maxInputDimension).',
+        code: 'ONNX_INVALID_TENSOR',
+      );
+    }
 
     final resizedRgba = OnnxImageProcessor.letterboxResizeRgba(
       rgba: rgba,
@@ -1338,6 +1562,10 @@ class DesktopOnnxRuntime {
     final Float32List floatData;
     if (patchSpec != null) {
       tensorShape = [1, patchSpec.numPatches, patchSpec.patchDim];
+      checkedTensorElementCount(
+        tensorShape,
+        maxElements: maxInputTensorElements,
+      );
       floatData = OnnxImageProcessor.buildPatchInputFloatList(
         rgba: resizedRgba,
         gridSize: patchSpec.gridSize,
@@ -1351,6 +1579,10 @@ class DesktopOnnxRuntime {
       tensorShape = isNchw
           ? [1, 3, targetHeight, targetWidth]
           : [1, targetHeight, targetWidth, 3];
+      checkedTensorElementCount(
+        tensorShape,
+        maxElements: maxInputTensorElements,
+      );
       floatData = OnnxImageProcessor.buildInputFloatList(
         rgba: resizedRgba,
         width: targetWidth,
@@ -1478,15 +1710,18 @@ class DesktopOnnxRuntime {
     }
   }
 
-  void _ensureSession(String modelPath) {
-    final file = File(modelPath);
-    if (!file.existsSync()) {
-      throw OnnxRuntimeException(
-        'ONNX model file not found at "$modelPath".',
+  void _ensureSession(String modelPath, {String? allowedModelRoot}) {
+    final effectiveRoot = (allowedModelRoot ?? this.allowedModelRoot)?.trim();
+    if (effectiveRoot == null || effectiveRoot.isEmpty) {
+      throw const OnnxRuntimeException(
+        'ONNX model storage root is not configured.',
         code: 'MODEL_NOT_FOUND',
       );
     }
-    final canonicalPath = file.resolveSymbolicLinksSync();
+    final canonicalPath = validateModelPath(
+      modelPath,
+      allowedModelRoot: effectiveRoot,
+    );
     if (_cachedSession != nullptr && _cachedModelPath == canonicalPath) {
       return;
     }
@@ -1554,11 +1789,19 @@ class DesktopOnnxRuntime {
         context: 'SessionGetInputCount',
       );
       final count = countOut.value;
+      if (count < 0 || count > maxSessionIoCount) {
+        throw OnnxRuntimeException(
+          'ONNX model input count $count exceeds safe limit ($maxSessionIoCount).',
+          code: 'ONNX_INVALID_MODEL',
+        );
+      }
       final result = <_TensorMeta>[];
       for (var i = 0; i < count; i++) {
         final name = _readSessionName(session, i, isInput: true);
         final (elemType, shape) = _readInputTensorTypeAndShape(session, i);
-        result.add(_TensorMeta(name: name, elementType: elemType, shape: shape));
+        result.add(
+          _TensorMeta(name: name, elementType: elemType, shape: shape),
+        );
       }
       return result;
     } finally {
@@ -1576,6 +1819,12 @@ class DesktopOnnxRuntime {
         context: 'SessionGetOutputCount',
       );
       final count = countOut.value;
+      if (count < 0 || count > maxSessionIoCount) {
+        throw OnnxRuntimeException(
+          'ONNX model output count $count exceeds safe limit ($maxSessionIoCount).',
+          code: 'ONNX_INVALID_MODEL',
+        );
+      }
       return [
         for (var i = 0; i < count; i++)
           _readSessionName(session, i, isInput: false),
@@ -1622,7 +1871,9 @@ class DesktopOnnxRuntime {
     final api = _api!;
     final alloc = api._alloc;
     final typeInfoOut = alloc.allocate<Pointer<Void>>(sizeOf<Pointer<Void>>());
-    final tensorInfoOut = alloc.allocate<Pointer<Void>>(sizeOf<Pointer<Void>>());
+    final tensorInfoOut = alloc.allocate<Pointer<Void>>(
+      sizeOf<Pointer<Void>>(),
+    );
     final elemTypeOut = alloc.allocate<Int32>(sizeOf<Int32>());
     final dimsCountOut = alloc.allocate<UintPtr>(sizeOf<UintPtr>());
     Pointer<Int64> dimsBuf = nullptr;
@@ -1648,6 +1899,12 @@ class DesktopOnnxRuntime {
         context: 'GetDimensionsCount',
       );
       final rank = dimsCountOut.value;
+      if (rank < 0 || rank > maxTensorRank) {
+        throw OnnxRuntimeException(
+          'ONNX input tensor rank $rank exceeds safe limit ($maxTensorRank).',
+          code: 'ONNX_INVALID_TENSOR',
+        );
+      }
       final shape = <int>[];
       if (rank > 0) {
         dimsBuf = alloc.allocate<Int64>(rank * sizeOf<Int64>());
@@ -1693,6 +1950,16 @@ class DesktopOnnxRuntime {
     required List<int> shape,
     required int targetElementType,
   }) {
+    final expectedElements = checkedTensorElementCount(
+      shape,
+      maxElements: maxInputTensorElements,
+    );
+    if (expectedElements != values.length) {
+      throw OnnxRuntimeException(
+        'ONNX input tensor length mismatch: expected $expectedElements elements, got ${values.length}.',
+        code: 'ONNX_INVALID_TENSOR',
+      );
+    }
     final api = _api!;
     final alloc = api._alloc;
     final Pointer<Void> dataPtr;
@@ -1749,10 +2016,10 @@ class DesktopOnnxRuntime {
           ]
         : (numPatches != null ? [1, numPatches] : [1]);
 
-    var total = 1;
-    for (final d in resolvedShape) {
-      total *= math.max(1, d);
-    }
+    final total = checkedTensorElementCount(
+      resolvedShape,
+      maxElements: maxMaskTensorElements,
+    );
 
     final alloc = _api!._alloc;
     final elemType = meta.elementType == OrtElementType.undefined
@@ -1873,11 +2140,14 @@ class DesktopOnnxRuntime {
         context: 'GetTensorMutableData',
       );
 
-      final count = elemCountOut.value;
+      final count = validateOutputElementCount(elemCountOut.value);
       final elemType = elemTypeOut.value;
       final rawPtr = dataOut.value;
-      if (count == 0 || rawPtr == nullptr) {
-        return const <double>[];
+      if (rawPtr == nullptr) {
+        throw const OnnxRuntimeException(
+          'ONNX model returned a null output data buffer.',
+          code: 'ONNX_EMPTY',
+        );
       }
 
       switch (elemType) {
@@ -1925,21 +2195,38 @@ class DesktopOnnxRuntime {
 /// Manages a lazily-spawned background [Isolate] that owns a [DesktopOnnxRuntime]
 /// so model loading and neural-network inference never block Flutter UI frames.
 class DesktopOnnxWorker {
-  DesktopOnnxWorker({this.explicitLibraryPath});
+  DesktopOnnxWorker({
+    this.explicitLibraryPath,
+    this.allowedModelRoot,
+    this.commandTimeout = const Duration(seconds: 60),
+    this.startupTimeout = const Duration(seconds: 15),
+    this.workerEntryPointOverride,
+  });
 
   final String? explicitLibraryPath;
+  final String? allowedModelRoot;
+  final Duration commandTimeout;
+  final Duration startupTimeout;
+
+  /// Optional test hook to override the spawned isolate entry point.
+  final void Function((SendPort, String?, String?))? workerEntryPointOverride;
 
   Isolate? _isolate;
   SendPort? _workerPort;
   Future<SendPort>? _starting;
+  ReceivePort? _exitPort;
+  ReceivePort? _errorPort;
+  StreamSubscription<dynamic>? _exitSub;
+  StreamSubscription<dynamic>? _errorSub;
   bool? _cachedAvailability;
+  final Set<Completer<Map<String, Object?>>> _pendingRequests = {};
 
   /// Returns `true` if ONNX Runtime can be loaded and initialized on this machine.
   Future<bool> isAvailable() async {
     final cached = _cachedAvailability;
     if (cached != null) return cached;
     try {
-      final res = await _sendCommand({'cmd': 'probe'});
+      final res = await _sendCommand({'cmd': 'probe'}, timeout: startupTimeout);
       final ok = res['ok'] == true;
       _cachedAvailability = ok;
       return ok;
@@ -1959,10 +2246,13 @@ class DesktopOnnxWorker {
     required double threshold,
     required int maxTags,
     int alwaysIncludeCount = 6,
+    String? allowedModelRoot,
   }) async {
+    final effectiveRoot = allowedModelRoot ?? this.allowedModelRoot;
     final res = await _sendCommand({
       'cmd': 'run',
       'modelPath': modelPath,
+      'allowedModelRoot': ?effectiveRoot,
       'rgba': TransferableTypedData.fromList([rgbaBytes]),
       'imageWidth': imageWidth,
       'imageHeight': imageHeight,
@@ -2008,7 +2298,7 @@ class DesktopOnnxWorker {
   Future<void> unloadModel() async {
     if (_workerPort == null && _starting == null) return;
     try {
-      await _sendCommand({'cmd': 'unload'});
+      await _sendCommand({'cmd': 'unload'}, timeout: startupTimeout);
     } catch (_) {
       // Non-fatal cleanup.
     }
@@ -2019,13 +2309,47 @@ class DesktopOnnxWorker {
     final port = _workerPort;
     if (port != null) {
       try {
-        await _sendCommand({'cmd': 'dispose'});
+        await _sendCommand({
+          'cmd': 'dispose',
+        }, timeout: const Duration(seconds: 5));
       } catch (_) {}
     }
-    _isolate?.kill(priority: Isolate.immediate);
+    _terminateWorker(reason: 'disposed', killIsolate: true);
+  }
+
+  void _terminateWorker({
+    required String reason,
+    required bool killIsolate,
+    String code = 'ONNX_WORKER_EXITED',
+  }) {
+    final iso = _isolate;
     _isolate = null;
     _workerPort = null;
     _starting = null;
+    unawaited(_exitSub?.cancel());
+    _exitSub = null;
+    unawaited(_errorSub?.cancel());
+    _errorSub = null;
+    _exitPort?.close();
+    _exitPort = null;
+    _errorPort?.close();
+    _errorPort = null;
+    if (killIsolate && iso != null) {
+      iso.kill(priority: Isolate.immediate);
+    }
+    if (_pendingRequests.isNotEmpty) {
+      final pending = _pendingRequests.toList(growable: false);
+      _pendingRequests.clear();
+      final err = OnnxRuntimeException(
+        'ONNX worker isolate terminated ($reason).',
+        code: code,
+      );
+      for (final completer in pending) {
+        if (!completer.isCompleted) {
+          completer.completeError(err);
+        }
+      }
+    }
   }
 
   Future<SendPort> _ensureWorker() {
@@ -2039,20 +2363,114 @@ class DesktopOnnxWorker {
 
     () async {
       final readyPort = ReceivePort();
+      final exitPort = ReceivePort();
+      final errorPort = ReceivePort();
+      Isolate? spawned;
+      StreamSubscription<dynamic>? readySub;
+      StreamSubscription<dynamic>? exitSub;
+      StreamSubscription<dynamic>? errorSub;
       try {
+        final entryPoint = workerEntryPointOverride ?? _onnxWorkerEntryPoint;
         final iso = await Isolate.spawn(
-          _onnxWorkerEntryPoint,
-          (readyPort.sendPort, explicitLibraryPath),
+          entryPoint,
+          (readyPort.sendPort, explicitLibraryPath, allowedModelRoot),
+          paused: true,
+          errorsAreFatal: true,
           debugName: 'e305-desktop-onnx',
         );
-        final workerSendPort = await readyPort.first as SendPort;
+        spawned = iso;
+        iso.addOnExitListener(exitPort.sendPort);
+        iso.addErrorListener(errorPort.sendPort);
+
+        final handshake = Completer<SendPort>();
+        void failHandshake(OnnxRuntimeException err) {
+          if (!handshake.isCompleted) {
+            handshake.completeError(err);
+          }
+        }
+
+        readySub = readyPort.listen((dynamic value) {
+          if (handshake.isCompleted) return;
+          if (value is SendPort) {
+            handshake.complete(value);
+          } else {
+            failHandshake(
+              const OnnxRuntimeException(
+                'ONNX worker isolate sent an invalid handshake payload.',
+                code: 'ONNX_WORKER_ERROR',
+              ),
+            );
+          }
+        });
+
+        exitSub = exitPort.listen((_) {
+          failHandshake(
+            const OnnxRuntimeException(
+              'ONNX worker isolate exited before becoming ready.',
+              code: 'ONNX_WORKER_EXITED',
+            ),
+          );
+          if (_isolate == iso || _isolate == null) {
+            _terminateWorker(reason: 'isolate exited', killIsolate: false);
+          }
+        });
+        errorSub = errorPort.listen((dynamic errorPayload) {
+          final detail = errorPayload is List && errorPayload.isNotEmpty
+              ? errorPayload.first.toString()
+              : errorPayload.toString();
+          failHandshake(
+            OnnxRuntimeException(
+              'ONNX worker isolate crashed during startup: $detail',
+              code: 'ONNX_WORKER_ERROR',
+            ),
+          );
+          if (_isolate == iso || _isolate == null) {
+            _terminateWorker(
+              reason: 'uncaught isolate error: $detail',
+              killIsolate: true,
+              code: 'ONNX_WORKER_ERROR',
+            );
+          }
+        });
+
+        final resumeCapability = iso.pauseCapability;
+        if (resumeCapability != null) {
+          iso.resume(resumeCapability);
+        }
+
+        final workerSendPort = await handshake.future.timeout(
+          startupTimeout,
+          onTimeout: () => throw const OnnxRuntimeException(
+            'ONNX worker isolate timed out during startup.',
+            code: 'ONNX_TIMEOUT',
+          ),
+        );
+
         _isolate = iso;
         _workerPort = workerSendPort;
-        completer.complete(workerSendPort);
+        _exitPort = exitPort;
+        _errorPort = errorPort;
+        _exitSub = exitSub;
+        _errorSub = errorSub;
+        if (!completer.isCompleted) {
+          completer.complete(workerSendPort);
+        }
       } catch (e, st) {
+        await exitSub?.cancel();
+        await errorSub?.cancel();
+        exitPort.close();
+        errorPort.close();
+        spawned?.kill(priority: Isolate.immediate);
+        if (_isolate == spawned) {
+          _isolate = null;
+        }
+        _workerPort = null;
         _starting = null;
-        completer.completeError(e, st);
+        if (!completer.isCompleted) {
+          completer.completeError(e, st);
+        }
       } finally {
+        await readySub?.cancel();
         readyPort.close();
       }
     }();
@@ -2061,30 +2479,64 @@ class DesktopOnnxWorker {
   }
 
   Future<Map<String, Object?>> _sendCommand(
-    Map<String, Object?> payload,
-  ) async {
+    Map<String, Object?> payload, {
+    Duration? timeout,
+  }) async {
     final port = await _ensureWorker();
     final replyPort = ReceivePort();
+    final completer = Completer<Map<String, Object?>>();
+    _pendingRequests.add(completer);
+
+    StreamSubscription<dynamic>? replySub;
+    replySub = replyPort.listen((dynamic response) {
+      if (completer.isCompleted) return;
+      if (response is Map<String, Object?>) {
+        completer.complete(response);
+      } else if (response is Map) {
+        completer.complete(response.map((k, v) => MapEntry(k.toString(), v)));
+      } else {
+        completer.complete(const {
+          'ok': false,
+          'error': 'Unexpected ONNX worker response.',
+        });
+      }
+    });
+
     try {
       port.send({...payload, 'reply': replyPort.sendPort});
-      final response = await replyPort.first;
-      if (response is Map<String, Object?>) return response;
-      if (response is Map) {
-        return response.map((k, v) => MapEntry(k.toString(), v));
-      }
-      return const {'ok': false, 'error': 'Unexpected ONNX worker response.'};
+      final effectiveTimeout = timeout ?? commandTimeout;
+      return await completer.future.timeout(
+        effectiveTimeout,
+        onTimeout: () {
+          _terminateWorker(
+            reason:
+                'command timed out after ${effectiveTimeout.inMilliseconds}ms',
+            killIsolate: true,
+            code: 'ONNX_TIMEOUT',
+          );
+          throw OnnxRuntimeException(
+            'ONNX worker command timed out after ${effectiveTimeout.inMilliseconds}ms.',
+            code: 'ONNX_TIMEOUT',
+          );
+        },
+      );
     } finally {
+      _pendingRequests.remove(completer);
+      await replySub.cancel();
       replyPort.close();
     }
   }
 }
 
-void _onnxWorkerEntryPoint((SendPort, String?) init) {
-  final (hostPort, explicitLibraryPath) = init;
+void _onnxWorkerEntryPoint((SendPort, String?, String?) init) {
+  final (hostPort, explicitLibraryPath, defaultAllowedModelRoot) = init;
   final inbox = ReceivePort();
   hostPort.send(inbox.sendPort);
 
-  final runtime = DesktopOnnxRuntime(explicitLibraryPath: explicitLibraryPath);
+  final runtime = DesktopOnnxRuntime(
+    explicitLibraryPath: explicitLibraryPath,
+    allowedModelRoot: defaultAllowedModelRoot,
+  );
 
   inbox.listen((dynamic rawMsg) {
     if (rawMsg is! Map) return;
@@ -2114,7 +2566,8 @@ void _onnxWorkerEntryPoint((SendPort, String?) init) {
             inputSize: (rawMsg['inputSize'] as num?)?.toInt() ?? 448,
             layout: (rawMsg['layout'] as String?) ?? 'auto',
             colorOrder: (rawMsg['colorOrder'] as String?) ?? 'BGR',
-            normalization: (rawMsg['normalization'] as String?) ?? 'range_0_255',
+            normalization:
+                (rawMsg['normalization'] as String?) ?? 'range_0_255',
             mean: (rawMsg['mean'] as List?)
                 ?.map((e) => (e as num).toDouble())
                 .toList(),
@@ -2135,6 +2588,7 @@ void _onnxWorkerEntryPoint((SendPort, String?) init) {
             maxTags: (rawMsg['maxTags'] as num).toInt(),
             alwaysIncludeCount:
                 (rawMsg['alwaysIncludeCount'] as num?)?.toInt() ?? 6,
+            allowedModelRoot: rawMsg['allowedModelRoot'] as String?,
           );
 
           respond({

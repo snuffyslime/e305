@@ -6,6 +6,7 @@ import 'package:e305/data/accounts/site_account.dart';
 import 'package:e305/data/api/e621_api_client.dart';
 import 'package:e305/data/history/view_history_repository.dart';
 import 'package:e305/data/posts/post_detail.dart';
+import 'package:e305/data/posts/post_download_queue.dart';
 import 'package:e305/data/posts/post_downloader.dart';
 import 'package:e305/data/posts/post_summary.dart';
 import 'package:e305/data/posts/post_view_cache.dart';
@@ -200,6 +201,7 @@ class _FakeApiClient extends E621ApiClient {
 
 class _FakeDownloader implements PostDownloadService {
   bool shouldFail = false;
+  final List<int> downloadedPostIds = <int>[];
 
   @override
   Future<PostDownloadResult> downloadPost({
@@ -208,6 +210,7 @@ class _FakeDownloader implements PostDownloadService {
     void Function(double? progress)? onProgress,
     CancelToken? cancelToken,
   }) async {
+    downloadedPostIds.add(summary.id);
     onProgress?.call(0.5);
     if (shouldFail) {
       throw const ApiException('Disk full');
@@ -956,6 +959,62 @@ void main() {
       // Distant post #1 should be evicted, nearby post #115 retained.
       expect(controller.detailFor(1), isNull);
       expect(controller.detailFor(115), isNotNull);
+    },
+  );
+
+  test(
+    'toggleFavorite with downloadOnFavorite downloads on false->true only, never on unfavorite, and avoids duplicate downloads',
+    () async {
+      final repo = await _makeAccountRepo(signedIn: true);
+      final api = _FakeApiClient()
+        ..details = {1: _detail(1, score: 10, favCount: 5, isFavorited: false)}
+        ..nextFavResult = _detail(1, score: 10, favCount: 6, isFavorited: true);
+      final downloader = _FakeDownloader();
+      final queue = PostDownloadQueue(downloadService: downloader);
+      addTearDown(queue.dispose);
+
+      final controller = PostViewerController(
+        initialPosts: [_summary(1, score: 10, favCount: 5)],
+        initialIndex: 0,
+        accountRepository: repo,
+        apiClient: api,
+        downloadService: downloader,
+        postDownloadQueue: queue,
+      );
+      addTearDown(controller.dispose);
+      await controller.loadPost(1);
+
+      // Favorite (false -> true) with downloadOnFavorite: true triggers download.
+      final favOutcome = await controller.toggleFavorite(
+        1,
+        downloadOnFavorite: true,
+      );
+      expect(favOutcome.status, PostActionStatus.ok);
+      expect(favOutcome.message, 'Added to favorites & downloading');
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(downloader.downloadedPostIds, [1]);
+      expect(controller.downloadStateFor(1).status, PostDownloadStatus.completed);
+
+      // Unfavorite (true -> false) MUST NEVER trigger download.
+      final unfavOutcome = await controller.toggleFavorite(
+        1,
+        downloadOnFavorite: true,
+      );
+      expect(unfavOutcome.status, PostActionStatus.ok);
+      expect(unfavOutcome.message, 'Removed from favorites');
+      await Future<void>.delayed(Duration.zero);
+      expect(downloader.downloadedPostIds, [1]);
+
+      // Re-favoriting a post already downloaded in this session avoids duplicate download.
+      final reFavOutcome = await controller.toggleFavorite(
+        1,
+        downloadOnFavorite: true,
+      );
+      expect(reFavOutcome.status, PostActionStatus.ok);
+      expect(reFavOutcome.message, 'Added to favorites');
+      await Future<void>.delayed(Duration.zero);
+      expect(downloader.downloadedPostIds, [1]);
     },
   );
 }

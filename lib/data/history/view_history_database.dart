@@ -34,8 +34,19 @@ class ViewHistoryDatabase {
   Database? _db;
   String? _dbPath;
   Future<void>? _openFuture;
+  List<int> _lastPrunedPostIds = const [];
 
   bool get isOpen => _db != null;
+
+  /// Returns and clears the post IDs evicted during the most recent
+  /// [recordView] or [recordViewsBatch] call so callers can update in-memory
+  /// caches in O(evicted) instead of re-querying every stored post ID.
+  List<int> takeLastPrunedPostIds() {
+    if (_lastPrunedPostIds.isEmpty) return const [];
+    final out = _lastPrunedPostIds;
+    _lastPrunedPostIds = const [];
+    return out;
+  }
 
   /// Opens (and creates schema for) the SQLite database if not already open.
   Future<void> open() {
@@ -80,6 +91,8 @@ class ViewHistoryDatabase {
 
   void _initSchema(Database db) {
     db.execute('PRAGMA journal_mode = WAL;');
+    db.execute('PRAGMA synchronous = NORMAL;');
+    db.execute('PRAGMA temp_store = MEMORY;');
     db.execute('PRAGMA busy_timeout = 5000;');
     db.execute('''
       CREATE TABLE IF NOT EXISTS viewed_posts (
@@ -133,6 +146,10 @@ class ViewHistoryDatabase {
     db.execute('''
       CREATE INDEX IF NOT EXISTS idx_viewed_posts_account_time_post
       ON viewed_posts (account_id, viewed_at DESC, post_id);
+    ''');
+    db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_viewed_posts_account_time_post_desc
+      ON viewed_posts (account_id, viewed_at DESC, post_id DESC);
     ''');
     db.execute('''
       CREATE INDEX IF NOT EXISTS idx_viewed_posts_account_rating
@@ -480,42 +497,46 @@ class ViewHistoryDatabase {
       [accountId],
     );
     final total = (cntRows.first['cnt'] as int?) ?? 0;
-    if (total <= maxEntriesPerAccount) return;
+    final excess = total - maxEntriesPerAccount;
+    if (excess <= 0) {
+      _lastPrunedPostIds = const [];
+      return;
+    }
 
-    final cutoffRows = db.select(
+    // Read only the oldest `excess` entries via reverse scan of
+    // idx_viewed_posts_account_time_post_desc (O(log N + excess), zero OFFSET scan).
+    final victimRows = db.select(
       '''
-      SELECT viewed_at, post_id
+      SELECT post_id
       FROM viewed_posts
       WHERE account_id = ?
-      ORDER BY viewed_at DESC, post_id DESC
-      LIMIT 1 OFFSET ?
+      ORDER BY viewed_at ASC, post_id ASC
+      LIMIT ?
       ''',
-      [accountId, maxEntriesPerAccount - 1],
+      [accountId, excess],
     );
-    if (cutoffRows.isEmpty) return;
-    final cutoffTime = cutoffRows.first['viewed_at'] as int;
-    final cutoffPostId = cutoffRows.first['post_id'] as int;
-    db.execute(
-      '''
-      DELETE FROM viewed_post_tags
-      WHERE account_id = ?
-        AND post_id IN (
-          SELECT post_id
-          FROM viewed_posts
-          WHERE account_id = ?
-            AND (viewed_at < ? OR (viewed_at = ? AND post_id < ?))
-        )
-      ''',
-      [accountId, accountId, cutoffTime, cutoffTime, cutoffPostId],
-    );
-    db.execute(
-      '''
-      DELETE FROM viewed_posts
-      WHERE account_id = ?
-        AND (viewed_at < ? OR (viewed_at = ? AND post_id < ?))
-      ''',
-      [accountId, cutoffTime, cutoffTime, cutoffPostId],
-    );
+    if (victimRows.isEmpty) {
+      _lastPrunedPostIds = const [];
+      return;
+    }
+    final victimIds = [
+      for (final row in victimRows) row['post_id'] as int,
+    ];
+    const chunkSize = 400;
+    for (var start = 0; start < victimIds.length; start += chunkSize) {
+      final end = (start + chunkSize).clamp(0, victimIds.length);
+      final chunk = victimIds.sublist(start, end);
+      final placeholders = List<String>.filled(chunk.length, '?').join(',');
+      db.execute(
+        'DELETE FROM viewed_post_tags WHERE account_id = ? AND post_id IN ($placeholders)',
+        [accountId, ...chunk],
+      );
+      db.execute(
+        'DELETE FROM viewed_posts WHERE account_id = ? AND post_id IN ($placeholders)',
+        [accountId, ...chunk],
+      );
+    }
+    _lastPrunedPostIds = victimIds;
   }
 
   /// Updates an existing history entry's stored summary & optional tags

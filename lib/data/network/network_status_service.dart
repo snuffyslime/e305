@@ -14,8 +14,10 @@ enum NetworkConnectionType {
   offline,
 }
 
-/// Tracks whether the device is currently on Wi-Fi or mobile data via the
-/// Android `ConnectivityManager` platform channel.
+/// Tracks whether the device is currently on Wi-Fi, metered/cellular data, or
+/// offline via the `org.snuffyslime.e305/network_status` platform channel
+/// (Android `ConnectivityManager`, Linux `GNetworkMonitor`, Apple
+/// `NWPathMonitor`, Windows `NetworkListManager`/`InternetGetConnectedState`).
 class NetworkStatusService extends ChangeNotifier {
   NetworkStatusService({
     NetworkConnectionType initialType = NetworkConnectionType.wifi,
@@ -39,8 +41,8 @@ class NetworkStatusService extends ChangeNotifier {
 
   /// Queries the initial network type and listens for live transport changes.
   ///
-  /// Fails softly on non-Android platforms or in widget tests where no native
-  /// channel is registered, keeping the current [connectionType].
+  /// Fails softly on platforms or in widget tests where no native channel is
+  /// registered, keeping the current [connectionType].
   Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
@@ -49,16 +51,23 @@ class NetworkStatusService extends ChangeNotifier {
         setConnectionType(_parseType(call.arguments as String));
       }
     });
+    await refresh();
+  }
+
+  /// Queries the current network transport type from the native platform
+  /// channel and updates [connectionType] if it changed.
+  Future<NetworkConnectionType> refresh() async {
     try {
       final raw = await _channel.invokeMethod<String>('getNetworkType');
       if (raw != null) {
         setConnectionType(_parseType(raw));
       }
     } on MissingPluginException {
-      // Non-Android platforms and widget tests remain on default (Wi-Fi).
+      // Widget tests or unsupported targets remain on current type (Wi-Fi).
     } on PlatformException {
-      // Keep default on transient platform error.
+      // Keep current type on transient platform error.
     }
+    return _connectionType;
   }
 
   /// Updates the active connection type and notifies listeners when changed.
@@ -68,9 +77,10 @@ class NetworkStatusService extends ChangeNotifier {
     notifyListeners();
   }
 
-  static NetworkConnectionType _parseType(String raw) => switch (raw) {
-    'mobile' => NetworkConnectionType.mobile,
-    'none' => NetworkConnectionType.offline,
-    _ => NetworkConnectionType.wifi,
-  };
+  static NetworkConnectionType _parseType(String raw) =>
+      switch (raw.trim().toLowerCase()) {
+        'mobile' || 'cellular' || 'metered' => NetworkConnectionType.mobile,
+        'none' || 'offline' => NetworkConnectionType.offline,
+        _ => NetworkConnectionType.wifi,
+      };
 }

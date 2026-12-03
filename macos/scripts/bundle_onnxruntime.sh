@@ -104,11 +104,18 @@ fi
 mkdir -p "${DEST_FRAMEWORKS_DIR}"
 cp -f "${DYLIB_STAGED}" "${DEST_FRAMEWORKS_DIR}/libonnxruntime.dylib"
 
-# Re-sign inside Xcode builds when a signing identity is configured.
-if [[ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" && "${EXPANDED_CODE_SIGN_IDENTITY}" != "-" ]]; then
-  codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" \
-    --timestamp=none \
-    "${DEST_FRAMEWORKS_DIR}/libonnxruntime.dylib"
+# Re-sign inside Xcode builds so nested dylibs don't invalidate the app signature
+# after install_name_tool modifies the install name.
+if command -v codesign >/dev/null 2>&1; then
+  if [[ -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" && "${EXPANDED_CODE_SIGN_IDENTITY}" != "-" ]]; then
+    codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY}" \
+      --timestamp=none \
+      "${DEST_FRAMEWORKS_DIR}/libonnxruntime.dylib"
+  elif [[ -n "${BUILT_PRODUCTS_DIR:-}" && "${CODE_SIGNING_ALLOWED:-YES}" != "NO" ]]; then
+    codesign --force --sign - \
+      --timestamp=none \
+      "${DEST_FRAMEWORKS_DIR}/libonnxruntime.dylib"
+  fi
 fi
 
 echo "e305: Bundled libonnxruntime.dylib (${ORT_VERSION}) into ${DEST_FRAMEWORKS_DIR}"

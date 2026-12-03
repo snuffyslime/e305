@@ -219,6 +219,7 @@
 				33CC10EB2044A3C60003C045 /* Resources */,
 				33CC110E2044A8840003C045 /* Bundle Framework */,
 				3399D490228B24CF009A79C7 /* ShellScript */,
+				E30500100000000000000001 /* Bundle ONNX Runtime */,
 			);
 			buildRules = (
 			);
@@ -344,6 +345,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "\"$FLUTTER_ROOT\"/packages/flutter_tools/bin/macos_assemble.sh && touch Flutter/ephemeral/tripwire";
+		};
+		E30500100000000000000001 /* Bundle ONNX Runtime */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle ONNX Runtime";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "if [ \"${E305_SKIP_ONNXRUNTIME_BUNDLE:-0}\" = \"1\" ]; then\n  echo \"e305: Skipping ONNX Runtime bundling (E305_SKIP_ONNXRUNTIME_BUNDLE=1)\"\n  exit 0\nfi\nDEST=\"${BUILT_PRODUCTS_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\nif [ -s \"${DEST}/libonnxruntime.dylib\" ]; then\n  echo \"e305: libonnxruntime.dylib already present in ${DEST}\"\n  exit 0\nfi\nif ! /bin/bash \"${SRCROOT}/scripts/bundle_onnxruntime.sh\" \"${DEST}\"; then\n  echo \"warning: e305: Failed to bundle libonnxruntime.dylib; offline AI tagging unavailable in this build\"\n  if [ \"${E305_REQUIRE_ONNXRUNTIME:-0}\" = \"1\" ]; then\n    exit 1\n  fi\n  exit 0\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

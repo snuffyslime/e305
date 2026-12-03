@@ -6,6 +6,7 @@ import 'package:e305/data/api/e621_api_client.dart';
 import 'package:e305/data/api/rate_limiter.dart';
 import 'package:e305/data/history/view_history_repository.dart';
 import 'package:e305/data/posts/post_detail.dart';
+import 'package:e305/data/posts/post_download_queue.dart';
 import 'package:e305/data/posts/post_downloader.dart';
 import 'package:e305/data/posts/post_summary.dart';
 import 'package:e305/data/posts/post_view_cache.dart';
@@ -331,6 +332,62 @@ void main() {
       await tester.tap(foxTag);
       await tester.pump(const Duration(milliseconds: 350));
       expect(searchedTags, ['fox']);
+    },
+  );
+
+  testWidgets(
+    'Video positions belong to individual posts and reset with the viewer',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final (accounts, settings) = await _repos(signedIn: true);
+      final api = _StubViewerApi(
+        {1: _detail(1, ext: 'webm'), 2: _detail(2, ext: 'webm')},
+        const [],
+      );
+      final captured = <String, PostVideoResumePosition>{};
+      const duration = Duration(minutes: 3);
+
+      Future<void> openViewer() async {
+        await tester.pumpWidget(MaterialApp(
+          theme: buildAppTheme(brightness: Brightness.dark),
+          home: PostViewerScreen(
+            posts: [_summary(1, ext: 'webm'), _summary(2, ext: 'webm')],
+            initialIndex: 0,
+            accountRepository: accounts,
+            settingsRepository: settings,
+            apiClient: api,
+            videoPlayerBuilder: (_, config) {
+              if (config.isActive) captured[config.url] = config.resumePosition!;
+              return const SizedBox(height: 200);
+            },
+          ),
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      await openViewer();
+      const firstUrl = 'https://static1.e926.net/data/1.webm';
+      const secondUrl = 'https://static1.e926.net/data/2.webm';
+      final first = captured[firstUrl]!;
+      first.remember(const Duration(seconds: 45), duration, completed: false);
+
+      await tester.tap(find.byKey(const ValueKey('viewer_next_post_button')));
+      await tester.pumpAndSettle();
+      final second = captured[secondUrl]!;
+      expect(second.forDuration(duration), isNull);
+      second.remember(const Duration(seconds: 18), duration, completed: false);
+
+      await tester.tap(find.byKey(const ValueKey('viewer_prev_post_button')));
+      await tester.pumpAndSettle();
+      expect(captured[firstUrl]!.forDuration(duration), const Duration(seconds: 45));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      captured.clear();
+      await openViewer();
+      expect(captured[firstUrl]!.forDuration(duration), isNull);
     },
   );
 
@@ -788,7 +845,8 @@ void main() {
       });
 
       final (accounts, settings) = await _repos(signedIn: true);
-      expect(settings.settings.autoRotateWidescreenVideos, isTrue);
+      expect(settings.settings.autoRotateWidescreenVideos, isFalse);
+      expect(settings.settings.videoLongPressSpeed, 2.0);
 
       PostVideoPlayerConfig? capturedConfig;
       final api = _StubViewerApi({1: _detail(1, ext: 'mp4')}, const []);
@@ -812,11 +870,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('post_viewer_phone_layout')), findsOneWidget);
-      expect(capturedConfig?.autoRotateWidescreenVideos, isTrue);
-
-      await settings.setAutoRotateWidescreenVideos(false);
-      await tester.pumpAndSettle();
       expect(capturedConfig?.autoRotateWidescreenVideos, isFalse);
+      expect(capturedConfig?.videoLongPressSpeed, 2.0);
+
+      await settings.setAutoRotateWidescreenVideos(true);
+      await settings.setVideoLongPressSpeed(2.5);
+      await tester.pumpAndSettle();
+      expect(capturedConfig?.autoRotateWidescreenVideos, isTrue);
+      expect(capturedConfig?.videoLongPressSpeed, 2.5);
     },
   );
 
@@ -1629,7 +1690,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final initialBuilds = videoBuildCount;
-      expect(capturedConfig?.autoRotateWidescreenVideos, isTrue);
+      expect(capturedConfig?.autoRotateWidescreenVideos, isFalse);
 
       // Unrelated setting (gridColumns) must NOT rebuild _PostViewerPage.
       await settings.setGridColumns(4);
@@ -1643,10 +1704,10 @@ void main() {
       expect(videoBuildCount, initialBuilds);
 
       // Relevant setting (autoRotateWidescreenVideos) DOES rebuild _PostViewerPage.
-      await settings.setAutoRotateWidescreenVideos(false);
+      await settings.setAutoRotateWidescreenVideos(true);
       await tester.pumpAndSettle();
       expect(videoBuildCount, greaterThan(initialBuilds));
-      expect(capturedConfig?.autoRotateWidescreenVideos, isFalse);
+      expect(capturedConfig?.autoRotateWidescreenVideos, isTrue);
     },
   );
 
@@ -1847,7 +1908,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       expect(find.byType(FullscreenImageViewer), findsOneWidget);
-      expect(find.text('#101'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(FullscreenImageViewer),
+          matching: find.text('#101'),
+        ),
+        findsOneWidget,
+      );
 
       // Swipe forward across posts inside fullscreen (#101 -> #102 -> #103 -> #104).
       for (final expectedTitle in const ['#102', '#103', '#104']) {
@@ -2003,6 +2070,52 @@ void main() {
       expect(synced.last.isFavorited, isFalse);
       expect(synced.last.score, 100);
       expect(synced.last.preloadedDetail?.ourScore, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'PostViewerScreen favorite button auto-downloads when downloadOnFavorite is true and never downloads on unfavorite',
+    (tester) async {
+      final (accounts, settings) = await _repos(signedIn: true);
+      await settings.setDownloadOnFavorite(true);
+      final api = _StubViewerApi({101: _detail(101)}, const []);
+      final downloader = _StubDownloader();
+      final queue = PostDownloadQueue(downloadService: downloader);
+      addTearDown(queue.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PostViewerScreen(
+            posts: [_summary(101, score: 100, fav: 50)],
+            initialIndex: 0,
+            accountRepository: accounts,
+            settingsRepository: settings,
+            apiClient: api,
+            downloadService: downloader,
+            postDownloadQueue: queue,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final favButton = find.byKey(const ValueKey('post_favorite_button'));
+      await tester.ensureVisible(favButton);
+      await tester.pumpAndSettle();
+      await tester.tap(favButton);
+      await tester.pumpAndSettle();
+      expect(downloader.calls, 1);
+      expect(find.byIcon(Icons.download_done_rounded), findsOneWidget);
+
+      // Unfavoriting does NOT trigger a download.
+      await tester.tap(favButton);
+      await tester.pumpAndSettle();
+      expect(downloader.calls, 1);
+
+      // Re-favoriting an already downloaded post in the same session does NOT duplicate.
+      await tester.tap(favButton);
+      await tester.pumpAndSettle();
+      expect(downloader.calls, 1);
       expect(tester.takeException(), isNull);
     },
   );

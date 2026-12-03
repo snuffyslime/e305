@@ -274,7 +274,7 @@ void main() {
         );
         expect(
           find.descendant(
-            of: searchBar,
+            of: actionPill,
             matching: find.byIcon(Icons.refresh_rounded),
           ),
           findsOneWidget,
@@ -288,9 +288,18 @@ void main() {
         // Tapping icon-only Mark all read calls PUT /dmails/mark_all_as_read.json.
         await tester.tap(markAllBtn);
         await tester.pumpAndSettle();
-        expect(deps.adapter.mutations, contains('PUT /dmails/mark_all_as_read.json'));
-        expect(find.byKey(const ValueKey('dmail_unread_dot_101')), findsNothing);
-        expect(find.byKey(const ValueKey('dmail_unread_dot_102')), findsNothing);
+        expect(
+          deps.adapter.mutations,
+          contains('PUT /dmails/mark_all_as_read.json'),
+        );
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_101')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_102')),
+          findsNothing,
+        );
       },
     );
 
@@ -309,9 +318,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('dmail_unread_dot_101')), findsOneWidget);
-        expect(find.byKey(const ValueKey('dmail_unread_dot_102')), findsOneWidget);
-        expect(find.byKey(const ValueKey('dmail_unread_dot_103')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_101')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_102')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_103')),
+          findsNothing,
+        );
 
         // Long-press on card #101 and drag down across #102 and #103.
         final card101Center = tester.getCenter(
@@ -370,8 +388,14 @@ void main() {
           deps.adapter.mutations,
           isNot(contains('PUT /dmails/103/mark_as_read.json')),
         );
-        expect(find.byKey(const ValueKey('dmail_unread_dot_101')), findsNothing);
-        expect(find.byKey(const ValueKey('dmail_unread_dot_102')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_101')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_102')),
+          findsNothing,
+        );
         expect(find.byKey(const ValueKey('dmails_batch_bar')), findsNothing);
         expect(find.text('DMails'), findsOneWidget);
 
@@ -396,8 +420,14 @@ void main() {
             'PUT /dmails/102/mark_as_unread.json',
           ]),
         );
-        expect(find.byKey(const ValueKey('dmail_unread_dot_101')), findsOneWidget);
-        expect(find.byKey(const ValueKey('dmail_unread_dot_102')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_101')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('dmail_unread_dot_102')),
+          findsOneWidget,
+        );
 
         // Test Select All / Deselect All + Close + Batch Delete with confirmation.
         await tester.longPress(find.byKey(const ValueKey('dmail_card_103')));
@@ -475,6 +505,10 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
+            theme: ThemeData(
+              useMaterial3: true,
+              platform: TargetPlatform.linux,
+            ),
             home: NewsUpdatesScreen(
               accountRepository: deps.accountRepo,
               apiClient: deps.api,
@@ -496,7 +530,7 @@ void main() {
         expect(searchBar, findsOneWidget);
         expect(
           find.descendant(
-            of: searchBar,
+            of: find.byKey(const ValueKey('listing_search_actions_pill')),
             matching: find.byIcon(Icons.refresh_rounded),
           ),
           findsOneWidget,
@@ -506,21 +540,36 @@ void main() {
         await tester.enterText(searchBar, 'maintenance');
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('news_update_card_202')), findsOneWidget);
-        expect(find.byKey(const ValueKey('news_update_card_201')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('news_update_card_202')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('news_update_card_201')),
+          findsNothing,
+        );
 
         // Live filter by creator name (case-insensitive).
         await tester.enterText(searchBar, 'ADMIN_FOX');
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('news_update_card_201')), findsOneWidget);
-        expect(find.byKey(const ValueKey('news_update_card_202')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('news_update_card_201')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('news_update_card_202')),
+          findsNothing,
+        );
 
         // Submit search for a term located on page 2 -> auto-scans page 2!
         await tester.enterText(searchBar, 'flash player');
         await tester.testTextInput.receiveAction(TextInputAction.search);
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const ValueKey('news_update_card_301')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('news_update_card_301')),
+          findsOneWidget,
+        );
         expect(
           find.text('Legacy flash player archive migration completed.'),
           findsOneWidget,
@@ -531,7 +580,10 @@ void main() {
           find.byKey(const ValueKey('listing_search_clear_button')),
         );
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('news_update_card_201')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('news_update_card_201')),
+          findsOneWidget,
+        );
         expect(find.byType(ListingPagerBar), findsOneWidget);
       },
     );
@@ -670,7 +722,7 @@ void main() {
         );
         expect(
           find.descendant(
-            of: usersSearch,
+            of: usersActionPill,
             matching: find.byKey(const ValueKey('users_refresh_button')),
           ),
           findsOneWidget,
@@ -679,6 +731,10 @@ void main() {
         // MascotsScreen
         await tester.pumpWidget(
           MaterialApp(
+            theme: ThemeData(
+              useMaterial3: true,
+              platform: TargetPlatform.linux,
+            ),
             home: MascotsScreen(
               accountRepository: deps.accountRepo,
               apiClient: deps.api,

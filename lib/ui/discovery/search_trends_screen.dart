@@ -48,7 +48,7 @@ class SearchTrendsScreen extends StatefulWidget {
 }
 
 class _SearchTrendsScreenState extends State<SearchTrendsScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AppScrollToTopStateMixin {
   static final DateTime _kFirstTrendsDate = DateTime(2020, 1, 1);
   static const int _kDailyPageLimit = 50;
   static const int _kTagMetaBatchSize = 50;
@@ -56,7 +56,13 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
   late final TabController _tabController;
   final TextEditingController _risingSearchController = TextEditingController();
   final TextEditingController _dailySearchController = TextEditingController();
+  final ScrollController _risingScrollController = ScrollController();
   final ScrollController _dailyScrollController = ScrollController();
+
+  @override
+  bool scrollToTop() => _tabController.index == 0
+      ? jumpScrollControllerToTop(_risingScrollController)
+      : jumpScrollControllerToTop(_dailyScrollController);
 
   CancelToken? _risingCancelToken;
   CancelToken? _dailyCancelToken;
@@ -139,6 +145,7 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
     _tabController.dispose();
     _risingSearchController.dispose();
     _dailySearchController.dispose();
+    _risingScrollController.dispose();
     _dailyScrollController.dispose();
     _risingCancelToken?.cancel('Disposed');
     _dailyCancelToken?.cancel('Disposed');
@@ -199,9 +206,8 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
     });
 
     try {
-      final results = await TrendsAndPopularApi(
-        widget.apiClient,
-      ).fetchRisingSearchTrends(account: account, cancelToken: token);
+      final results = await TrendsAndPopularApi(widget.apiClient)
+          .fetchRisingSearchTrends(account: account, cancelToken: token);
       if (!mounted || token.isCancelled) return;
       _syncTagCacheHost(account.host);
       for (final entry in results) {
@@ -275,9 +281,7 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
       if (_dailyScrollController.hasClients) {
         _dailyScrollController.jumpTo(0);
       }
-      unawaited(
-        _resolveDailyTagMetadata(account: account, entries: results),
-      );
+      unawaited(_resolveDailyTagMetadata(account: account, entries: results));
     } on ApiException catch (error) {
       if (!mounted || token.isCancelled) return;
       setState(() {
@@ -521,6 +525,7 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
           AppSegmentedPillBar<int>(
             selectedValue: _tabController.index,
             onSelected: (index) => _tabController.animateTo(index),
+            onReselected: (_) => scrollToTop(),
             options: const [
               AppSegmentedPillOption(
                 value: 0,
@@ -571,6 +576,7 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
           child: RefreshIndicator(
             onRefresh: _loadRising,
             child: ListView.separated(
+              controller: _risingScrollController,
               padding: EdgeInsets.fromLTRB(
                 12,
                 12,
@@ -600,7 +606,9 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
                   isFollowed: followed,
                   isFollowBusy: busy,
                   showFollowButton: _canToggleFollow,
-                  followButtonKey: ValueKey('rising_trend_follow_${entry.name}'),
+                  followButtonKey: ValueKey(
+                    'rising_trend_follow_${entry.name}',
+                  ),
                   chartButtonKey: ValueKey('rising_trend_chart_${entry.name}'),
                   onTap: () => widget.onSearchTag?.call(entry.name),
                   onToggleFollow: () => _handleToggleFollow(entry.name),
@@ -682,9 +690,8 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
                       key: const ValueKey('daily_trends_date_pill'),
                       behavior: HitTestBehavior.opaque,
                       onHorizontalDragStart: (_) {
-                        AppHorizontalSwipeScope.maybeOf(
-                          context,
-                        )?.suppressCurrentGesture();
+                        AppHorizontalSwipeScope.maybeOf(context)
+                            ?.suppressCurrentGesture();
                       },
                       onHorizontalDragUpdate: _onDateDragUpdate,
                       onHorizontalDragEnd: _onDateDragEnd,
@@ -829,9 +836,12 @@ class _SearchTrendsScreenState extends State<SearchTrendsScreen>
                         rank: rank,
                         displayName: displayName,
                         category: category,
-                        metricLabel: '${formatGroupedInt(entry.count)} searches',
+                        metricLabel:
+                            '${formatGroupedInt(entry.count)} searches',
                         progressRatio: ratio,
-                        progressBarKey: ValueKey('daily_trend_bar_${entry.tag}'),
+                        progressBarKey: ValueKey(
+                          'daily_trend_bar_${entry.tag}',
+                        ),
                         isFollowed: followed,
                         isFollowBusy: busy,
                         showFollowButton: _canToggleFollow,
@@ -941,9 +951,7 @@ class _TrendTagCard extends StatelessWidget {
     final isTopThree = rank <= 3;
 
     final borderSide = catColor != null
-        ? BorderSide(
-            color: catColor.withValues(alpha: isAmoled ? 0.42 : 0.32),
-          )
+        ? BorderSide(color: catColor.withValues(alpha: isAmoled ? 0.42 : 0.32))
         : (isTopThree
               ? BorderSide(
                   color: colors.primary.withValues(
@@ -959,11 +967,13 @@ class _TrendTagCard extends StatelessWidget {
     final rankBg = catColor != null
         ? catColor.withValues(alpha: 0.16)
         : (isTopThree ? colors.primaryContainer : colors.surfaceContainerHigh);
-    final rankFg = catColor ??
+    final rankFg =
+        catColor ??
         (isTopThree ? colors.onPrimaryContainer : colors.onSurfaceVariant);
     final titleColor = catColor ?? colors.onSurface;
     final chartColor = catColor ?? colors.primary;
-    final barColor = catColor ?? (isTopThree ? colors.primary : colors.secondary);
+    final barColor =
+        catColor ?? (isTopThree ? colors.primary : colors.secondary);
 
     return Card(
       elevation: 0,

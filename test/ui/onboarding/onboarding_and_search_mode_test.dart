@@ -84,63 +84,57 @@ _buildDeps({Map<String, Object> initialPrefs = const {}}) async {
 }
 
 void main() {
-  test(
-    'SettingsRepository persists & backs up searchBarMode and onboarding guide flags',
-    () async {
-      final deps = await _buildDeps();
-      expect(deps.settingsRepo.settings.searchBarMode, SearchBarMode.tags);
-      expect(deps.settingsRepo.settings.hasSeenGesturesGuide, isFalse);
-      expect(deps.settingsRepo.settings.hasSeenSearchCheatsheetGuide, isFalse);
+  test('SettingsRepository persists & backs up searchBarMode and onboarding guide flags', () async {
+    final deps = await _buildDeps();
+    expect(deps.settingsRepo.settings.searchBarMode, SearchBarMode.tags);
+    expect(deps.settingsRepo.settings.hasSeenGesturesGuide, isFalse);
+    expect(deps.settingsRepo.settings.hasSeenSearchCheatsheetGuide, isFalse);
 
-      await deps.settingsRepo.setSearchBarMode(SearchBarMode.semantic);
-      await deps.settingsRepo.setHasSeenGesturesGuide(true);
-      await deps.settingsRepo.setHasSeenSearchCheatsheetGuide(true);
+    await deps.settingsRepo.setSearchBarMode(SearchBarMode.semantic);
+    await deps.settingsRepo.setHasSeenGesturesGuide(true);
+    await deps.settingsRepo.setHasSeenSearchCheatsheetGuide(true);
 
-      final reloaded = SettingsRepository(deps.prefs);
-      await reloaded.load();
-      expect(reloaded.settings.searchBarMode, SearchBarMode.semantic);
-      expect(reloaded.settings.hasSeenGesturesGuide, isTrue);
-      expect(reloaded.settings.hasSeenSearchCheatsheetGuide, isTrue);
+    final reloaded = SettingsRepository(deps.prefs);
+    await reloaded.load();
+    expect(reloaded.settings.searchBarMode, SearchBarMode.semantic);
+    expect(reloaded.settings.hasSeenGesturesGuide, isTrue);
+    expect(reloaded.settings.hasSeenSearchCheatsheetGuide, isTrue);
 
-      final backupJson = reloaded.settings.toJson();
-      await reloaded.setSearchBarMode(SearchBarMode.tags);
-      await reloaded.setHasSeenGesturesGuide(false);
-      await reloaded.setHasSeenSearchCheatsheetGuide(false);
+    final backupJson = reloaded.settings.toJson();
+    await reloaded.setSearchBarMode(SearchBarMode.tags);
+    await reloaded.setHasSeenGesturesGuide(false);
+    await reloaded.setHasSeenSearchCheatsheetGuide(false);
 
-      await reloaded.restoreFromJson(backupJson);
-      expect(reloaded.settings.searchBarMode, SearchBarMode.semantic);
-      expect(reloaded.settings.hasSeenGesturesGuide, isTrue);
-      expect(reloaded.settings.hasSeenSearchCheatsheetGuide, isTrue);
-    },
-  );
+    await reloaded.restoreFromJson(backupJson);
+    expect(reloaded.settings.searchBarMode, SearchBarMode.semantic);
+    expect(reloaded.settings.hasSeenGesturesGuide, isTrue);
+    expect(reloaded.settings.hasSeenSearchCheatsheetGuide, isTrue);
+  });
 
-  test(
-    'SemanticTagSearchService.translatePhraseToQuery converts plain English and preserves metatags',
-    () async {
-      final deps = await _buildDeps();
-      final service = SemanticTagSearchService(apiClient: deps.api);
+  test('SemanticTagSearchService.translatePhraseToQuery converts plain English and preserves metatags', () async {
+    final deps = await _buildDeps();
+    final service = SemanticTagSearchService(apiClient: deps.api);
 
-      final t1 = service.translatePhraseToQuery('fluffy fox in woods');
-      expect(t1.tags, unorderedEquals(['fluffy', 'fox', 'forest']));
-      expect(t1.tags, isNot(contains('in')));
+    final t1 = service.translatePhraseToQuery('fluffy fox in woods');
+    expect(t1.tags, unorderedEquals(['fluffy', 'fox', 'forest']));
+    expect(t1.tags, isNot(contains('in')));
 
-      final t2 = service.translatePhraseToQuery(
-        'red panda looking at camera -animated rating:s',
-      );
-      expect(
-        t2.tags,
-        unorderedEquals([
-          'red_panda',
-          'looking_at_viewer',
-          '-animated',
-          'rating:s',
-        ]),
-      );
+    final t2 = service.translatePhraseToQuery(
+      'red panda looking at camera -animated rating:s',
+    );
+    expect(
+      t2.tags,
+      unorderedEquals([
+        'red_panda',
+        'looking_at_viewer',
+        '-animated',
+        'rating:s',
+      ]),
+    );
 
-      final t3 = service.translatePhraseToQuery('blue eyes wolf');
-      expect(t3.tags, containsAllInOrder(['blue_eyes', 'wolf']));
-    },
-  );
+    final t3 = service.translatePhraseToQuery('blue eyes wolf');
+    expect(t3.tags, containsAllInOrder(['blue_eyes', 'wolf']));
+  });
 
   testWidgets(
     'First-run Hidden Gestures guide shows once, adapts to left-handed mode, and never repeats after dismissal',
@@ -163,14 +157,22 @@ void main() {
       await tester.pumpAndSettle();
 
       // Auto-shown on first startup.
-      expect(find.byKey(const ValueKey('gestures_guide_sheet')), findsOneWidget);
       expect(
-        find.textContaining('Swipe across feeds or the page pill'),
+        find.byKey(const ValueKey('gestures_guide_sheet')),
         findsOneWidget,
       );
-      expect(find.textContaining('Swipe from the left edge'), findsOneWidget);
+      expect(
+        find.textContaining('Swipe across screens to switch pages or tabs'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Swipe near the left hamburger menu side'),
+        findsOneWidget,
+      );
 
-      await tester.tap(find.byKey(const ValueKey('gestures_guide_done_button')));
+      await tester.tap(
+        find.byKey(const ValueKey('gestures_guide_done_button')),
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('gestures_guide_sheet')), findsNothing);
       expect(deps.settingsRepo.settings.hasSeenGesturesGuide, isTrue);
@@ -194,15 +196,15 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: GesturesGuideContent(
-              leftHandedMode: true,
-              onDismiss: () {},
-            ),
+            body: GesturesGuideContent(leftHandedMode: true, onDismiss: () {}),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Swipe from the right edge'), findsOneWidget);
+      expect(
+        find.textContaining('Swipe near the right hamburger menu side'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -344,7 +346,9 @@ void main() {
 
       await tester.tap(find.text('Open settings'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_browsing')),
+      );
       await tester.pumpAndSettle();
 
       // By default, the search bar mode button is hidden, so Settings exposes
@@ -395,8 +399,13 @@ void main() {
         find.byKey(const ValueKey('settings_gestures_guide_tile')),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('gestures_guide_sheet')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('gestures_guide_done_button')));
+      expect(
+        find.byKey(const ValueKey('gestures_guide_sheet')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('gestures_guide_done_button')),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(

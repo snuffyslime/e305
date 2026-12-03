@@ -8,6 +8,7 @@ import '../../data/social/user_profile_api.dart';
 import '../widgets/cached_post_image.dart';
 import '../widgets/dtext_view.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/scroll_to_top_scope.dart';
 import 'avatar_cropper_sheet.dart';
 
 /// Rich Material 3 Expressive e621/e926 user profile screen featuring a hero
@@ -42,8 +43,32 @@ class UserProfileScreen extends StatefulWidget {
 }
 
 class _UserProfileScreenState extends State<UserProfileScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AppScrollToTopStateMixin {
   late final TabController _tabController;
+  final GlobalKey<NestedScrollViewState> _nestedScrollKey =
+      GlobalKey<NestedScrollViewState>();
+  int _lastActiveTabIndex = 0;
+
+  @override
+  bool scrollToTop() {
+    var jumped = false;
+    final nestedState = _nestedScrollKey.currentState;
+    if (nestedState != null &&
+        jumpScrollControllerToTop(nestedState.innerController)) {
+      jumped = true;
+    }
+    if (jumpScrollControllerToTop(primaryScrollController)) {
+      jumped = true;
+    }
+    return jumped;
+  }
+
+  void _handleTabChanged() {
+    if (!_tabController.indexIsChanging) {
+      _lastActiveTabIndex = _tabController.index;
+    }
+  }
+
   CancelToken? _profileCancelToken;
   CancelToken? _feedbackCancelToken;
 
@@ -79,6 +104,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(_handleTabChanged);
     _loadProfile();
   }
 
@@ -97,6 +123,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   void dispose() {
     _profileCancelToken?.cancel('Disposed');
     _feedbackCancelToken?.cancel('Disposed');
+    _tabController.removeListener(_handleTabChanged);
     _tabController.dispose();
     super.dispose();
   }
@@ -299,7 +326,10 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   }
 
   void _selectFeedbackCategory(String? category) {
-    if (_selectedFeedbackCategory == category) return;
+    if (_selectedFeedbackCategory == category) {
+      scrollToTop();
+      return;
+    }
     setState(() {
       _selectedFeedbackCategory = category;
     });
@@ -329,9 +359,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       await _loadProfile();
     } on ApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -430,9 +459,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     if (widget.onSearchTagQuery != null) {
       widget.onSearchTagQuery!(query);
     } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Search query: $query')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Search query: $query')));
     }
   }
 
@@ -478,6 +506,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     if (_profileError != null && _profile == null) {
       return Center(
         child: SingleChildScrollView(
+          controller: primaryScrollController,
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
@@ -497,6 +526,12 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       controller: _tabController,
       isScrollable: true,
       tabAlignment: TabAlignment.start,
+      onTap: (index) {
+        if (!_tabController.indexIsChanging && index == _lastActiveTabIndex) {
+          scrollToTop();
+        }
+        _lastActiveTabIndex = index;
+      },
       tabs: [
         const Tab(text: 'About & Art'),
         const Tab(text: 'Activity & Stats'),
@@ -509,6 +544,8 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         : colors.outlineVariant.withValues(alpha: 0.45);
 
     return NestedScrollView(
+      key: _nestedScrollKey,
+      controller: primaryScrollController,
       headerSliverBuilder: (context, innerBoxIsScrolled) => [
         SliverToBoxAdapter(
           child: Padding(
@@ -519,8 +556,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
               isLoadingAvatar: _isLoadingAvatar,
               isOwnProfile: isOwn,
               isFixingCounts: _isFixingCounts,
-              onTapAvatar:
-                  profile.avatarId != null && widget.onOpenPost != null
+              onTapAvatar: profile.avatarId != null && widget.onOpenPost != null
                   ? () => widget.onOpenPost!(profile.avatarId!)
                   : null,
               onTapFeedbackStanding: () => _tabController.animateTo(2),
@@ -561,6 +597,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
     return ListView(
       key: const ValueKey('user_profile_about_tab'),
+      primary: true,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
         _ProfileSectionCard(
@@ -729,6 +766,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
     return ListView(
       key: const ValueKey('user_profile_activity_tab'),
+      primary: true,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
         LayoutBuilder(
@@ -799,6 +837,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
 
     return ListView(
       key: const ValueKey('user_profile_feedbacks_tab'),
+      primary: true,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
         ListingFilterChipStrip.chips(

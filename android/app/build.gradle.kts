@@ -1,3 +1,4 @@
+import java.io.File
 import java.io.FileInputStream
 import java.util.Properties
 
@@ -8,8 +9,11 @@ plugins {
 }
 
 val keystoreProperties = Properties().apply {
-    val file = rootProject.file("key.properties")
-    if (file.exists()) {
+    val candidates = listOf(
+        rootProject.file("key.properties"),
+        File(System.getProperty("user.home"), ".config/e305.properties"),
+    )
+    candidates.firstOrNull { it.exists() }?.let { file ->
         FileInputStream(file).use { load(it) }
     }
 }
@@ -75,7 +79,12 @@ android {
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
-                storeFile = rootProject.file(releaseKeystorePath!!)
+                val resolvedPath = if (releaseKeystorePath!!.startsWith("~/")) {
+                    File(System.getProperty("user.home"), releaseKeystorePath.removePrefix("~/")).path
+                } else {
+                    releaseKeystorePath
+                }
+                storeFile = rootProject.file(resolvedPath)
                 storePassword = releaseKeystorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword

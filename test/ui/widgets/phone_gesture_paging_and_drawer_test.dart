@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'Page switcher pill is hidden everywhere on phones and visible on desktop',
+    'Page switcher pill is hidden everywhere on both phones and desktop',
     (tester) async {
       final controller = TextEditingController();
       addTearDown(controller.dispose);
@@ -40,7 +40,7 @@ void main() {
       expect(find.byKey(const ValueKey('listing_pager_pill')), findsNothing);
       expect(find.text('Page 1'), findsNothing);
 
-      // Linux desktop: pager pill renders cleanly.
+      // Linux desktop: pager pill is also completely omitted everywhere.
       await tester.pumpWidget(
         MaterialApp(
           key: const ValueKey('linux_desktop_app'),
@@ -67,8 +67,8 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byKey(const ValueKey('listing_pager_pill')), findsOneWidget);
-      expect(find.text('Page 1'), findsOneWidget);
+      expect(find.byKey(const ValueKey('listing_pager_pill')), findsNothing);
+      expect(find.text('Page 1'), findsNothing);
     },
   );
 

@@ -251,6 +251,7 @@ class ListingPagePreloader<T> {
     if (currentImageUrls.isNotEmpty) {
       await _imageCache.preloadUrls(
         currentImageUrls,
+        priority: ImageFetchPriority.low,
         isCancelled: isCancelled,
       );
       if (isCancelled()) return;
@@ -260,6 +261,7 @@ class ListingPagePreloader<T> {
       await _imageCache.preloadUrls(
         currentViewerImageUrls,
         maxConcurrency: 4,
+        priority: ImageFetchPriority.low,
         isCancelled: () => isCancelled() || !shouldPreloadViewerNow,
       );
       if (isCancelled()) return;
@@ -273,6 +275,7 @@ class ListingPagePreloader<T> {
       if (page.imageUrls.isNotEmpty) {
         await _imageCache.preloadUrls(
           page.imageUrls,
+          priority: ImageFetchPriority.low,
           isCancelled: isCancelled,
         );
         if (isCancelled()) return;
@@ -281,6 +284,7 @@ class ListingPagePreloader<T> {
         await _imageCache.preloadUrls(
           page.viewerImageUrls,
           maxConcurrency: 4,
+          priority: ImageFetchPriority.low,
           isCancelled: () => isCancelled() || !shouldPreloadViewerNow,
         );
       }

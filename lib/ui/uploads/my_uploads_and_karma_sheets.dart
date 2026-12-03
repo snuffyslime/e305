@@ -68,7 +68,8 @@ class MyUploadsHistoryScreen extends StatefulWidget {
   State<MyUploadsHistoryScreen> createState() => _MyUploadsHistoryScreenState();
 }
 
-class _MyUploadsHistoryScreenState extends State<MyUploadsHistoryScreen> {
+class _MyUploadsHistoryScreenState extends State<MyUploadsHistoryScreen>
+    with AppScrollToTopStateMixin {
   late final TaggerUploaderToolsApi _toolsApi = TaggerUploaderToolsApi(
     widget.apiClient,
   );
@@ -208,6 +209,7 @@ class _MyUploadsHistoryScreenState extends State<MyUploadsHistoryScreen> {
               });
               _load();
             },
+            onReselected: (_) => scrollToTop(),
           ),
         ),
         Expanded(
@@ -225,6 +227,7 @@ class _MyUploadsHistoryScreenState extends State<MyUploadsHistoryScreen> {
                   child: RefreshIndicator(
                     onRefresh: _load,
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(
                         12,
                         8,
@@ -247,9 +250,10 @@ class _MyUploadsHistoryScreenState extends State<MyUploadsHistoryScreen> {
                 ),
               ),
               Positioned(
-                left: 0,
+                left: shouldDockFloatingActionsTopRight(context) ? null : 0,
                 right: 0,
-                bottom: 0,
+                top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+                bottom: shouldDockFloatingActionsTopRight(context) ? null : 0,
                 child: ListingFloatingBottomActions(
                   pager: ListingPagerBar(
                     page: _page,
@@ -311,8 +315,7 @@ class _MyUploadsHistoryScreenState extends State<MyUploadsHistoryScreen> {
           : ListingSignInGate(
               accountRepository: widget.accountRepository,
               sectionTitle: 'My Uploads',
-              description:
-                  'Sign in to track your submitted uploads, inspect processing errors, and view your upload karma ledger.',
+              description: 'Sign in to track your submitted uploads, inspect processing errors, and view your upload karma ledger.',
               onOpenAccountSwitcher: widget.onOpenAccountSwitcher,
               signedInChild: body,
             ),
@@ -853,8 +856,7 @@ class _UploadWhitelistCheckerSheetState
           const ExpressiveHeaderBar(
             icon: Icons.fact_check_outlined,
             title: 'Whitelist URL Checker',
-            subtitle:
-                'Test whether a direct image or media URL is allowed for uploads.',
+            subtitle: 'Test whether a direct image or media URL is allowed for uploads.',
             padding: EdgeInsets.zero,
           ),
           const SizedBox(height: 16),
@@ -942,7 +944,8 @@ class UploadWhitelistsBrowserScreen extends StatefulWidget {
 }
 
 class _UploadWhitelistsBrowserScreenState
-    extends State<UploadWhitelistsBrowserScreen> {
+    extends State<UploadWhitelistsBrowserScreen>
+    with AppScrollToTopStateMixin {
   late final TaggerUploaderToolsApi _toolsApi = TaggerUploaderToolsApi(
     widget.apiClient,
   );
@@ -1067,10 +1070,7 @@ class _UploadWhitelistsBrowserScreenState
           ListingTopFilterBar(
             child: ListingFilterChipStrip<_WhitelistFilter>(
               options: const [
-                ListingFilterOption(
-                  value: _WhitelistFilter.all,
-                  label: 'All',
-                ),
+                ListingFilterOption(value: _WhitelistFilter.all, label: 'All'),
                 ListingFilterOption(
                   value: _WhitelistFilter.allowed,
                   label: 'Allowed',
@@ -1085,6 +1085,7 @@ class _UploadWhitelistsBrowserScreenState
                 _filter = next;
                 _page = 1;
               }),
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
@@ -1099,6 +1100,7 @@ class _UploadWhitelistsBrowserScreenState
                   child: RefreshIndicator(
                     onRefresh: _load,
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(
                         12,
                         8,
@@ -1214,8 +1216,7 @@ class _UploadWhitelistsBrowserScreenState
                       canGoPrevious: currentPage > 1 && !_isLoading,
                       canGoNext: currentPage < totalPages && !_isLoading,
                       maxPage: totalPages,
-                      onPrevious: () =>
-                          setState(() => _page = currentPage - 1),
+                      onPrevious: () => setState(() => _page = currentPage - 1),
                       onNext: () => setState(() => _page = currentPage + 1),
                       onJumpToPage: (target) =>
                           setState(() => _page = target.clamp(1, totalPages)),

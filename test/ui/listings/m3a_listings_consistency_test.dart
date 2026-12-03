@@ -383,7 +383,8 @@ void _expectDesignAuditClean(
       expect(
         hasText,
         isFalse,
-        reason: '$contextLabel: FittedBox(scaleDown) wrapping Text (${box.key})',
+        reason:
+            '$contextLabel: FittedBox(scaleDown) wrapping Text (${box.key})',
       );
     }
   }
@@ -403,7 +404,8 @@ void _expectDesignAuditClean(
     expect(
       chip.visualDensity,
       isNot(VisualDensity.compact),
-      reason: '$contextLabel: ActionChip ${chip.key} uses VisualDensity.compact',
+      reason:
+          '$contextLabel: ActionChip ${chip.key} uses VisualDensity.compact',
     );
   }
   for (final element in find.byType(IconButton).evaluate()) {
@@ -421,7 +423,11 @@ void _expectActionPillUniform(
   required String contextLabel,
 }) {
   final pillFinder = find.byType(AppActionPill);
-  expect(pillFinder, findsWidgets, reason: '$contextLabel: expected AppActionPill');
+  expect(
+    pillFinder,
+    findsWidgets,
+    reason: '$contextLabel: expected AppActionPill',
+  );
   final activePill = pillFinder.last;
   expect(
     tester.getSize(activePill).height,
@@ -482,7 +488,11 @@ Future<void> _expectSearchBarCompliant(
   required String contextLabel,
 }) async {
   final barFinder = find.byType(SearchBar);
-  expect(barFinder, findsOneWidget, reason: '$contextLabel: expected SearchBar');
+  expect(
+    barFinder,
+    findsOneWidget,
+    reason: '$contextLabel: expected SearchBar',
+  );
   expect(tester.getSize(barFinder).height, greaterThanOrEqualTo(54.0));
 
   void verifyBar(String phase) {
@@ -531,8 +541,9 @@ Future<void> _expectSearchBarCompliant(
           innerIcon is Icon &&
           (innerIcon.icon == Icons.refresh_rounded ||
               innerIcon.icon == Icons.refresh);
+      final isSend = innerIcon is Icon && innerIcon.icon == Icons.send_rounded;
       expect(
-        isMenu || isClear || isRefresh,
+        isMenu || isClear || isRefresh || isSend,
         isTrue,
         reason:
             '$contextLabel ($phase): unexpected IconButton inside SearchBar (${btn.key}, ${btn.tooltip})',
@@ -546,7 +557,7 @@ Future<void> _expectSearchBarCompliant(
   verifyBar('with_text');
   expect(
     find.descendant(
-      of: barFinder,
+      of: find.byKey(const ValueKey('listing_search_actions_pill')),
       matching: find.byKey(const ValueKey('listing_search_clear_button')),
     ),
     findsOneWidget,
@@ -750,134 +761,137 @@ void main() {
     );
   });
 
-  group('M3a Group 2 — SearchBar allowlist & 40x40 sizing (all 15 screens)', () {
-    testWidgets(
-      'all 15 M3a listing screens keep only Clear/Refresh in SearchBar at >=40x40',
-      (tester) async {
-        final deps = await _buildDeps();
-        final theme = buildAppTheme(brightness: Brightness.light);
+  group(
+    'M3a Group 2 — SearchBar allowlist & 40x40 sizing (all 15 screens)',
+    () {
+      testWidgets(
+        'all 15 M3a listing screens keep only Clear/Refresh in SearchBar at >=40x40',
+        (tester) async {
+          final deps = await _buildDeps();
+          final theme = buildAppTheme(brightness: Brightness.light);
 
-        final screens = <({String name, Widget Function() build})>[
-          (
-            name: 'SavedSearchesScreen',
-            build: () => SavedSearchesScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+          final screens = <({String name, Widget Function() build})>[
+            (
+              name: 'SavedSearchesScreen',
+              build: () => SavedSearchesScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'PostEventsScreen',
-            build: () => PostEventsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'PostEventsScreen',
+              build: () => PostEventsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'NotesScreen',
-            build: () => NotesScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'NotesScreen',
+              build: () => NotesScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'BansScreen',
-            build: () => BansScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'BansScreen',
+              build: () => BansScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'AvoidPostingsScreen',
-            build: () => AvoidPostingsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'AvoidPostingsScreen',
+              build: () => AvoidPostingsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'ModActionsScreen',
-            build: () => ModActionsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'ModActionsScreen',
+              build: () => ModActionsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'TakedownsScreen',
-            build: () => TakedownsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'TakedownsScreen',
+              build: () => TakedownsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'ArtistsScreen',
-            build: () => ArtistsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'ArtistsScreen',
+              build: () => ArtistsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'TagsScreen',
-            build: () => TagsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'TagsScreen',
+              build: () => TagsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'WikiScreen',
-            build: () => WikiScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'WikiScreen',
+              build: () => WikiScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'SetsScreen',
-            build: () => SetsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'SetsScreen',
+              build: () => SetsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'CommentsScreen',
-            build: () => CommentsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'CommentsScreen',
+              build: () => CommentsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'BlipsScreen',
-            build: () => BlipsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'BlipsScreen',
+              build: () => BlipsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'UsersScreen',
-            build: () => UsersScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'UsersScreen',
+              build: () => UsersScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-          (
-            name: 'DMailsScreen',
-            build: () => DMailsScreen(
-              accountRepository: deps.accountRepo,
-              apiClient: deps.api,
+            (
+              name: 'DMailsScreen',
+              build: () => DMailsScreen(
+                accountRepository: deps.accountRepo,
+                apiClient: deps.api,
+              ),
             ),
-          ),
-        ];
+          ];
 
-        for (final entry in screens) {
-          await _pumpWithCondition(
-            tester,
-            theme: theme,
-            size: const Size(320, 568),
-            textScaler: TextScaler.noScaling,
-            child: entry.build(),
-          );
-          await _expectSearchBarCompliant(tester, contextLabel: entry.name);
-        }
-      },
-    );
-  });
+          for (final entry in screens) {
+            await _pumpWithCondition(
+              tester,
+              theme: theme,
+              size: const Size(320, 568),
+              textScaler: TextScaler.noScaling,
+              child: entry.build(),
+            );
+            await _expectSearchBarCompliant(tester, contextLabel: entry.name);
+          }
+        },
+      );
+    },
+  );
 
   group('M3a Group 3 — {Light, Dark, AMOLED} x 320x568 x 2.0x Matrix', () {
     testWidgets(
@@ -1277,10 +1291,7 @@ void main() {
           150,
           scrollable: find.byType(Scrollable).first,
         );
-        await tester.drag(
-          find.byType(Scrollable).first,
-          const Offset(0, -220),
-        );
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -220));
         await tester.pumpAndSettle();
         await tester.tap(historyBtn);
         await tester.pumpAndSettle();

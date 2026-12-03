@@ -119,7 +119,8 @@ class _FakeStorageService implements AppStorageService {
     required String directory,
     required StoredFileEntry entry,
     required String newFileName,
-  }) async => StoredFileWriteResult(name: newFileName, location: entry.location);
+  }) async =>
+      StoredFileWriteResult(name: newFileName, location: entry.location);
 
   @override
   String describeDirectory(
@@ -158,7 +159,8 @@ E621ApiClient _createClient(_MockAdapter adapter) {
 
 Widget _wrapApp(Widget home) {
   return MaterialApp(
-    theme: buildAppTheme(brightness: Brightness.light),
+    theme: buildAppTheme(brightness: Brightness.light)
+        .copyWith(platform: TargetPlatform.linux),
     home: home,
   );
 }
@@ -376,7 +378,8 @@ void main() {
     test('handles flags, appeals, and multipart replacements', () async {
       final adapter = _MockAdapter();
       adapter.handler = (options) async {
-        if (options.method == 'POST' && options.uri.path == '/post_flags.json') {
+        if (options.method == 'POST' &&
+            options.uri.path == '/post_flags.json') {
           return _jsonResponse(_flagJson(id: 555), statusCode: 201);
         }
         if (options.uri.path == '/appeals.json') {
@@ -387,10 +390,7 @@ void main() {
         }
         if (options.method == 'POST' &&
             options.uri.path == '/post_replacements.json') {
-          return _jsonResponse({
-            'success': true,
-            'location': '/posts/4200',
-          });
+          return _jsonResponse({'success': true, 'location': '/posts/4200'});
         }
         return _jsonResponse(const <Object>[]);
       };
@@ -419,7 +419,10 @@ void main() {
       );
       expect(appeals, hasLength(1));
       expect(appeals.first.status, 'approved');
-      expect(adapter.requests.last.queryParameters['search[status]'], 'approved');
+      expect(
+        adapter.requests.last.queryParameters['search[status]'],
+        'approved',
+      );
 
       final singleAppeal = await api.fetchAppealById(
         account: account,
@@ -546,7 +549,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           adapter.requests.any(
-            (r) => r.method == 'PUT' && r.path == '/post_versions/902/undo.json',
+            (r) =>
+                r.method == 'PUT' && r.path == '/post_versions/902/undo.json',
           ),
           isTrue,
         );
@@ -557,7 +561,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           adapter.requests.any(
-            (r) => r.method == 'PUT' && r.path == '/post_versions/902/hide.json',
+            (r) =>
+                r.method == 'PUT' && r.path == '/post_versions/902/hide.json',
           ),
           isTrue,
         );
@@ -651,7 +656,9 @@ void main() {
       );
 
       // Tapping Filter opens the filter panel from the bottom in a modal sheet.
-      await tester.tap(find.byKey(const ValueKey('post_versions_filter_toggle')));
+      await tester.tap(
+        find.byKey(const ValueKey('post_versions_filter_toggle')),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byType(BottomSheet), findsOneWidget);
@@ -671,7 +678,9 @@ void main() {
         find.byKey(const ValueKey('post_versions_filter_tags_added')),
         'fox',
       );
-      await tester.tap(find.byKey(const ValueKey('post_versions_filter_apply')));
+      await tester.tap(
+        find.byKey(const ValueKey('post_versions_filter_apply')),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byType(BottomSheet), findsNothing);
@@ -702,9 +711,8 @@ void main() {
                 key: ValueKey('pv_pill_${withPostTap}_$scale'),
                 theme: buildAppTheme(brightness: Brightness.dark),
                 builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(textScaler: TextScaler.linear(scale)),
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
                   child: child!,
                 ),
                 home: PostVersionsScreen(
@@ -800,7 +808,9 @@ void main() {
         await tester.tap(
           find.byKey(const ValueKey('post_version_parent_change_960')),
         );
-        await tester.tap(find.byKey(const ValueKey('post_version_updater_960')));
+        await tester.tap(
+          find.byKey(const ValueKey('post_version_updater_960')),
+        );
         await tester.pumpAndSettle();
 
         expect(tappedTags, ['fox', 'old_tag', 'locked_tag', 'unlocked_tag']);
@@ -845,49 +855,53 @@ void main() {
   });
 
   group('PostFlagBanner, showFlagPostSheet & AppealsScreen widget tests', () {
-    testWidgets('PostFlagBanner fetches and shows exact flag reason + creator', (
-      tester,
-    ) async {
-      final adapter = _MockAdapter();
-      adapter.handler = (options) async {
-        if (options.uri.path == '/post_flags.json') {
-          return _jsonResponse([_flagJson()]);
-        }
-        return _jsonResponse(const <Object>[]);
-      };
+    testWidgets(
+      'PostFlagBanner fetches and shows exact flag reason + creator',
+      (tester) async {
+        final adapter = _MockAdapter();
+        adapter.handler = (options) async {
+          if (options.uri.path == '/post_flags.json') {
+            return _jsonResponse([_flagJson()]);
+          }
+          return _jsonResponse(const <Object>[]);
+        };
 
-      await tester.pumpWidget(
-        _wrapApp(
-          Scaffold(
-            body: Padding(
-              padding: const EdgeInsets.all(16),
-              child: PostFlagBanner(
-                apiClient: _createClient(adapter),
-                account: _signedInAccount(),
-                postId: 4200,
+        await tester.pumpWidget(
+          _wrapApp(
+            Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: PostFlagBanner(
+                  apiClient: _createClient(adapter),
+                  account: _signedInAccount(),
+                  postId: 4200,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Flagged for deletion'), findsOneWidget);
-      expect(
-        find.textContaining('Inferior version/duplicate of post #3999'),
-        findsOneWidget,
-      );
-      expect(find.text('Flagged by maple_fox'), findsOneWidget);
-      expect(
-        find.text('Note: Higher res lossless PNG already uploaded.'),
-        findsOneWidget,
-      );
-      expect(adapter.requests.single.queryParameters['search[post_id]'], 4200);
-      expect(
-        adapter.requests.single.queryParameters['search[is_resolved]'],
-        false,
-      );
-    });
+        expect(find.text('Flagged for deletion'), findsOneWidget);
+        expect(
+          find.textContaining('Inferior version/duplicate of post #3999'),
+          findsOneWidget,
+        );
+        expect(find.text('Flagged by maple_fox'), findsOneWidget);
+        expect(
+          find.text('Note: Higher res lossless PNG already uploaded.'),
+          findsOneWidget,
+        );
+        expect(
+          adapter.requests.single.queryParameters['search[post_id]'],
+          4200,
+        );
+        expect(
+          adapter.requests.single.queryParameters['search[is_resolved]'],
+          false,
+        );
+      },
+    );
 
     testWidgets(
       'showFlagPostSheet reveals Parent Post ID for Inferior/Duplicate and posts flag',
@@ -928,7 +942,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Inferior / Duplicate'), findsOneWidget);
-        expect(find.byKey(const ValueKey('flag_post_parent_id_field')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('flag_post_parent_id_field')),
+          findsNothing,
+        );
 
         // Select Inferior / Duplicate -> Parent Post ID field appears
         await tester.tap(
@@ -956,9 +973,7 @@ void main() {
         expect(parentField, findsOneWidget);
 
         // Submitting without parent ID fails validation client-side
-        await tester.tap(
-          find.byKey(const ValueKey('flag_post_submit_button')),
-        );
+        await tester.tap(find.byKey(const ValueKey('flag_post_submit_button')));
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('flag_post_error')), findsOneWidget);
         expect(adapter.requests, isEmpty);
@@ -972,9 +987,7 @@ void main() {
           scrollable: sheetScrollable,
         );
         await tester.enterText(noteField, 'Duplicate of higher res upload.');
-        await tester.tap(
-          find.byKey(const ValueKey('flag_post_submit_button')),
-        );
+        await tester.tap(find.byKey(const ValueKey('flag_post_submit_button')));
         await tester.pumpAndSettle();
 
         expect(returnedFlag?.id, 601);
@@ -990,66 +1003,64 @@ void main() {
       },
     );
 
-    testWidgets('AppealsScreen renders DText reason/response and filters by status', (
-      tester,
-    ) async {
-      final adapter = _MockAdapter();
-      adapter.handler = (options) async {
-        final status = options.queryParameters['search[status]'];
-        if (status == 'approved') {
+    testWidgets(
+      'AppealsScreen renders DText reason/response and filters by status',
+      (tester) async {
+        final adapter = _MockAdapter();
+        adapter.handler = (options) async {
+          final status = options.queryParameters['search[status]'];
+          if (status == 'approved') {
+            return _jsonResponse([
+              _appealJson(
+                id: 22,
+                status: 'approved',
+                reason: 'Artist fixed colors on this version.',
+                response: 'Approved — keeping both.',
+              ),
+            ]);
+          }
           return _jsonResponse([
-            _appealJson(
-              id: 22,
-              status: 'approved',
-              reason: 'Artist fixed colors on this version.',
-              response: 'Approved — keeping both.',
-            ),
+            _appealJson(id: 21, status: 'pending'),
+            _appealJson(id: 22, status: 'approved'),
           ]);
-        }
-        return _jsonResponse([
-          _appealJson(id: 21, status: 'pending'),
-          _appealJson(id: 22, status: 'approved'),
-        ]);
-      };
+        };
 
-      await tester.pumpWidget(
-        _wrapApp(
-          AppealsScreen(
-            apiClient: _createClient(adapter),
-            account: _signedInAccount(),
-            isJanitorPlus: true,
+        await tester.pumpWidget(
+          _wrapApp(
+            AppealsScreen(
+              apiClient: _createClient(adapter),
+              account: _signedInAccount(),
+              isJanitorPlus: true,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Appeal #21'), findsOneWidget);
-      expect(find.text('Appeal #22'), findsOneWidget);
-      expect(find.text('Staff response'), findsWidgets);
-      expect(find.byType(ListingBottomSearchDock), findsOneWidget);
-      expect(find.byType(ListingPagerBar), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(AppBar),
-          matching: find.byType(IconButton),
-        ),
-        findsNothing,
-      );
+        expect(find.text('Appeal #21'), findsOneWidget);
+        expect(find.text('Appeal #22'), findsOneWidget);
+        expect(find.text('Staff response'), findsWidgets);
+        expect(find.byType(ListingBottomSearchDock), findsOneWidget);
+        expect(find.byType(ListingPagerBar), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(IconButton),
+          ),
+          findsNothing,
+        );
 
-      await tester.tap(find.byKey(const ValueKey('appeals_filter_approved')));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('appeals_filter_approved')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Appeal #22'), findsOneWidget);
-      expect(find.text('Appeal #21'), findsNothing);
-      expect(
-        adapter.requests.last.queryParameters['search[status]'],
-        'approved',
-      );
-      expect(
-        find.textContaining('Approved — keeping both.'),
-        findsOneWidget,
-      );
-    });
+        expect(find.text('Appeal #22'), findsOneWidget);
+        expect(find.text('Appeal #21'), findsNothing);
+        expect(
+          adapter.requests.last.queryParameters['search[status]'],
+          'approved',
+        );
+        expect(find.textContaining('Approved — keeping both.'), findsOneWidget);
+      },
+    );
   });
 
   group('BeforeAfterImageSlider & PostReplacementsSheet widget tests', () {
@@ -1168,7 +1179,10 @@ void main() {
         expect(find.text('Post replacements'), findsOneWidget);
         expect(find.text('Replacement #301'), findsOneWidget);
         expect(find.text('Pending'), findsOneWidget);
-        expect(find.byKey(const ValueKey('replacement_slider_301')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('replacement_slider_301')),
+          findsOneWidget,
+        );
 
         // Switch to Submit replacement tab
         await tester.tap(find.text('Submit replacement'));

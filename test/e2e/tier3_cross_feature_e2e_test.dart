@@ -223,7 +223,7 @@ void main() {
         expect(find.text('Open Support e305'), findsOneWidget);
         await tester.tap(find.text('Open Support e305'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('GitHub Sponsors'), findsWidgets);
+        expect(find.textContaining('GitHub Sponsors'), findsNothing);
         expect(find.textContaining('Patreon'), findsWidgets);
         expect(find.textContaining('Ko-fi'), findsNothing);
       },

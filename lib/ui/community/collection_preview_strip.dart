@@ -10,6 +10,7 @@ import '../../data/posts/post_summary.dart';
 import '../post_viewer/tag_category_colors.dart';
 import '../widgets/cached_post_image.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/glow_shimmer.dart';
 
 /// Maximum number of horizontal preview thumbnails rendered per pool or set
 /// card in listing screens.
@@ -204,21 +205,15 @@ class CollectionPreviewStrip extends StatelessWidget {
           padding: EdgeInsets.zero,
           itemCount: skeletonCount,
           separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (context, index) => Container(
-            key: ValueKey('${itemKeyPrefix ?? 'collection_preview'}_skeleton_$index'),
+          itemBuilder: (context, index) => ExpressiveImageGlowPlaceholder(
+            key: ValueKey(
+              '${itemKeyPrefix ?? 'collection_preview'}_skeleton_$index',
+            ),
             width: itemWidth,
             height: itemHeight,
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.fromBorderSide(tileBorder),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.image_outlined,
-              size: 20,
-              color: colors.onSurfaceVariant.withValues(alpha: 0.5),
-            ),
+            borderRadius: BorderRadius.circular(12),
+            phaseOffset: (index * 0.12) % 1.0,
+            showBorder: true,
           ),
         ),
       );

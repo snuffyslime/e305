@@ -220,9 +220,7 @@ class _MockDiscoveryAdapter implements HttpClientAdapter {
       if (trackedBuilder != null) {
         body = trackedBuilder!(tag) ?? const <Object>[];
       } else {
-        body = {
-          (tag ?? 'fox'): defaultTracked['fox'],
-        };
+        body = {(tag ?? 'fox'): defaultTracked['fox']};
       }
     } else if (path.endsWith('/search_trends.json')) {
       body = dailyBuilder?.call(qp['day'], qp['page']) ?? defaultDaily;
@@ -342,23 +340,29 @@ void main() {
       expect(uri.queryParameters['limit'], '25');
     });
 
-    test('fetchRisingSearchTrends parses category-colored rising entries', () async {
-      final deps = await _buildDeps();
-      final account = deps.accountRepo.activeAccount!;
+    test(
+      'fetchRisingSearchTrends parses category-colored rising entries',
+      () async {
+        final deps = await _buildDeps();
+        final account = deps.accountRepo.activeAccount!;
 
-      final rising = await deps.api.fetchRisingSearchTrends(account: account);
+        final rising = await deps.api.fetchRisingSearchTrends(account: account);
 
-      expect(rising, hasLength(2));
-      expect(rising[0].name, 'red_fox');
-      expect(rising[0].prettyName, 'Red Fox');
-      expect(rising[0].postCount, 18420);
-      expect(rising[0].category, 5);
-      expect(rising[0].tagCategory, PostTagCategory.species);
-      expect(rising[0].formattedPostCount, '18.4K');
+        expect(rising, hasLength(2));
+        expect(rising[0].name, 'red_fox');
+        expect(rising[0].prettyName, 'Red Fox');
+        expect(rising[0].postCount, 18420);
+        expect(rising[0].category, 5);
+        expect(rising[0].tagCategory, PostTagCategory.species);
+        expect(rising[0].formattedPostCount, '18.4K');
 
-      expect(rising[1].tagCategory, PostTagCategory.artist);
-      expect(deps.adapter.requestedUris.single.path, '/search_trends/rising.json');
-    });
+        expect(rising[1].tagCategory, PostTagCategory.artist);
+        expect(
+          deps.adapter.requestedUris.single.path,
+          '/search_trends/rising.json',
+        );
+      },
+    );
 
     test('fetchTrackedSearchTrend parses keyed map, bare list & date map sorted ascending', () async {
       final deps = await _buildDeps();
@@ -408,84 +412,102 @@ void main() {
   });
 
   group('PopularArchiveScreen widget tests', () {
-    testWidgets('switches Day/Week/Month scales, steps dates, resets Today, and opens posts', (tester) async {
-      final deps = await _buildDeps(squareGridTiles: true);
-      final fixedToday = DateTime(2026, 11, 22);
+    testWidgets(
+      'switches Day/Week/Month scales, steps dates, resets Today, and opens posts',
+      (tester) async {
+        final deps = await _buildDeps(squareGridTiles: true);
+        final fixedToday = DateTime(2026, 11, 22);
 
-      PostSummary? openedPost;
-      List<PostSummary>? openedAllPosts;
+        PostSummary? openedPost;
+        List<PostSummary>? openedAllPosts;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: PopularArchiveScreen(
-            accountRepository: deps.accountRepo,
-            apiClient: deps.apiClient,
-            settingsRepository: deps.settingsRepo,
-            initialDate: fixedToday,
-            todayProvider: () => fixedToday,
-            onOpenPost: (post, allPosts) {
-              openedPost = post;
-              openedAllPosts = allPosts;
-            },
+        await tester.pumpWidget(
+          MaterialApp(
+            home: PopularArchiveScreen(
+              accountRepository: deps.accountRepo,
+              apiClient: deps.apiClient,
+              settingsRepository: deps.settingsRepo,
+              initialDate: fixedToday,
+              todayProvider: () => fixedToday,
+              onOpenPost: (post, allPosts) {
+                openedPost = post;
+                openedAllPosts = allPosts;
+              },
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Verify initial Day posts rendered in SliverJustifiedPostGrid with square tiles.
-      final grid = tester.widget<SliverJustifiedPostGrid>(
-        find.byType(SliverJustifiedPostGrid),
-      );
-      expect(grid.forceSquare, isTrue);
-      expect(find.byType(PostGridTile), findsNWidgets(2));
-      expect(find.text('Today · Nov 22, 2026'), findsOneWidget);
-      expect(find.byKey(const ValueKey('popular_today_button')), findsNothing);
-      expect(find.byType(ListingFloatingBottomActions), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(AppBar),
-          matching: find.byType(IconButton),
-        ),
-        findsNothing,
-      );
+        // Verify initial Day posts rendered in SliverJustifiedPostGrid with square tiles.
+        final grid = tester.widget<SliverJustifiedPostGrid>(
+          find.byType(SliverJustifiedPostGrid),
+        );
+        expect(grid.forceSquare, isTrue);
+        expect(find.byType(PostGridTile), findsNWidgets(2));
+        expect(find.text('Today · Nov 22, 2026'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('popular_today_button')),
+          findsNothing,
+        );
+        expect(find.byType(ListingFloatingBottomActions), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(IconButton),
+          ),
+          findsNothing,
+        );
 
-      // Tap a post tile -> onOpenPost invoked with post and full list.
-      await tester.tap(find.byKey(const ValueKey('popular_post_tile_1001')));
-      await tester.pump();
-      expect(openedPost?.id, 1001);
-      expect(openedAllPosts?.map((p) => p.id).toList(), [1001, 1002]);
+        // Tap a post tile -> onOpenPost invoked with post and full list.
+        await tester.tap(find.byKey(const ValueKey('popular_post_tile_1001')));
+        await tester.pump();
+        expect(openedPost?.id, 1001);
+        expect(openedAllPosts?.map((p) => p.id).toList(), [1001, 1002]);
 
-      // Step backward 1 day -> requests 2026-11-21 and reveals Today reset button.
-      await tester.tap(find.byKey(const ValueKey('popular_date_prev')));
-      await tester.pumpAndSettle();
-      expect(find.text('Nov 21, 2026'), findsOneWidget);
-      expect(find.byKey(const ValueKey('popular_today_button')), findsOneWidget);
-      // Tap Previous Day -> requests 2026-11-21.
-      Uri lastPopularUri() => deps.adapter.requestedUris
-          .where((u) => u.path == '/popular.json')
-          .last;
+        // Step backward 1 day -> requests 2026-11-21 and reveals Today reset button.
+        await tester.tap(find.byKey(const ValueKey('popular_date_prev')));
+        await tester.pumpAndSettle();
+        expect(find.text('Nov 21, 2026'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('popular_today_button')),
+          findsOneWidget,
+        );
+        // Tap Previous Day -> requests 2026-11-21.
+        Uri lastPopularUri() => deps.adapter.requestedUris
+            .where((u) => u.path == '/popular.json')
+            .last;
 
-      expect(lastPopularUri().queryParameters['date'], '2026-11-21');
+        expect(lastPopularUri().queryParameters['date'], '2026-11-21');
 
-      // Tap Today quick reset -> returns to 2026-11-22 (served immediately from cache).
-      await tester.tap(find.byKey(const ValueKey('popular_today_button')));
-      await tester.pumpAndSettle();
-      expect(find.text('Today · Nov 22, 2026'), findsOneWidget);
-      expect(find.byKey(const ValueKey('popular_post_tile_1001')), findsOneWidget);
+        // Tap Today quick reset -> returns to 2026-11-22 (served immediately from cache).
+        await tester.tap(find.byKey(const ValueKey('popular_today_button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Today · Nov 22, 2026'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('popular_post_tile_1001')),
+          findsOneWidget,
+        );
 
-      // Switch to Week scale.
-      await tester.tap(find.text('Week'));
-      await tester.pumpAndSettle();
-      expect(lastPopularUri().queryParameters['scale'], 'week');
-      expect(find.byKey(const ValueKey('popular_post_tile_2001')), findsOneWidget);
+        // Switch to Week scale.
+        await tester.tap(find.text('Week'));
+        await tester.pumpAndSettle();
+        expect(lastPopularUri().queryParameters['scale'], 'week');
+        expect(
+          find.byKey(const ValueKey('popular_post_tile_2001')),
+          findsOneWidget,
+        );
 
-      // Switch to Month scale.
-      await tester.tap(find.text('Month'));
-      await tester.pumpAndSettle();
-      expect(lastPopularUri().queryParameters['scale'], 'month');
-      expect(find.text('November 2026'), findsOneWidget);
-      expect(find.byKey(const ValueKey('popular_post_tile_3001')), findsOneWidget);
-    });
+        // Switch to Month scale.
+        await tester.tap(find.text('Month'));
+        await tester.pumpAndSettle();
+        expect(lastPopularUri().queryParameters['scale'], 'month');
+        expect(find.text('November 2026'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('popular_post_tile_3001')),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'date selector pill supports horizontal swipe left/right and respects bounds',
@@ -621,7 +643,9 @@ void main() {
         );
 
         // Tapping the card itself opens search for that tag.
-        await tester.tap(find.byKey(const ValueKey('rising_trend_card_red_fox')));
+        await tester.tap(
+          find.byKey(const ValueKey('rising_trend_card_red_fox')),
+        );
         await tester.pump();
         expect(searchedTags, ['red_fox']);
 
@@ -682,7 +706,9 @@ void main() {
         );
 
         // Tap Trend Chart icon -> opens showTagTrendChartSheet with sparkline & CTA.
-        await tester.tap(find.byKey(const ValueKey('rising_trend_chart_red_fox')));
+        await tester.tap(
+          find.byKey(const ValueKey('rising_trend_chart_red_fox')),
+        );
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('tag_trend_sparkline_paint')),
@@ -750,7 +776,11 @@ void main() {
         deps.adapter.dailyBuilder = (day, page) {
           if (page == '2') {
             return [
-              {'tag': 'dividebyezer0', 'count': 900, 'day': day ?? '2026-11-22'},
+              {
+                'tag': 'dividebyezer0',
+                'count': 900,
+                'day': day ?? '2026-11-22',
+              },
             ];
           }
           return [
@@ -758,13 +788,18 @@ void main() {
             {'tag': 'wolf', 'count': 2100, 'day': day ?? '2026-11-22'},
             {'tag': 'dragon', 'count': 1050, 'day': day ?? '2026-11-22'},
             for (var i = 4; i <= 50; i++)
-              {'tag': 'extra_tag_$i', 'count': 1000 - i, 'day': day ?? '2026-11-22'},
+              {
+                'tag': 'extra_tag_$i',
+                'count': 1000 - i,
+                'day': day ?? '2026-11-22',
+              },
           ];
         };
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark),
+            theme: buildAppTheme(brightness: Brightness.dark)
+                .copyWith(platform: TargetPlatform.linux),
             home: SearchTrendsScreen(
               accountRepository: deps.accountRepo,
               apiClient: deps.apiClient,
@@ -954,13 +989,19 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Red Fox'), findsOneWidget);
-        expect(find.byKey(const ValueKey('daily_trends_date_label')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('daily_trends_date_label')),
+          findsNothing,
+        );
 
         // Swiping horizontally across the body must NOT switch to Daily Top Searches.
         await tester.drag(find.byType(TabBarView), const Offset(-260, 0));
         await tester.pumpAndSettle();
         expect(find.text('Red Fox'), findsOneWidget);
-        expect(find.byKey(const ValueKey('daily_trends_date_label')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('daily_trends_date_label')),
+          findsNothing,
+        );
 
         // Tapping Daily Top Searches pill switches tabs.
         await tester.tap(find.byKey(const ValueKey('trends_tab_daily')));
@@ -987,63 +1028,79 @@ void main() {
   });
 
   group('showTagTrendChartSheet widget tests', () {
-    testWidgets('renders sparkline chart, peak/latest/average stats, date range, and Search CTA', (tester) async {
-      final deps = await _buildDeps();
-      final account = deps.accountRepo.activeAccount!;
-      String? searchedTag;
+    testWidgets(
+      'renders sparkline chart, peak/latest/average stats, date range, and Search CTA',
+      (tester) async {
+        final deps = await _buildDeps();
+        final account = deps.accountRepo.activeAccount!;
+        String? searchedTag;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
-                child: FilledButton(
-                  onPressed: () => showTagTrendChartSheet(
-                    context: context,
-                    apiClient: deps.apiClient,
-                    account: account,
-                    tag: 'fox',
-                    category: PostTagCategory.species,
-                    prettyName: 'Fox',
-                    onSearchTag: (tag) => searchedTag = tag,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: FilledButton(
+                    onPressed: () => showTagTrendChartSheet(
+                      context: context,
+                      apiClient: deps.apiClient,
+                      account: account,
+                      tag: 'fox',
+                      category: PostTagCategory.species,
+                      prettyName: 'Fox',
+                      onSearchTag: (tag) => searchedTag = tag,
+                    ),
+                    child: const Text('Open Chart'),
                   ),
-                  child: const Text('Open Chart'),
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('Open Chart'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Open Chart'));
+        await tester.pumpAndSettle();
 
-      // CustomPaint with TagTrendSparklinePainter rendered.
-      final customPaint = tester.widget<CustomPaint>(
-        find.byKey(const ValueKey('tag_trend_sparkline_paint')),
-      );
-      expect(customPaint.painter, isA<TagTrendSparklinePainter>());
+        // CustomPaint with TagTrendSparklinePainter rendered.
+        final customPaint = tester.widget<CustomPaint>(
+          find.byKey(const ValueKey('tag_trend_sparkline_paint')),
+        );
+        expect(customPaint.painter, isA<TagTrendSparklinePainter>());
 
-      // Verify Peak (3,000), Latest (1,800), and Average ((1200+1500+3000+2500+1800)/5 = 2,000).
-      expect(find.text('Peak'), findsOneWidget);
-      expect(find.text('3,000'), findsOneWidget);
-      expect(find.text('Latest'), findsOneWidget);
-      expect(find.text('1,800'), findsOneWidget);
-      expect(find.text('Average'), findsOneWidget);
-      expect(find.text('2,000'), findsOneWidget);
+        // Verify Peak (3,000), Latest (1,800), and Average ((1200+1500+3000+2500+1800)/5 = 2,000).
+        expect(find.text('Peak'), findsOneWidget);
+        expect(find.text('3,000'), findsOneWidget);
+        expect(find.text('Latest'), findsOneWidget);
+        expect(find.text('1,800'), findsOneWidget);
+        expect(find.text('Average'), findsOneWidget);
+        expect(find.text('2,000'), findsOneWidget);
 
-      // Date range axis labels.
-      expect(find.byKey(const ValueKey('tag_trend_axis_start')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tag_trend_axis_end')), findsOneWidget);
+        // Date range axis labels.
+        expect(
+          find.byKey(const ValueKey('tag_trend_axis_start')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('tag_trend_axis_end')),
+          findsOneWidget,
+        );
 
-      // Tap "Search this tag" CTA -> closes sheet and invokes callback.
-      await tester.tap(find.byKey(const ValueKey('tag_trend_chart_search_cta')));
-      await tester.pumpAndSettle();
-      expect(searchedTag, 'fox');
-      expect(find.byKey(const ValueKey('tag_trend_sparkline_paint')), findsNothing);
-    });
+        // Tap "Search this tag" CTA -> closes sheet and invokes callback.
+        await tester.tap(
+          find.byKey(const ValueKey('tag_trend_chart_search_cta')),
+        );
+        await tester.pumpAndSettle();
+        expect(searchedTag, 'fox');
+        expect(
+          find.byKey(const ValueKey('tag_trend_sparkline_paint')),
+          findsNothing,
+        );
+      },
+    );
 
-    testWidgets('handles empty and single-point trend histories cleanly', (tester) async {
+    testWidgets('handles empty and single-point trend histories cleanly', (
+      tester,
+    ) async {
       final deps = await _buildDeps();
       final account = deps.accountRepo.activeAccount!;
 
@@ -1079,7 +1136,9 @@ void main() {
       );
 
       // Close and test single-point history
-      await tester.tap(find.byKey(const ValueKey('tag_trend_chart_search_cta')));
+      await tester.tap(
+        find.byKey(const ValueKey('tag_trend_chart_search_cta')),
+      );
       await tester.pumpAndSettle();
 
       deps.adapter.trackedBuilder = (_) => {
@@ -1113,7 +1172,10 @@ void main() {
         final box = element.widget as FittedBox;
         if (box.fit == BoxFit.scaleDown) {
           expect(
-            find.descendant(of: find.byWidget(box), matching: find.byType(Text)),
+            find.descendant(
+              of: find.byWidget(box),
+              matching: find.byType(Text),
+            ),
             findsNothing,
             reason: '$label: FittedBox(scaleDown) wrapping Text',
           );
@@ -1133,9 +1195,10 @@ void main() {
       expect(pills, findsWidgets, reason: '$label: expected AppActionPill');
       final activePill = pills.last;
       expect(tester.getSize(activePill).height, greaterThanOrEqualTo(48.0));
-      for (final element in find
-          .descendant(of: activePill, matching: find.byType(IconButton))
-          .evaluate()) {
+      for (final element
+          in find
+              .descendant(of: activePill, matching: find.byType(IconButton))
+              .evaluate()) {
         final btn = element.widget as IconButton;
         final box = element.renderObject! as RenderBox;
         expect(btn.visualDensity, isNot(VisualDensity.compact));
@@ -1147,9 +1210,10 @@ void main() {
     void expectSearchBarAllowlist(WidgetTester tester, String label) {
       final bar = find.byType(SearchBar);
       expect(bar, findsOneWidget, reason: '$label: expected SearchBar');
-      for (final element in find
-          .descendant(of: bar, matching: find.byType(IconButton))
-          .evaluate()) {
+      for (final element
+          in find
+              .descendant(of: bar, matching: find.byType(IconButton))
+              .evaluate()) {
         final btn = element.widget as IconButton;
         expect(btn.visualDensity, isNot(VisualDensity.compact));
         final icon = btn.icon;
@@ -1157,9 +1221,10 @@ void main() {
             btn.key == const ValueKey('listing_search_menu_button') ||
             btn.tooltip == 'Open navigation menu';
         final isRefresh = icon is Icon && icon.icon == Icons.refresh_rounded;
+        final isSend = icon is Icon && icon.icon == Icons.send_rounded;
         final isClear = btn.tooltip == 'Clear search';
         expect(
-          isMenu || isRefresh || isClear,
+          isMenu || isRefresh || isSend || isClear,
           isTrue,
           reason: '$label: unexpected SearchBar IconButton ${btn.tooltip}',
         );
@@ -1186,7 +1251,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('popular_today_button')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('popular_today_button')),
+          findsOneWidget,
+        );
         expectActionPillUniform44(tester, 'PopularArchive');
 
         // 2) SearchTrendsScreen (Rising + Daily with pager)
@@ -1196,7 +1264,8 @@ void main() {
         ];
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.light),
+            theme: buildAppTheme(brightness: Brightness.light)
+                .copyWith(platform: TargetPlatform.linux),
             home: SearchTrendsScreen(
               accountRepository: deps.accountRepo,
               apiClient: deps.apiClient,
@@ -1225,7 +1294,10 @@ void main() {
         final themes = [
           ('Light', buildAppTheme(brightness: Brightness.light)),
           ('Dark', buildAppTheme(brightness: Brightness.dark)),
-          ('AMOLED', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+          (
+            'AMOLED',
+            buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          ),
         ];
 
         for (final (themeName, theme) in themes) {
@@ -1246,7 +1318,11 @@ void main() {
             ];
             deps.adapter.dailyBuilder = (_, _) => [
               for (var i = 1; i <= 50; i++)
-                {'tag': 'daily_tag_$i', 'count': 10000 - i * 50, 'day': '2026-11-22'},
+                {
+                  'tag': 'daily_tag_$i',
+                  'count': 10000 - i * 50,
+                  'day': '2026-11-22',
+                },
             ];
 
             // 1) PopularArchiveScreen (not today, populated grid)
@@ -1254,9 +1330,8 @@ void main() {
               MaterialApp(
                 theme: theme,
                 builder: (ctx, child) => MediaQuery(
-                  data: MediaQuery.of(ctx).copyWith(
-                    textScaler: TextScaler.linear(scale),
-                  ),
+                  data: MediaQuery.of(ctx)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
                   child: child!,
                 ),
                 home: PopularArchiveScreen(
@@ -1277,9 +1352,8 @@ void main() {
               MaterialApp(
                 theme: theme,
                 builder: (ctx, child) => MediaQuery(
-                  data: MediaQuery.of(ctx).copyWith(
-                    textScaler: TextScaler.linear(scale),
-                  ),
+                  data: MediaQuery.of(ctx)
+                      .copyWith(textScaler: TextScaler.linear(scale)),
                   child: child!,
                 ),
                 home: SearchTrendsScreen(
@@ -1293,7 +1367,11 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull, reason: 'Trends Rising $label');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Trends Rising $label',
+            );
             expectDesignAuditClean(tester, 'Trends Rising $label');
 
             await tester.ensureVisible(
@@ -1301,7 +1379,11 @@ void main() {
             );
             await tester.tap(find.byKey(const ValueKey('trends_tab_daily')));
             await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull, reason: 'Trends Daily $label');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Trends Daily $label',
+            );
             expectDesignAuditClean(tester, 'Trends Daily $label');
 
             // 3) showTagTrendChartSheet (loaded with Follow CTA)
@@ -1314,14 +1396,22 @@ void main() {
               );
               await tester.pumpAndSettle();
             }
-            await tester.tap(find.byKey(const ValueKey('daily_trend_chart_daily_tag_1')));
+            await tester.tap(
+              find.byKey(const ValueKey('daily_trend_chart_daily_tag_1')),
+            );
             await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull, reason: 'TrendChartSheet $label');
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'TrendChartSheet $label',
+            );
             expectDesignAuditClean(tester, 'TrendChartSheet $label');
             await tester.ensureVisible(
               find.byKey(const ValueKey('tag_trend_chart_search_cta')),
             );
-            await tester.tap(find.byKey(const ValueKey('tag_trend_chart_search_cta')));
+            await tester.tap(
+              find.byKey(const ValueKey('tag_trend_chart_search_cta')),
+            );
             await tester.pumpAndSettle();
           }
         }
@@ -1335,7 +1425,10 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+            theme: buildAppTheme(
+              brightness: Brightness.dark,
+              useAmoledDark: true,
+            ),
             home: Builder(
               builder: (context) => Scaffold(
                 body: Center(

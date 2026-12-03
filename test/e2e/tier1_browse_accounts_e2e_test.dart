@@ -110,9 +110,7 @@ void main() {
         );
         expect(searchField.controller?.text, isEmpty);
 
-        final lastReq = h.server
-            .requestsFor('/posts.json', method: 'GET')
-            .last;
+        final lastReq = h.server.requestsFor('/posts.json', method: 'GET').last;
         final tags = lastReq.queryParameters['tags'] ?? '';
         expect(tags, contains('order:score_asc'));
         expect(tags, contains('rating:s'));
@@ -122,6 +120,7 @@ void main() {
 
     testWidgets(
       'T1-A4: Keyset paging next/prev, Jump-to-page numeric, and Count matching posts',
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         await h.seedActiveAccount(host: 'https://e926.net');
@@ -212,9 +211,13 @@ void main() {
 
         // Enable 1:1 square grid tiles via Settings -> Browsing.
         await h.openSettings(tester);
-        await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+        await tester.tap(
+          find.byKey(const ValueKey('settings_category_browsing')),
+        );
         await tester.pumpAndSettle();
-        final sqSwitch = find.byKey(const ValueKey('settings_square_grid_switch'));
+        final sqSwitch = find.byKey(
+          const ValueKey('settings_square_grid_switch'),
+        );
         await tester.ensureVisible(sqSwitch);
         await tester.tap(sqSwitch);
         await tester.pumpAndSettle();
@@ -283,7 +286,9 @@ void main() {
         await h.launchApp(tester);
 
         await h.openSettings(tester);
-        await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+        await tester.tap(
+          find.byKey(const ValueKey('settings_category_browsing')),
+        );
         await tester.pumpAndSettle();
 
         final menuTile = find.text('Hamburger menu');
@@ -324,7 +329,9 @@ void main() {
         // Re-open customization and Reset.
         await tester.tap(h.findDrawerItem('settings'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+        await tester.tap(
+          find.byKey(const ValueKey('settings_category_browsing')),
+        );
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Hamburger menu'));
         await tester.tap(find.text('Hamburger menu'));
@@ -354,7 +361,9 @@ void main() {
         await h.launchApp(tester);
 
         await h.openSettings(tester);
-        await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+        await tester.tap(
+          find.byKey(const ValueKey('settings_category_browsing')),
+        );
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Hamburger menu'));
         await tester.tap(find.text('Hamburger menu'));
@@ -789,10 +798,7 @@ void main() {
           patches.single.bodyFields['user[profile_about]'],
           'Updated bio text',
         );
-        expect(
-          patches.single.bodyFields['user[enable_autocomplete]'],
-          'false',
-        );
+        expect(patches.single.bodyFields['user[enable_autocomplete]'], 'false');
       },
     );
 
@@ -831,11 +837,7 @@ void main() {
             )
             .first;
         final pending = h.findDrawerItem('pending');
-        await tester.scrollUntilVisible(
-          pending,
-          150,
-          scrollable: drawerScroll,
-        );
+        await tester.scrollUntilVisible(pending, 150, scrollable: drawerScroll);
         expect(pending, findsOneWidget);
         final modqueue = h.findDrawerItem('modqueue');
         await tester.scrollUntilVisible(
@@ -879,7 +881,7 @@ void main() {
     );
 
     testWidgets(
-      'T1-H6: staffPreviewOverride unlocks staff UI while preserving real userId, username, and hasMail',
+      'T1-H6: Staff UI is gated strictly by real server permissions while preserving userId, username, and hasMail',
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         h.server.e621.seedUser(
@@ -898,13 +900,35 @@ void main() {
           accountRepository: h.accountRepository,
           fetchPermissions: (account) =>
               h.apiClient.fetchCurrentUser(account: account),
-          staffPreviewOverride: true,
         );
         addTearDown(perms.dispose);
 
         await h.launchSearchScreen(tester, permissionsController: perms);
 
+        // Regular Member does NOT get staff moderation access.
+        expect(perms.permissions.canModerateQueue, isFalse);
+        expect(perms.permissions.userId, 42);
+        expect(perms.permissions.username, 'alice');
+        expect(perms.permissions.hasMail, isTrue);
+
+        await h.openDrawer(tester);
+        expect(h.findDrawerItem('pending'), findsNothing);
+        Navigator.of(tester.element(find.byType(NavigationDrawer))).pop();
+        await tester.pumpAndSettle();
+
+        // Promoting account to real Moderator unlocks staff UI while preserving identity & mail badge.
+        h.server.e621.seedUser(
+          id: 42,
+          username: 'alice',
+          apiKey: 'secret_key',
+          level: 70,
+          hasMail: true,
+        );
+        await tester.runAsync(() => perms.refresh());
+        await tester.pumpAndSettle();
+
         expect(perms.permissions.canModerateQueue, isTrue);
+        expect(perms.permissions.isModeratorPlus, isTrue);
         expect(perms.permissions.userId, 42);
         expect(perms.permissions.username, 'alice');
         expect(perms.permissions.hasMail, isTrue);

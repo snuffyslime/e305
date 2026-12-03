@@ -81,7 +81,9 @@ String _postJson(int id, {String ext = 'png'}) => jsonEncode({
 });
 
 void main() {
-  Future<(AccountRepository, SettingsRepository, E621ApiClient, _DynamicStubAdapter)>
+  Future<
+    (AccountRepository, SettingsRepository, E621ApiClient, _DynamicStubAdapter)
+  >
   createEnv({_DynamicStubAdapter? adapter}) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -261,81 +263,90 @@ void main() {
     controller.dispose();
   });
 
-  test('PostSearchController uses numeric paging when order: is typed in query', () async {
-    final stub = _DynamicStubAdapter()
-      ..queued.add((200, '[${_postJson(500)}, ${_postJson(490)}]'))
-      ..queued.add((200, '[${_postJson(900)}]'));
-    final (accounts, _, api, _) = await createEnv(adapter: stub);
-    final controller = PostSearchController(
-      accountRepository: accounts,
-      apiClient: api,
-      autocompleteDebounce: Duration.zero,
-    );
+  test(
+    'PostSearchController uses numeric paging when order: is typed in query',
+    () async {
+      final stub = _DynamicStubAdapter()
+        ..queued.add((200, '[${_postJson(500)}, ${_postJson(490)}]'))
+        ..queued.add((200, '[${_postJson(900)}]'));
+      final (accounts, _, api, _) = await createEnv(adapter: stub);
+      final controller = PostSearchController(
+        accountRepository: accounts,
+        apiClient: api,
+        autocompleteDebounce: Duration.zero,
+      );
 
-    await controller.submitQuery('order:favcount');
-    expect(
-      stub.requests[0].uri.queryParameters['tags'],
-      'order:favcount status:active',
-    );
-    expect(stub.requests[0].uri.queryParameters['page'], '1');
+      await controller.submitQuery('order:favcount');
+      expect(
+        stub.requests[0].uri.queryParameters['tags'],
+        'order:favcount status:active',
+      );
+      expect(stub.requests[0].uri.queryParameters['page'], '1');
 
-    await controller.nextPage();
-    expect(stub.requests[1].uri.queryParameters['page'], '2');
+      await controller.nextPage();
+      expect(stub.requests[1].uri.queryParameters['page'], '2');
 
-    controller.dispose();
-  });
+      controller.dispose();
+    },
+  );
 
-  test('PostSearchController blocks queries exceeding 40 combined tags', () async {
-    final (accounts, _, api, stub) = await createEnv();
-    final controller = PostSearchController(
-      accountRepository: accounts,
-      apiClient: api,
-      autocompleteDebounce: Duration.zero,
-    );
+  test(
+    'PostSearchController blocks queries exceeding 40 combined tags',
+    () async {
+      final (accounts, _, api, stub) = await createEnv();
+      final controller = PostSearchController(
+        accountRepository: accounts,
+        apiClient: api,
+        autocompleteDebounce: Duration.zero,
+      );
 
-    await controller.applyFilters(
-      const SearchFilters(order: 'score', ratings: {'s'}, fileTypes: {'png'}),
-    );
-    final beforeCount = stub.requests.length;
+      await controller.applyFilters(
+        const SearchFilters(order: 'score', ratings: {'s'}, fileTypes: {'png'}),
+      );
+      final beforeCount = stub.requests.length;
 
-    final thirtyEightTags = List.generate(38, (i) => 'tag$i').join(' ');
-    await controller.submitQuery(thirtyEightTags);
+      final thirtyEightTags = List.generate(38, (i) => 'tag$i').join(' ');
+      await controller.submitQuery(thirtyEightTags);
 
-    expect(stub.requests.length, beforeCount);
-    expect(controller.warningMessage, isNotNull);
-    expect(controller.warningMessage, contains('40'));
+      expect(stub.requests.length, beforeCount);
+      expect(controller.warningMessage, isNotNull);
+      expect(controller.warningMessage, contains('40'));
 
-    controller.dispose();
-  });
+      controller.dispose();
+    },
+  );
 
-  test('PostSearchController reloads latest posts when active account switches', () async {
-    final stub = _DynamicStubAdapter()
-      ..queued.add((200, '[${_postJson(10)}]'))
-      ..queued.add((200, '[${_postJson(20)}]'));
-    final (accounts, _, api, _) = await createEnv(adapter: stub);
-    final second = await accounts.saveAndActivate(host: 'e621.net');
-    final first = accounts.accounts.first;
-    await accounts.activate(first.id);
+  test(
+    'PostSearchController reloads latest posts when active account switches',
+    () async {
+      final stub = _DynamicStubAdapter()
+        ..queued.add((200, '[${_postJson(10)}]'))
+        ..queued.add((200, '[${_postJson(20)}]'));
+      final (accounts, _, api, _) = await createEnv(adapter: stub);
+      final second = await accounts.saveAndActivate(host: 'e621.net');
+      final first = accounts.accounts.first;
+      await accounts.activate(first.id);
 
-    final controller = PostSearchController(
-      accountRepository: accounts,
-      apiClient: api,
-      autocompleteDebounce: Duration.zero,
-    );
+      final controller = PostSearchController(
+        accountRepository: accounts,
+        apiClient: api,
+        autocompleteDebounce: Duration.zero,
+      );
 
-    await controller.loadInitial();
-    expect(controller.posts.single.id, 10);
-    expect(stub.requests.last.uri.host, 'e926.net');
+      await controller.loadInitial();
+      expect(controller.posts.single.id, 10);
+      expect(stub.requests.last.uri.host, 'e926.net');
 
-    await accounts.activate(second.id);
-    // Allow microtasks from account-switch reload to complete.
-    await pumpEventQueue();
+      await accounts.activate(second.id);
+      // Allow microtasks from account-switch reload to complete.
+      await pumpEventQueue();
 
-    expect(controller.posts.single.id, 20);
-    expect(stub.requests.last.uri.host, 'e621.net');
+      expect(controller.posts.single.id, 20);
+      expect(stub.requests.last.uri.host, 'e621.net');
 
-    controller.dispose();
-  });
+      controller.dispose();
+    },
+  );
 
   test('Autocomplete handles -tag negation and preserves - prefix on applySuggestion', () async {
     final stub = _DynamicStubAdapter()
@@ -368,198 +379,200 @@ void main() {
     controller.dispose();
   });
 
+  test('PostSearchController serves offline-instant cheatsheet autocomplete and typo autocorrect with zero HTTP requests', () async {
+    final stub = _DynamicStubAdapter();
+    final (accounts, _, api, _) = await createEnv(adapter: stub);
+    final controller = PostSearchController(
+      accountRepository: accounts,
+      apiClient: api,
+      autocompleteDebounce: const Duration(milliseconds: 250),
+    );
+
+    // Metatag completion resolves synchronously with zero debounce & zero network.
+    controller.onQueryInputChanged('fox order:fav', 13);
+    expect(
+      controller.suggestions.map((s) => s.name),
+      containsAllInOrder(['order:favcount', 'order:favcount_asc']),
+    );
+    expect(stub.requests, isEmpty);
+
+    // Typo autocorrect on value and key.
+    controller.onQueryInputChanged('order:favcout', 13);
+    expect(controller.suggestions.first.name, 'order:favcount');
+
+    controller.onQueryInputChanged('-ratng:e', 8);
+    expect(controller.suggestions.first.name, 'rating:e');
+    expect(controller.applySuggestion('rating:e', '-ratng:e', 8), '-rating:e ');
+
+    // 2-char exact metatag key works even before local DB sync.
+    controller.onQueryInputChanged('is', 2);
+    expect(controller.suggestions.map((s) => s.name), ['is:']);
+    expect(controller.applySuggestion('is:', 'is', 2), 'is:');
+
+    // `is:` immediately expands options without trailing space when bare key applied.
+    controller.onQueryInputChanged('is:', 3);
+    expect(controller.suggestions.map((s) => s.name), [
+      'is:parent',
+      'is:child',
+      'is:sfw',
+      'is:nsfw',
+    ]);
+    expect(stub.requests, isEmpty);
+
+    controller.dispose();
+  });
+
   test(
-    'PostSearchController serves offline-instant cheatsheet autocomplete and typo autocorrect with zero HTTP requests',
+    'PostSearchController switches between Search and Hot sections cleanly',
     () async {
-      final stub = _DynamicStubAdapter();
+      var nextId = 500;
+      final stub = _DynamicStubAdapter((options) async {
+        return ResponseBody.fromString(
+          '[${_postJson(nextId--)}]',
+          200,
+          headers: {
+            Headers.contentTypeHeader: ['application/json'],
+          },
+        );
+      });
       final (accounts, _, api, _) = await createEnv(adapter: stub);
       final controller = PostSearchController(
         accountRepository: accounts,
         apiClient: api,
-        autocompleteDebounce: const Duration(milliseconds: 250),
+        autocompleteDebounce: Duration.zero,
       );
 
-      // Metatag completion resolves synchronously with zero debounce & zero network.
-      controller.onQueryInputChanged('fox order:fav', 13);
+      await controller.loadInitial();
+      expect(controller.isHotSection, isFalse);
+      expect(stub.requests.last.uri.queryParameters['tags'], 'status:active');
+
+      await controller.setSection(SearchSection.hot);
+      expect(controller.isHotSection, isTrue);
       expect(
-        controller.suggestions.map((s) => s.name),
-        containsAllInOrder(['order:favcount', 'order:favcount_asc']),
+        stub.requests.last.uri.queryParameters['tags'],
+        'order:hot status:active',
       );
-      expect(stub.requests, isEmpty);
+      expect(stub.requests.last.uri.queryParameters['page'], '1');
 
-      // Typo autocorrect on value and key.
-      controller.onQueryInputChanged('order:favcout', 13);
-      expect(controller.suggestions.first.name, 'order:favcount');
-
-      controller.onQueryInputChanged('-ratng:e', 8);
-      expect(controller.suggestions.first.name, 'rating:e');
+      await controller.nextPage();
+      expect(stub.requests.last.uri.queryParameters['page'], '2');
       expect(
-        controller.applySuggestion('rating:e', '-ratng:e', 8),
-        '-rating:e ',
+        stub.requests.last.uri.queryParameters['tags'],
+        'order:hot status:active',
       );
 
-      // 2-char exact metatag key works even before local DB sync.
-      controller.onQueryInputChanged('is', 2);
-      expect(controller.suggestions.map((s) => s.name), ['is:']);
-      expect(
-        controller.applySuggestion('is:', 'is', 2),
-        'is:',
-      );
-
-      // `is:` immediately expands options without trailing space when bare key applied.
-      controller.onQueryInputChanged('is:', 3);
-      expect(
-        controller.suggestions.map((s) => s.name),
-        ['is:parent', 'is:child', 'is:sfw', 'is:nsfw'],
-      );
-      expect(stub.requests, isEmpty);
+      await controller.setSection(SearchSection.search);
+      expect(controller.isHotSection, isFalse);
+      expect(stub.requests.last.uri.queryParameters['tags'], 'status:active');
+      expect(stub.requests.last.uri.queryParameters['page'], '1');
 
       controller.dispose();
     },
   );
 
-  test('PostSearchController switches between Search and Hot sections cleanly', () async {
-    var nextId = 500;
-    final stub = _DynamicStubAdapter((options) async {
-      return ResponseBody.fromString(
-        '[${_postJson(nextId--)}]',
-        200,
-        headers: {
-          Headers.contentTypeHeader: ['application/json'],
-        },
+  testWidgets(
+    'FiltersSheet navigates Sort Order menu with sub-group chips and resets',
+    (tester) async {
+      SearchFilters? applied;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    applied = await showFiltersSheet(
+                      context: context,
+                      initialFilters: const SearchFilters(),
+                    );
+                  },
+                  child: const Text('Filters'),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
-    });
-    final (accounts, _, api, _) = await createEnv(adapter: stub);
-    final controller = PostSearchController(
-      accountRepository: accounts,
-      apiClient: api,
-      autocompleteDebounce: Duration.zero,
-    );
 
-    await controller.loadInitial();
-    expect(controller.isHotSection, isFalse);
-    expect(stub.requests.last.uri.queryParameters['tags'], 'status:active');
+      await tester.tap(find.text('Filters'));
+      await tester.pumpAndSettle();
 
-    await controller.setSection(SearchSection.hot);
-    expect(controller.isHotSection, isTrue);
-    expect(
-      stub.requests.last.uri.queryParameters['tags'],
-      'order:hot status:active',
-    );
-    expect(stub.requests.last.uri.queryParameters['page'], '1');
+      // Sort Order, Rating, and File Type are directly inline; extended sorts
+      // (such as Recently updated) and advanced categories stay hidden until expanded.
+      expect(find.text('Sort Order'), findsOneWidget);
+      expect(find.text('Rating'), findsOneWidget);
+      expect(find.text('File Type'), findsOneWidget);
+      expect(find.text('Oldest ↑'), findsNothing);
+      expect(find.text('Recently updated'), findsNothing);
+      expect(find.text('Post Status'), findsNothing);
+      expect(find.text('Date'), findsNothing);
 
-    await controller.nextPage();
-    expect(stub.requests.last.uri.queryParameters['page'], '2');
-    expect(
-      stub.requests.last.uri.queryParameters['tags'],
-      'order:hot status:active',
-    );
+      // Expand extended sort order chips inline and toggle Score ↓ -> Score ↑.
+      final moreSortChip = find.byKey(
+        const ValueKey('filter_order_toggle_more'),
+      );
+      await tester.ensureVisible(moreSortChip);
+      await tester.tap(moreSortChip);
+      await tester.pumpAndSettle();
 
-    await controller.setSection(SearchSection.search);
-    expect(controller.isHotSection, isFalse);
-    expect(stub.requests.last.uri.queryParameters['tags'], 'status:active');
-    expect(stub.requests.last.uri.queryParameters['page'], '1');
+      expect(find.text('Recently updated'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('filter_order_score_asc')),
+        findsNothing,
+      );
+      final scoreChip = find.byKey(const ValueKey('filter_order_score'));
+      await tester.ensureVisible(scoreChip);
+      await tester.tap(scoreChip);
+      await tester.pump();
+      expect(tester.widget<ChoiceChip>(scoreChip).selected, isTrue);
+      expect(find.text('Score ↓'), findsAtLeastNWidgets(1));
 
-    controller.dispose();
-  });
+      await tester.tap(scoreChip);
+      await tester.pump();
+      expect(tester.widget<ChoiceChip>(scoreChip).selected, isTrue);
+      expect(find.text('Score ↑'), findsAtLeastNWidgets(1));
 
-  testWidgets('FiltersSheet navigates Sort Order menu with sub-group chips and resets', (
-    tester,
-  ) async {
-    SearchFilters? applied;
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(applied?.order, 'score_asc');
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(brightness: Brightness.light),
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => Center(
-              child: ElevatedButton(
-                onPressed: () async {
-                  applied = await showFiltersSheet(
-                    context: context,
-                    initialFilters: const SearchFilters(),
-                  );
-                },
-                child: const Text('Filters'),
+      // Re-open with applied ascending quick sort: Score ↑ stays on the quick
+      // chip without forcing More… open, and Reset all clears it.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    applied = await showFiltersSheet(
+                      context: context,
+                      initialFilters: const SearchFilters(order: 'score_asc'),
+                    );
+                  },
+                  child: const Text('Filters'),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Filters'));
+      await tester.pumpAndSettle();
 
-    // Sort Order, Rating, and File Type are directly inline; extended sorts
-    // (such as Recently updated) and advanced categories stay hidden until expanded.
-    expect(find.text('Sort Order'), findsOneWidget);
-    expect(find.text('Rating'), findsOneWidget);
-    expect(find.text('File Type'), findsOneWidget);
-    expect(find.text('Oldest ↑'), findsNothing);
-    expect(find.text('Recently updated'), findsNothing);
-    expect(find.text('Post Status'), findsNothing);
-    expect(find.text('Date'), findsNothing);
-
-    // Expand extended sort order chips inline and toggle Score ↓ -> Score ↑.
-    final moreSortChip = find.byKey(const ValueKey('filter_order_toggle_more'));
-    await tester.ensureVisible(moreSortChip);
-    await tester.tap(moreSortChip);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Recently updated'), findsOneWidget);
-    expect(find.byKey(const ValueKey('filter_order_score_asc')), findsNothing);
-    final scoreChip = find.byKey(const ValueKey('filter_order_score'));
-    await tester.ensureVisible(scoreChip);
-    await tester.tap(scoreChip);
-    await tester.pump();
-    expect(tester.widget<ChoiceChip>(scoreChip).selected, isTrue);
-    expect(find.text('Score ↓'), findsAtLeastNWidgets(1));
-
-    await tester.tap(scoreChip);
-    await tester.pump();
-    expect(tester.widget<ChoiceChip>(scoreChip).selected, isTrue);
-    expect(find.text('Score ↑'), findsAtLeastNWidgets(1));
-
-    await tester.tap(find.text('Apply'));
-    await tester.pumpAndSettle();
-    expect(applied?.order, 'score_asc');
-
-    // Re-open with applied ascending quick sort: Score ↑ stays on the quick
-    // chip without forcing More… open, and Reset all clears it.
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(brightness: Brightness.light),
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => Center(
-              child: ElevatedButton(
-                onPressed: () async {
-                  applied = await showFiltersSheet(
-                    context: context,
-                    initialFilters: const SearchFilters(order: 'score_asc'),
-                  );
-                },
-                child: const Text('Filters'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    await tester.tap(find.text('Filters'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Score ↑'), findsAtLeastNWidgets(1));
-    expect(find.text('Recently updated'), findsNothing);
-    await tester.tap(find.text('Reset all'));
-    await tester.pump();
-    await tester.tap(find.text('Apply'));
-    await tester.pumpAndSettle();
-    expect(applied?.activeCount, 0);
-  });
+      expect(find.text('Score ↑'), findsAtLeastNWidgets(1));
+      expect(find.text('Recently updated'), findsNothing);
+      await tester.tap(find.text('Reset all'));
+      await tester.pump();
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(applied?.activeCount, 0);
+    },
+  );
 
   testWidgets(
     'FiltersSheet shows Rating & File Type inline, reveals Post Status on swipe-up, and returns to Filters on system back',
@@ -662,88 +675,90 @@ void main() {
       expect(find.text('Post Status'), findsOneWidget);
       expect(find.text('Apply'), findsOneWidget);
 
-    await tester.tap(find.text('Apply'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
 
-    expect(applied?.ratings, {'s', 'q'});
-    expect(applied?.fileTypes, {'mp4', 'webm'});
-    expect(applied?.statuses, {'pending', 'flagged'});
-  });
+      expect(applied?.ratings, {'s', 'q'});
+      expect(applied?.fileTypes, {'mp4', 'webm'});
+      expect(applied?.statuses, {'pending', 'flagged'});
+    },
+  );
 
-  testWidgets('PostGridTile uses natural clamped aspect ratio with User-Agent and handles null/swf safely', (
-    tester,
-  ) async {
-    const postWithImage = PostSummary(
-      id: 1,
-      fileExt: 'webm',
-      width: 1920,
-      height: 1080,
-      duration: 15,
-      previewUrl: 'https://static1.e926.net/p/1.jpg',
-      previewWebp: 'https://static1.e926.net/p/1.webp',
-      sampleUrl: null,
-      fileUrl: null,
-      score: 42,
-      favCount: 9,
-      isFavorited: true,
-      rating: 's',
-    );
-    const extremeTallPost = PostSummary(
-      id: 2,
-      fileExt: 'swf',
-      width: 400,
-      height: 3000,
-      duration: null,
-      previewUrl: null,
-      previewWebp: null,
-      sampleUrl: null,
-      fileUrl: null,
-      score: 0,
-      favCount: 0,
-      isFavorited: false,
-      rating: 'q',
-    );
+  testWidgets(
+    'PostGridTile uses natural clamped aspect ratio with User-Agent and handles null/swf safely',
+    (tester) async {
+      const postWithImage = PostSummary(
+        id: 1,
+        fileExt: 'webm',
+        width: 1920,
+        height: 1080,
+        duration: 15,
+        previewUrl: 'https://static1.e926.net/p/1.jpg',
+        previewWebp: 'https://static1.e926.net/p/1.webp',
+        sampleUrl: null,
+        fileUrl: null,
+        score: 42,
+        favCount: 9,
+        isFavorited: true,
+        rating: 's',
+      );
+      const extremeTallPost = PostSummary(
+        id: 2,
+        fileExt: 'swf',
+        width: 400,
+        height: 3000,
+        duration: null,
+        previewUrl: null,
+        previewWebp: null,
+        sampleUrl: null,
+        fileUrl: null,
+        score: 0,
+        favCount: 0,
+        isFavorited: false,
+        rating: 'q',
+      );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(brightness: Brightness.light),
-        home: Scaffold(
-          body: Row(
-            children: [
-              SizedBox(
-                width: 180,
-                child: PostGridTile(post: postWithImage, onTap: () {}),
-              ),
-              SizedBox(
-                width: 180,
-                child: PostGridTile(post: extremeTallPost, onTap: () {}),
-              ),
-            ],
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: Row(
+              children: [
+                SizedBox(
+                  width: 180,
+                  child: PostGridTile(post: postWithImage, onTap: () {}),
+                ),
+                SizedBox(
+                  width: 180,
+                  child: PostGridTile(post: extremeTallPost, onTap: () {}),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    final aspectRatios = tester
-        .widgetList<AspectRatio>(find.byType(AspectRatio))
-        .toList();
-    expect(aspectRatios[0].aspectRatio, closeTo(16 / 9, 0.001));
-    expect(aspectRatios[1].aspectRatio, closeTo(1 / 3, 0.001));
+      final aspectRatios = tester
+          .widgetList<AspectRatio>(find.byType(AspectRatio))
+          .toList();
+      expect(aspectRatios[0].aspectRatio, closeTo(16 / 9, 0.001));
+      expect(aspectRatios[1].aspectRatio, closeTo(1 / 3, 0.001));
 
-    final card = tester.widget<Card>(find.byType(Card).first);
-    expect(
-      card.shape,
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-    );
+      final card = tester.widget<Card>(find.byType(Card).first);
+      expect(
+        card.shape,
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      );
 
-    final image = tester.widget<Image>(find.byType(Image));
-    expect(image.fit, BoxFit.cover);
-    expect(image.alignment, Alignment.center);
-    final provider = image.image as CachedPostImageProvider;
-    expect(provider.headers['User-Agent'], E621ApiClient.userAgent);
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(image.fit, BoxFit.cover);
+      expect(image.alignment, Alignment.center);
+      final provider = image.image as CachedPostImageProvider;
+      expect(provider.headers['User-Agent'], E621ApiClient.userAgent);
 
-    expect(find.byIcon(Icons.extension_outlined), findsOneWidget);
-  });
+      expect(find.byIcon(Icons.extension_outlined), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'SettingsSheet updates Grid Splits, Grid/Viewer Resolutions, and Dynamic Color toggle',
@@ -772,7 +787,9 @@ void main() {
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_browsing')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, '3'));
       await tester.pumpAndSettle();
@@ -820,7 +837,9 @@ void main() {
       // Posts per page presets scaled to e621's 320 API limit + custom dialog (in Browsing).
       await tester.tap(find.byKey(const ValueKey('settings_back_button')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('settings_category_browsing')));
+      await tester.tap(
+        find.byKey(const ValueKey('settings_category_browsing')),
+      );
       await tester.pumpAndSettle();
       final preset160 = find.byKey(const ValueKey('posts_per_page_160'));
       await tester.ensureVisible(preset160);
@@ -844,155 +863,149 @@ void main() {
     },
   );
 
-  test(
-    'computeJustifiedGridLayout fills rows edge-to-edge with zero holes, preserves order and aspect ratios',
-    () {
-      PostSummary makePost(int id, int w, int h) => PostSummary(
-        id: id,
+  test('computeJustifiedGridLayout fills rows edge-to-edge with zero holes, preserves order and aspect ratios', () {
+    PostSummary makePost(int id, int w, int h) => PostSummary(
+      id: id,
+      fileExt: 'png',
+      width: w,
+      height: h,
+      duration: null,
+      previewUrl: null,
+      previewWebp: null,
+      sampleUrl: null,
+      fileUrl: null,
+      score: 10,
+      favCount: 2,
+      isFavorited: false,
+      rating: 's',
+    );
+
+    final posts = [
+      makePost(1, 900, 1200), // 3:4 portrait (0.75)
+      makePost(2, 1920, 1080), // 16:9 wide (1.778)
+      makePost(3, 1000, 1000), // 1:1 square (1.0)
+      makePost(4, 1200, 900), // 4:3 landscape (1.333)
+      makePost(5, 1920, 1080), // 16:9 wide (1.778)
+      makePost(6, 800, 1200), // 2:3 portrait (0.667)
+    ];
+
+    const width = 400.0;
+    const gap = 3.0;
+    final layout = computeJustifiedGridLayout(
+      posts: posts,
+      crossAxisCount: 2,
+      crossAxisExtent: width,
+      mainAxisSpacing: gap,
+      crossAxisSpacing: gap,
+    );
+
+    // Strict chronological order preserved.
+    expect(layout.items.map((e) => e.post.id).toList(), [1, 2, 3, 4, 5, 6]);
+
+    // Group tiles by rowIndex and verify every row is flush edge-to-edge with exact spacing
+    // and every tile preserves its natural aspect ratio.
+    final byRow = <int, List<PlacedJustifiedTile>>{};
+    for (final tile in layout.items) {
+      byRow.putIfAbsent(tile.rowIndex, () => []).add(tile);
+    }
+
+    var expectedTop = 0.0;
+    for (var rowIdx = 0; rowIdx < byRow.length; rowIdx++) {
+      final row = byRow[rowIdx]!;
+      final rowHeight = row.first.geometry.mainAxisExtent;
+      var expectedLeft = 0.0;
+
+      for (final tile in row) {
+        expect(tile.geometry.scrollOffset, closeTo(expectedTop, 0.01));
+        expect(tile.geometry.mainAxisExtent, closeTo(rowHeight, 0.01));
+        expect(tile.geometry.crossAxisOffset, closeTo(expectedLeft, 0.01));
+
+        final actualRatio =
+            tile.geometry.crossAxisExtent / tile.geometry.mainAxisExtent;
+        expect(actualRatio, closeTo(tile.post.displayAspectRatio, 0.02));
+        expectedLeft += tile.geometry.crossAxisExtent + gap;
+      }
+
+      // Right edge of every full row hits exact container width (0 blank gap).
+      final rightEdge =
+          row.last.geometry.crossAxisOffset + row.last.geometry.crossAxisExtent;
+      expect(rightEdge, closeTo(width, 0.05));
+
+      expectedTop += rowHeight + gap;
+    }
+
+    expect(layout.maxScrollOffset, closeTo(expectedTop - gap, 0.05));
+
+    // Single-column split (1) places strictly one full-width tile per row.
+    final singleCol = computeJustifiedGridLayout(
+      posts: posts,
+      crossAxisCount: 1,
+      crossAxisExtent: width,
+      mainAxisSpacing: gap,
+      crossAxisSpacing: gap,
+    );
+    expect(singleCol.items, hasLength(posts.length));
+    for (var idx = 0; idx < singleCol.items.length; idx++) {
+      final item = singleCol.items[idx];
+      expect(item.rowIndex, idx);
+      expect(item.geometry.crossAxisOffset, 0);
+      expect(item.geometry.crossAxisExtent, closeTo(width, 0.01));
+    }
+  });
+
+  test('PostSearchController.updatePost syncs score/fav live and searchTagFromViewer switches out of Hot', () async {
+    final (accounts, _, api, stub) = await createEnv();
+    stub.queued
+      ..add((200, '[${_postJson(10)}]'))
+      ..add((200, '[${_postJson(20)}]'))
+      ..add((200, '[${_postJson(30)}]'));
+
+    final controller = PostSearchController(
+      accountRepository: accounts,
+      apiClient: api,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.loadInitial();
+    expect(controller.posts.single.score, 20);
+    expect(controller.posts.single.favCount, 5);
+
+    var notified = 0;
+    controller.addListener(() => notified++);
+
+    controller.updatePost(
+      const PostSummary(
+        id: 10,
         fileExt: 'png',
-        width: w,
-        height: h,
+        width: 1600,
+        height: 900,
         duration: null,
         previewUrl: null,
         previewWebp: null,
         sampleUrl: null,
         fileUrl: null,
-        score: 10,
-        favCount: 2,
-        isFavorited: false,
+        score: 99,
+        favCount: 42,
+        isFavorited: true,
         rating: 's',
-      );
+      ),
+    );
+    expect(notified, 1);
+    expect(controller.posts.single.score, 99);
+    expect(controller.posts.single.favCount, 42);
+    expect(controller.posts.single.isFavorited, isTrue);
 
-      final posts = [
-        makePost(1, 900, 1200), // 3:4 portrait (0.75)
-        makePost(2, 1920, 1080), // 16:9 wide (1.778)
-        makePost(3, 1000, 1000), // 1:1 square (1.0)
-        makePost(4, 1200, 900), // 4:3 landscape (1.333)
-        makePost(5, 1920, 1080), // 16:9 wide (1.778)
-        makePost(6, 800, 1200), // 2:3 portrait (0.667)
-      ];
+    await controller.setSection(SearchSection.hot);
+    expect(controller.isHotSection, isTrue);
 
-      const width = 400.0;
-      const gap = 3.0;
-      final layout = computeJustifiedGridLayout(
-        posts: posts,
-        crossAxisCount: 2,
-        crossAxisExtent: width,
-        mainAxisSpacing: gap,
-        crossAxisSpacing: gap,
-      );
-
-      // Strict chronological order preserved.
-      expect(layout.items.map((e) => e.post.id).toList(), [1, 2, 3, 4, 5, 6]);
-
-      // Group tiles by rowIndex and verify every row is flush edge-to-edge with exact spacing
-      // and every tile preserves its natural aspect ratio.
-      final byRow = <int, List<PlacedJustifiedTile>>{};
-      for (final tile in layout.items) {
-        byRow.putIfAbsent(tile.rowIndex, () => []).add(tile);
-      }
-
-      var expectedTop = 0.0;
-      for (var rowIdx = 0; rowIdx < byRow.length; rowIdx++) {
-        final row = byRow[rowIdx]!;
-        final rowHeight = row.first.geometry.mainAxisExtent;
-        var expectedLeft = 0.0;
-
-        for (final tile in row) {
-          expect(tile.geometry.scrollOffset, closeTo(expectedTop, 0.01));
-          expect(tile.geometry.mainAxisExtent, closeTo(rowHeight, 0.01));
-          expect(tile.geometry.crossAxisOffset, closeTo(expectedLeft, 0.01));
-
-          final actualRatio =
-              tile.geometry.crossAxisExtent / tile.geometry.mainAxisExtent;
-          expect(actualRatio, closeTo(tile.post.displayAspectRatio, 0.02));
-          expectedLeft += tile.geometry.crossAxisExtent + gap;
-        }
-
-        // Right edge of every full row hits exact container width (0 blank gap).
-        final rightEdge =
-            row.last.geometry.crossAxisOffset + row.last.geometry.crossAxisExtent;
-        expect(rightEdge, closeTo(width, 0.05));
-
-        expectedTop += rowHeight + gap;
-      }
-
-      expect(layout.maxScrollOffset, closeTo(expectedTop - gap, 0.05));
-
-      // Single-column split (1) places strictly one full-width tile per row.
-      final singleCol = computeJustifiedGridLayout(
-        posts: posts,
-        crossAxisCount: 1,
-        crossAxisExtent: width,
-        mainAxisSpacing: gap,
-        crossAxisSpacing: gap,
-      );
-      expect(singleCol.items, hasLength(posts.length));
-      for (var idx = 0; idx < singleCol.items.length; idx++) {
-        final item = singleCol.items[idx];
-        expect(item.rowIndex, idx);
-        expect(item.geometry.crossAxisOffset, 0);
-        expect(item.geometry.crossAxisExtent, closeTo(width, 0.01));
-      }
-    },
-  );
-
-  test(
-    'PostSearchController.updatePost syncs score/fav live and searchTagFromViewer switches out of Hot',
-    () async {
-      final (accounts, _, api, stub) = await createEnv();
-      stub.queued
-        ..add((200, '[${_postJson(10)}]'))
-        ..add((200, '[${_postJson(20)}]'))
-        ..add((200, '[${_postJson(30)}]'));
-
-      final controller = PostSearchController(
-        accountRepository: accounts,
-        apiClient: api,
-      );
-      addTearDown(controller.dispose);
-
-      await controller.loadInitial();
-      expect(controller.posts.single.score, 20);
-      expect(controller.posts.single.favCount, 5);
-
-      var notified = 0;
-      controller.addListener(() => notified++);
-
-      controller.updatePost(
-        const PostSummary(
-          id: 10,
-          fileExt: 'png',
-          width: 1600,
-          height: 900,
-          duration: null,
-          previewUrl: null,
-          previewWebp: null,
-          sampleUrl: null,
-          fileUrl: null,
-          score: 99,
-          favCount: 42,
-          isFavorited: true,
-          rating: 's',
-        ),
-      );
-      expect(notified, 1);
-      expect(controller.posts.single.score, 99);
-      expect(controller.posts.single.favCount, 42);
-      expect(controller.posts.single.isFavorited, isTrue);
-
-      await controller.setSection(SearchSection.hot);
-      expect(controller.isHotSection, isTrue);
-
-      await controller.searchTagFromViewer('cool_artist');
-      expect(controller.isHotSection, isFalse);
-      expect(controller.rawQuery, 'cool_artist');
-      expect(
-        stub.requests.last.queryParameters['tags'],
-        'cool_artist status:active',
-      );
-    },
-  );
+    await controller.searchTagFromViewer('cool_artist');
+    expect(controller.isHotSection, isFalse);
+    expect(controller.rawQuery, 'cool_artist');
+    expect(
+      stub.requests.last.queryParameters['tags'],
+      'cool_artist status:active',
+    );
+  });
 
   testWidgets(
     'SearchScreen opens PostViewerScreen, syncs favorites to grid, and searches tapped tags',
@@ -1062,7 +1075,12 @@ void main() {
               'post': {
                 'id': 501,
                 'rating': 's',
-                'file': {'width': 1200, 'height': 900, 'ext': 'png', 'size': 50000},
+                'file': {
+                  'width': 1200,
+                  'height': 900,
+                  'ext': 'png',
+                  'size': 50000,
+                },
                 'score': {'up': 10, 'down': 0, 'total': 10},
                 'fav_count': 8,
                 'is_favorited': true,
@@ -1093,7 +1111,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildAppTheme(brightness: Brightness.dark),
+          theme: buildAppTheme(brightness: Brightness.dark)
+              .copyWith(platform: TargetPlatform.linux),
           home: SearchScreen(
             accountRepository: accounts,
             settingsRepository: settings,
@@ -1149,43 +1168,40 @@ void main() {
     },
   );
 
-  test(
-    'PostSearchController Pending and Modqueue sections inject status metatags and searchTagFromViewer resets to Search',
-    () async {
-      var nextId = 900;
-      final stub = _DynamicStubAdapter((options) async {
-        return ResponseBody.fromString(
-          '[${_postJson(nextId--)}]',
-          200,
-          headers: {
-            Headers.contentTypeHeader: ['application/json'],
-          },
-        );
-      });
-      final (accounts, _, api, _) = await createEnv(adapter: stub);
-      final controller = PostSearchController(
-        accountRepository: accounts,
-        apiClient: api,
-        autocompleteDebounce: Duration.zero,
+  test('PostSearchController Pending and Modqueue sections inject status metatags and searchTagFromViewer resets to Search', () async {
+    var nextId = 900;
+    final stub = _DynamicStubAdapter((options) async {
+      return ResponseBody.fromString(
+        '[${_postJson(nextId--)}]',
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
       );
-      addTearDown(controller.dispose);
+    });
+    final (accounts, _, api, _) = await createEnv(adapter: stub);
+    final controller = PostSearchController(
+      accountRepository: accounts,
+      apiClient: api,
+      autocompleteDebounce: Duration.zero,
+    );
+    addTearDown(controller.dispose);
 
-      await controller.setSection(SearchSection.pending);
-      expect(controller.section, SearchSection.pending);
-      expect(stub.requests.last.uri.queryParameters['tags'], 'status:pending');
+    await controller.setSection(SearchSection.pending);
+    expect(controller.section, SearchSection.pending);
+    expect(stub.requests.last.uri.queryParameters['tags'], 'status:pending');
 
-      await controller.setSection(SearchSection.modqueue);
-      expect(controller.section, SearchSection.modqueue);
-      expect(stub.requests.last.uri.queryParameters['tags'], 'status:modqueue');
+    await controller.setSection(SearchSection.modqueue);
+    expect(controller.section, SearchSection.modqueue);
+    expect(stub.requests.last.uri.queryParameters['tags'], 'status:modqueue');
 
-      await controller.searchTagFromViewer('blue_sky');
-      expect(controller.section, SearchSection.search);
-      expect(
-        stub.requests.last.uri.queryParameters['tags'],
-        'blue_sky status:active',
-      );
-    },
-  );
+    await controller.searchTagFromViewer('blue_sky');
+    expect(controller.section, SearchSection.search);
+    expect(
+      stub.requests.last.uri.queryParameters['tags'],
+      'blue_sky status:active',
+    );
+  });
 
   testWidgets(
     'SearchScreen drawer hides Staff section for Member and shows Pending Posts & Modqueue for Approvers/Staff',
@@ -1384,25 +1400,24 @@ void main() {
           File(savePath).writeAsBytesSync(gzip.encode(utf8.encode('')));
           onProgress(100, 100);
         },
-        buildDatabase: ({
-          required tagsGzPath,
-          aliasesGzPath,
-          implicationsGzPath,
-          required outputDbPath,
-        }) async {
-          final db = sqlite.sqlite3.open(outputDbPath);
-          db.execute(
-            'CREATE TABLE tags (name TEXT PRIMARY KEY, category INTEGER, post_count INTEGER) WITHOUT ROWID;',
-          );
-          db.execute(
-            'CREATE TABLE tag_aliases (antecedent TEXT PRIMARY KEY, consequent TEXT) WITHOUT ROWID;',
-          );
-          db.execute(
-            "INSERT INTO tags VALUES ('fox', 5, 50000);",
-          );
-          db.dispose();
-          return const TagBuildSummary(tagCount: 1, aliasCount: 0);
-        },
+        buildDatabase:
+            ({
+              required tagsGzPath,
+              aliasesGzPath,
+              implicationsGzPath,
+              required outputDbPath,
+            }) async {
+              final db = sqlite.sqlite3.open(outputDbPath);
+              db.execute(
+                'CREATE TABLE tags (name TEXT PRIMARY KEY, category INTEGER, post_count INTEGER) WITHOUT ROWID;',
+              );
+              db.execute(
+                'CREATE TABLE tag_aliases (antecedent TEXT PRIMARY KEY, consequent TEXT) WITHOUT ROWID;',
+              );
+              db.execute("INSERT INTO tags VALUES ('fox', 5, 50000);");
+              db.dispose();
+              return const TagBuildSummary(tagCount: 1, aliasCount: 0);
+            },
       );
       addTearDown(tagDbRepo.dispose);
       await tagDbRepo.initialize();
@@ -1486,7 +1501,8 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildAppTheme(brightness: Brightness.dark),
+          theme: buildAppTheme(brightness: Brightness.dark)
+              .copyWith(platform: TargetPlatform.linux),
           home: SearchScreen(
             accountRepository: accounts,
             settingsRepository: settings,
@@ -1929,97 +1945,91 @@ void main() {
     },
   );
 
-  test(
-    'Favorites section queries posts.json?tags=fav:<username> on e926.net for full safe pages and favorites.json on e621.net',
-    () async {
-      final stub = _DynamicStubAdapter((options) async {
-        final postsJson = List.generate(25, (i) => _postJson(5000 + i)).join(',');
-        return ResponseBody.fromString(
-          '[$postsJson]',
-          200,
-          headers: {
-            Headers.contentTypeHeader: ['application/json'],
-          },
-        );
-      });
-
-      // 1. e926.net signed-in user: queries /posts.json?tags=fav:alice for full safe pages.
-      final (e926Accounts, e926Settings, e926Api, _) = await createEnv(
-        adapter: stub,
+  test('Favorites section queries posts.json?tags=fav:<username> on e926.net for full safe pages and favorites.json on e621.net', () async {
+    final stub = _DynamicStubAdapter((options) async {
+      final postsJson = List.generate(25, (i) => _postJson(5000 + i)).join(',');
+      return ResponseBody.fromString(
+        '[$postsJson]',
+        200,
+        headers: {
+          Headers.contentTypeHeader: ['application/json'],
+        },
       );
-      await e926Accounts.saveAndActivate(
-        host: 'e926.net',
-        username: 'alice',
-        apiKey: 'secret_key',
-      );
-      final e926Controller = PostSearchController(
-        accountRepository: e926Accounts,
-        apiClient: e926Api,
-        pageSize: 25,
-      );
-      addTearDown(e926Controller.dispose);
-      addTearDown(e926Settings.dispose);
+    });
 
-      await e926Controller.setSection(SearchSection.favorites);
-      expect(stub.requests.last.uri.path, '/posts.json');
-      expect(
-        stub.requests.last.uri.queryParameters['tags'],
-        'fav:alice status:active',
-      );
-      expect(stub.requests.last.uri.queryParameters['limit'], '25');
-      expect(e926Controller.posts.length, 25);
-      expect(e926Controller.posts.every((p) => p.isFavorited), isTrue);
+    // 1. e926.net signed-in user: queries /posts.json?tags=fav:alice for full safe pages.
+    final (e926Accounts, e926Settings, e926Api, _) = await createEnv(
+      adapter: stub,
+    );
+    await e926Accounts.saveAndActivate(
+      host: 'e926.net',
+      username: 'alice',
+      apiKey: 'secret_key',
+    );
+    final e926Controller = PostSearchController(
+      accountRepository: e926Accounts,
+      apiClient: e926Api,
+      pageSize: 25,
+    );
+    addTearDown(e926Controller.dispose);
+    addTearDown(e926Settings.dispose);
 
-      // 2. e621.net signed-in user: uses /favorites.json to preserve favorite-date ordering.
-      stub.requests.clear();
-      await e926Accounts.saveAndActivate(
-        host: 'e621.net',
-        username: 'alice',
-        apiKey: 'secret_key',
-      );
-      await e926Controller.refresh();
-      expect(stub.requests.last.uri.path, '/favorites.json');
-      expect(stub.requests.last.uri.queryParameters['limit'], '25');
-      expect(e926Controller.posts.length, 25);
-    },
-  );
+    await e926Controller.setSection(SearchSection.favorites);
+    expect(stub.requests.last.uri.path, '/posts.json');
+    expect(
+      stub.requests.last.uri.queryParameters['tags'],
+      'fav:alice status:active',
+    );
+    expect(stub.requests.last.uri.queryParameters['limit'], '25');
+    expect(e926Controller.posts.length, 25);
+    expect(e926Controller.posts.every((p) => p.isFavorited), isTrue);
 
-  test(
-    'PostSearchController refresh() preserves currentPage and pageCache when page 1 fails with HTTP 410 on page > 1',
-    () async {
-      final stub = _DynamicStubAdapter()
-        ..queued.add((200, '[${_postJson(500)}]'))
-        ..queued.add((200, '[${_postJson(490)}]'))
-        ..queued.add((410, '{"message":"Gone"}'));
-      final (accounts, settings, api, _) = await createEnv(adapter: stub);
-      await settings.setPostGridViewMode(PostGridViewMode.squarePaged);
-      addTearDown(settings.dispose);
+    // 2. e621.net signed-in user: uses /favorites.json to preserve favorite-date ordering.
+    stub.requests.clear();
+    await e926Accounts.saveAndActivate(
+      host: 'e621.net',
+      username: 'alice',
+      apiKey: 'secret_key',
+    );
+    await e926Controller.refresh();
+    expect(stub.requests.last.uri.path, '/favorites.json');
+    expect(stub.requests.last.uri.queryParameters['limit'], '25');
+    expect(e926Controller.posts.length, 25);
+  });
 
-      final controller = PostSearchController(
-        accountRepository: accounts,
-        apiClient: api,
-        autocompleteDebounce: Duration.zero,
-      );
-      addTearDown(controller.dispose);
+  test('PostSearchController refresh() preserves currentPage and pageCache when page 1 fails with HTTP 410 on page > 1', () async {
+    final stub = _DynamicStubAdapter()
+      ..queued.add((200, '[${_postJson(500)}]'))
+      ..queued.add((200, '[${_postJson(490)}]'))
+      ..queued.add((410, '{"message":"Gone"}'));
+    final (accounts, settings, api, _) = await createEnv(adapter: stub);
+    await settings.setPostGridViewMode(PostGridViewMode.squarePaged);
+    addTearDown(settings.dispose);
 
-      await controller.loadInitial();
-      await controller.nextPage();
-      expect(controller.currentPage, 2);
-      expect(controller.posts.map((p) => p.id), [490]);
+    final controller = PostSearchController(
+      accountRepository: accounts,
+      apiClient: api,
+      autocompleteDebounce: Duration.zero,
+    );
+    addTearDown(controller.dispose);
 
-      await controller.refresh();
-      expect(controller.currentPage, 2);
-      expect(controller.posts.map((p) => p.id), [490]);
-      expect(controller.canGoPrevious, isTrue);
-      expect(controller.warningMessage, isNotNull);
+    await controller.loadInitial();
+    await controller.nextPage();
+    expect(controller.currentPage, 2);
+    expect(controller.posts.map((p) => p.id), [490]);
 
-      final requestsBeforeBack = stub.requests.length;
-      await controller.previousPage();
-      expect(controller.currentPage, 1);
-      expect(controller.posts.map((p) => p.id), [500]);
-      expect(stub.requests.length, requestsBeforeBack);
-    },
-  );
+    await controller.refresh();
+    expect(controller.currentPage, 2);
+    expect(controller.posts.map((p) => p.id), [490]);
+    expect(controller.canGoPrevious, isTrue);
+    expect(controller.warningMessage, isNotNull);
+
+    final requestsBeforeBack = stub.requests.length;
+    await controller.previousPage();
+    expect(controller.currentPage, 1);
+    expect(controller.posts.map((p) => p.id), [500]);
+    expect(stub.requests.length, requestsBeforeBack);
+  });
 
   testWidgets(
     'SearchScreen re-evaluates Data Saver lowDataMode on live network switch and Settings toggle, and cancels in-flight prefetch when entering Data Saver',

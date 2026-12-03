@@ -51,6 +51,7 @@ class DesktopNavigationRail extends StatefulWidget {
     this.permissions = const UserPermissions.anonymous(),
     this.isRightEdge = false,
     this.scrollController,
+    this.sharedScrollOffset,
   });
 
   /// Whether the rail is currently expanded (`268 dp`) vs collapsed (`72 dp`).
@@ -88,8 +89,12 @@ class DesktopNavigationRail extends StatefulWidget {
   /// with its divider on the left and mirrored swipe directions.
   final bool isRightEdge;
 
-  /// Optional persistent scroll controller shared across screens.
+  /// Optional explicit scroll controller for the destination list.
   final ScrollController? scrollController;
+
+  /// Optional shared scroll offset synced across concurrently mounted rails so
+  /// switching menus on desktop never resets the rail back to the top.
+  final ValueNotifier<double>? sharedScrollOffset;
 
   @override
   State<DesktopNavigationRail> createState() => _DesktopNavigationRailState();
@@ -97,6 +102,100 @@ class DesktopNavigationRail extends StatefulWidget {
 
 class _DesktopNavigationRailState extends State<DesktopNavigationRail> {
   double _dragDx = 0.0;
+  ScrollController? _ownedScrollController;
+  bool _syncingScrollOffset = false;
+
+  ScrollController? get _effectiveScrollController =>
+      widget.scrollController ?? _ownedScrollController;
+
+  @override
+  void initState() {
+    super.initState();
+    _initOwnedScrollControllerIfNeeded();
+    widget.sharedScrollOffset?.addListener(_handleSharedScrollOffsetChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopNavigationRail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sharedScrollOffset != widget.sharedScrollOffset) {
+      oldWidget.sharedScrollOffset?.removeListener(
+        _handleSharedScrollOffsetChanged,
+      );
+      widget.sharedScrollOffset?.addListener(_handleSharedScrollOffsetChanged);
+    }
+    if (oldWidget.scrollController != widget.scrollController) {
+      if (widget.scrollController != null) {
+        _disposeOwnedScrollController();
+      } else {
+        _initOwnedScrollControllerIfNeeded();
+      }
+    }
+    if (oldWidget.sharedScrollOffset != widget.sharedScrollOffset) {
+      _handleSharedScrollOffsetChanged();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.sharedScrollOffset?.removeListener(_handleSharedScrollOffsetChanged);
+    _disposeOwnedScrollController();
+    super.dispose();
+  }
+
+  void _initOwnedScrollControllerIfNeeded() {
+    if (widget.scrollController != null || _ownedScrollController != null) {
+      return;
+    }
+    final initialOffset = widget.sharedScrollOffset?.value ?? 0.0;
+    final controller = ScrollController(
+      initialScrollOffset: initialOffset < 0.0 ? 0.0 : initialOffset,
+      keepScrollOffset: false,
+    );
+    controller.addListener(_handleLocalScrollChanged);
+    _ownedScrollController = controller;
+  }
+
+  void _disposeOwnedScrollController() {
+    final controller = _ownedScrollController;
+    if (controller == null) return;
+    controller.removeListener(_handleLocalScrollChanged);
+    controller.dispose();
+    _ownedScrollController = null;
+  }
+
+  void _handleLocalScrollChanged() {
+    if (_syncingScrollOffset) return;
+    final shared = widget.sharedScrollOffset;
+    final controller = _ownedScrollController;
+    if (shared == null || controller == null || !controller.hasClients) return;
+    final nextOffset = controller.offset;
+    if (!nextOffset.isFinite) return;
+    final clamped = nextOffset < 0.0 ? 0.0 : nextOffset;
+    if ((shared.value - clamped).abs() <= 0.5) return;
+    _syncingScrollOffset = true;
+    try {
+      shared.value = clamped;
+    } finally {
+      _syncingScrollOffset = false;
+    }
+  }
+
+  void _handleSharedScrollOffsetChanged() {
+    if (_syncingScrollOffset) return;
+    final shared = widget.sharedScrollOffset;
+    final controller = _ownedScrollController;
+    if (shared == null || controller == null || !controller.hasClients) return;
+    final maxExtent = controller.position.maxScrollExtent;
+    final target = shared.value.clamp(0.0, maxExtent);
+    if ((controller.offset - target).abs() <= 0.5) return;
+    _syncingScrollOffset = true;
+    try {
+      controller.jumpTo(target);
+    } finally {
+      _syncingScrollOffset = false;
+    }
+  }
 
   void _handleHorizontalDragStart(DragStartDetails details) {
     _dragDx = 0.0;
@@ -385,7 +484,7 @@ class _DesktopNavigationRailState extends State<DesktopNavigationRail> {
         ),
         Expanded(
           child: ListView(
-            controller: widget.scrollController,
+            controller: _effectiveScrollController,
             padding: const EdgeInsets.symmetric(vertical: 4),
             children: items,
           ),
@@ -396,13 +495,6 @@ class _DesktopNavigationRailState extends State<DesktopNavigationRail> {
           endIndent: 16,
           color: colors.outlineVariant.withValues(alpha: 0.45),
         ),
-        if (widget.onOpenCustomizeMenu != null)
-          IconButton(
-            key: const ValueKey('desktop_rail_customize_button'),
-            tooltip: 'Customize menu',
-            onPressed: widget.onOpenCustomizeMenu,
-            icon: const Icon(Icons.dashboard_customize_outlined),
-          ),
         IconButton(
           key: const ValueKey('desktop_rail_settings_button'),
           tooltip: AppShortcutCatalog.tooltipWithShortcut(
@@ -576,7 +668,7 @@ class _DesktopNavigationRailState extends State<DesktopNavigationRail> {
         ),
         Expanded(
           child: ListView(
-            controller: widget.scrollController,
+            controller: _effectiveScrollController,
             padding: const EdgeInsets.symmetric(vertical: 4),
             children: listChildren,
           ),
@@ -587,30 +679,6 @@ class _DesktopNavigationRailState extends State<DesktopNavigationRail> {
           endIndent: 16,
           color: colors.outlineVariant.withValues(alpha: 0.45),
         ),
-        if (widget.onOpenCustomizeMenu != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: ListTile(
-              key: const ValueKey('desktop_rail_customize_button'),
-              minTileHeight: 56,
-              shape: const StadiumBorder(),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              horizontalTitleGap: 12,
-              iconColor: colors.onSurface,
-              textColor: colors.onSurface,
-              titleTextStyle: theme.textTheme.bodyLarge?.copyWith(
-                color: colors.onSurface,
-                fontWeight: FontWeight.w400,
-              ),
-              leading: const Icon(Icons.dashboard_customize_outlined, size: 24),
-              title: const Text(
-                'Customize Menu',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              onTap: widget.onOpenCustomizeMenu,
-            ),
-          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
           child: Tooltip(

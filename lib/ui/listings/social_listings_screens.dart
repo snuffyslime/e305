@@ -48,7 +48,8 @@ class CommentsScreen extends StatefulWidget {
   State<CommentsScreen> createState() => _CommentsScreenState();
 }
 
-class _CommentsScreenState extends State<CommentsScreen> {
+class _CommentsScreenState extends State<CommentsScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<PostCommentItem>>();
   CancelToken? _cancelToken;
@@ -346,6 +347,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                 setState(() => _groupBy = value);
                 _loadPage(1);
               },
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
@@ -358,10 +360,13 @@ class _CommentsScreenState extends State<CommentsScreen> {
                     error: _error,
                     emptyLabel: 'No comments found.',
                     onRetry: () => _loadPage(_page, forceRefresh: true),
+                    page: _page,
+                    pageScopeKey: _groupBy,
                     child: RefreshIndicator(
                       onRefresh: () => _loadPage(_page, forceRefresh: true),
                       child: postGroups != null
                           ? ListView.separated(
+                              controller: primaryScrollController,
                               padding: EdgeInsets.fromLTRB(
                                 12,
                                 12,
@@ -396,7 +401,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
                                             label: Text(
                                               'Post #${group.postId}',
                                             ),
-                                            onPressed: widget.onOpenPostId != null
+                                            onPressed:
+                                                widget.onOpenPostId != null
                                                 ? () => widget.onOpenPostId!(
                                                     group.postId,
                                                   )
@@ -404,7 +410,8 @@ class _CommentsScreenState extends State<CommentsScreen> {
                                                           null
                                                       ? null
                                                       : () =>
-                                                            widget.onSearchTagQuery!(
+                                                            widget
+                                                                .onSearchTagQuery!(
                                                               'id:${group.postId}',
                                                             )),
                                           ),
@@ -450,6 +457,7 @@ class _CommentsScreenState extends State<CommentsScreen> {
                               },
                             )
                           : ListView.separated(
+                              controller: primaryScrollController,
                               padding: EdgeInsets.fromLTRB(
                                 12,
                                 12,
@@ -740,7 +748,8 @@ class BlipsScreen extends StatefulWidget {
   State<BlipsScreen> createState() => _BlipsScreenState();
 }
 
-class _BlipsScreenState extends State<BlipsScreen> {
+class _BlipsScreenState extends State<BlipsScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<BlipItem>>();
   CancelToken? _cancelToken;
@@ -1146,9 +1155,11 @@ class _BlipsScreenState extends State<BlipsScreen> {
               error: _error,
               emptyLabel: 'No blips found.',
               onRetry: () => _loadPage(_page, forceRefresh: true),
+              page: _page,
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page, forceRefresh: true),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                   itemCount: _blips.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -1385,7 +1396,8 @@ class UsersScreen extends StatefulWidget {
   State<UsersScreen> createState() => _UsersScreenState();
 }
 
-class _UsersScreenState extends State<UsersScreen> {
+class _UsersScreenState extends State<UsersScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _preloader = ListingPagePreloader<List<UserListingItem>>();
   CancelToken? _cancelToken;
@@ -1638,9 +1650,11 @@ class _UsersScreenState extends State<UsersScreen> {
               error: _error,
               emptyLabel: 'No users found.',
               onRetry: () => _loadPage(_page, forceRefresh: true),
+              page: _page,
               child: RefreshIndicator(
                 onRefresh: () => _loadPage(_page, forceRefresh: true),
                 child: ListView.separated(
+                  controller: primaryScrollController,
                   padding: EdgeInsets.fromLTRB(12, 12, 12, bottomClearance),
                   itemCount: _users.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -1844,9 +1858,13 @@ class DMailsScreen extends StatefulWidget {
   State<DMailsScreen> createState() => _DMailsScreenState();
 }
 
-class _DMailsScreenState extends State<DMailsScreen> {
+class _DMailsScreenState extends State<DMailsScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _scrollController = ScrollController();
+
+  @override
+  bool scrollToTop() => jumpScrollControllerToTop(_scrollController);
   final _listGestureKey = GlobalKey();
   final _preloader = ListingPagePreloader<List<DMailItem>>();
   CancelToken? _cancelToken;
@@ -2701,6 +2719,7 @@ class _DMailsScreenState extends State<DMailsScreen> {
                         setState(() => _folder = next);
                         _loadPage(1);
                       },
+                      onReselected: (_) => scrollToTop(),
                     ),
                   ),
                 ),
@@ -2715,6 +2734,7 @@ class _DMailsScreenState extends State<DMailsScreen> {
                         error: _error,
                         emptyLabel: 'No DMails found.',
                         onRetry: () => _loadPage(_page, forceRefresh: true),
+                        page: _page,
                         child: RefreshIndicator(
                           onRefresh: () => _loadPage(_page, forceRefresh: true),
                           child: GestureDetector(
@@ -3058,7 +3078,8 @@ class DMailDetailScreen extends StatefulWidget {
   State<DMailDetailScreen> createState() => _DMailDetailScreenState();
 }
 
-class _DMailDetailScreenState extends State<DMailDetailScreen> {
+class _DMailDetailScreenState extends State<DMailDetailScreen>
+    with AppScrollToTopStateMixin {
   late DMailItem _dmail;
   bool _isDeleting = false;
   bool _isMarkingUnread = false;
@@ -3246,6 +3267,7 @@ class _DMailDetailScreenState extends State<DMailDetailScreen> {
         ],
       ),
       body: SingleChildScrollView(
+        controller: primaryScrollController,
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

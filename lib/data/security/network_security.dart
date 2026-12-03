@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:path/path.dart' as p;
 
 /// Shared URL, transport, origin, and error-redaction security helpers.
 class NetworkSecurity {
@@ -150,9 +151,18 @@ class NetworkSecurity {
   static String redactSensitiveText(String text) {
     var sanitized = text;
     sanitized = sanitized.replaceAllMapped(_urlWithQueryRe, (m) => m.group(1)!);
-    sanitized = sanitized.replaceAllMapped(_urlUserInfoRe, (m) => '${m.group(1)!}[redacted]@');
-    sanitized = sanitized.replaceAllMapped(_authSchemeRe, (m) => '${m.group(1)!} [redacted]');
-    sanitized = sanitized.replaceAllMapped(_sensitiveHeaderRe, (m) => '${m.group(1)!}: [redacted]');
+    sanitized = sanitized.replaceAllMapped(
+      _urlUserInfoRe,
+      (m) => '${m.group(1)!}[redacted]@',
+    );
+    sanitized = sanitized.replaceAllMapped(
+      _authSchemeRe,
+      (m) => '${m.group(1)!} [redacted]',
+    );
+    sanitized = sanitized.replaceAllMapped(
+      _sensitiveHeaderRe,
+      (m) => '${m.group(1)!}: [redacted]',
+    );
     sanitized = sanitized.replaceAll(_geminiKeyRe, '[redacted-key]');
     sanitized = sanitized.replaceAll(_claudeKeyRe, '[redacted-key]');
     sanitized = sanitized.replaceAll(_openAiKeyRe, '[redacted-key]');
@@ -201,63 +211,82 @@ class NetworkSecurity {
   /// Verifies that [targetPath] resolves strictly inside [rootDirPath],
   /// including canonical symlink resolution on existing directories/files.
   static bool isPathWithinDirectory(String targetPath, String rootDirPath) {
+    if (targetPath.isEmpty ||
+        rootDirPath.isEmpty ||
+        targetPath.contains('\x00') ||
+        rootDirPath.contains('\x00')) {
+      return false;
+    }
+
     final rootDir = Directory(rootDirPath);
     String canonicalRoot;
     try {
-      canonicalRoot = rootDir.existsSync()
-          ? rootDir.resolveSymbolicLinksSync()
-          : rootDir.absolute.path;
+      canonicalRoot = p.normalize(
+        rootDir.existsSync()
+            ? rootDir.resolveSymbolicLinksSync()
+            : p.absolute(rootDirPath),
+      );
     } catch (_) {
       return false;
     }
-    while (canonicalRoot.length > 1 &&
-        (canonicalRoot.endsWith(Platform.pathSeparator) ||
-            canonicalRoot.endsWith('/'))) {
-      canonicalRoot = canonicalRoot.substring(0, canonicalRoot.length - 1);
-    }
 
-    final targetEntity = File(targetPath);
     String candidatePath;
     try {
-      if (targetEntity.existsSync()) {
-        if (FileSystemEntity.isLinkSync(targetPath)) {
-          return false;
-        }
-        candidatePath = targetEntity.resolveSymbolicLinksSync();
+      if (FileSystemEntity.isLinkSync(targetPath)) {
+        return false;
+      }
+      final targetEntity = File(targetPath);
+      final targetType = FileSystemEntity.typeSync(
+        targetPath,
+        followLinks: false,
+      );
+      if (targetType != FileSystemEntityType.notFound) {
+        candidatePath = p.normalize(targetEntity.resolveSymbolicLinksSync());
       } else {
         // Walk up to the nearest existing ancestor directory and resolve symlinks.
+        final rawSegments = targetPath.split(RegExp(r'[/\\]'));
+        final lastSegment = rawSegments.lastWhere(
+          (s) => s.isNotEmpty,
+          orElse: () => '',
+        );
+        if (lastSegment == '.' || lastSegment == '..') {
+          return false;
+        }
         var ancestor = targetEntity.parent;
         final trailingSegments = <String>[
-          targetEntity.uri.pathSegments.lastWhere(
-            (s) => s.isNotEmpty,
-            orElse: () => '',
-          ),
+          if (lastSegment.isNotEmpty) lastSegment,
         ];
         while (!ancestor.existsSync()) {
           final parent = ancestor.parent;
           if (parent.path == ancestor.path) break;
-          final seg = ancestor.path.split(RegExp(r'[/\\]')).last;
+          final seg = ancestor.path
+              .split(RegExp(r'[/\\]'))
+              .lastWhere((s) => s.isNotEmpty, orElse: () => '');
+          if (seg == '.' || seg == '..') {
+            return false;
+          }
           if (seg.isNotEmpty) trailingSegments.insert(0, seg);
           ancestor = parent;
         }
+        for (final seg in trailingSegments) {
+          if (seg == '.' || seg == '..') {
+            return false;
+          }
+        }
         if (!ancestor.existsSync()) {
-          candidatePath = targetEntity.absolute.path;
+          candidatePath = p.normalize(p.absolute(targetPath));
         } else {
           final resolvedAncestor = ancestor.resolveSymbolicLinksSync();
-          candidatePath = <String>[
-            resolvedAncestor,
-            ...trailingSegments.where((s) => s.isNotEmpty),
-          ].join(Platform.pathSeparator);
+          candidatePath = p.normalize(
+            p.joinAll(<String>[resolvedAncestor, ...trailingSegments]),
+          );
         }
       }
     } catch (_) {
       return false;
     }
 
-    final prefix = canonicalRoot.endsWith(Platform.pathSeparator)
-        ? canonicalRoot
-        : '$canonicalRoot${Platform.pathSeparator}';
-    return candidatePath.startsWith(prefix);
+    return p.isWithin(canonicalRoot, candidatePath);
   }
 
   /// Computes lowercase hex SHA-256 of [file] without loading the whole file

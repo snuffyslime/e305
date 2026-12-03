@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/api/e621_api_client.dart';
 import '../../data/cache/image_cache_service.dart';
 import '../../data/settings/app_settings.dart';
+import 'glow_shimmer.dart';
 
 /// Computes a memory-safe quantized pixel decode width for grid tiles so an
 /// entire page of `sample` / `full` images can stay pre-decoded inside
@@ -42,6 +43,7 @@ class CachedPostImageProvider extends ImageProvider<CachedPostImageProvider> {
     ImageCacheService? cacheService,
     Map<String, String>? headers,
     this.scale = 1.0,
+    this.priority = ImageFetchPriority.high,
   }) : cacheService = cacheService ?? ImageCacheService.instance,
        headers = headers ?? const {'User-Agent': E621ApiClient.userAgent};
 
@@ -50,8 +52,20 @@ class CachedPostImageProvider extends ImageProvider<CachedPostImageProvider> {
   final Map<String, String> headers;
   final double scale;
 
+  /// Download scheduling priority used when fetching from the network.
+  ///
+  /// Intentionally excluded from [operator ==] and [hashCode] so background
+  /// [ImageFetchPriority.low] precached frames share the exact same Flutter
+  /// [ImageCache] key as visible [ImageFetchPriority.high] widgets. When a
+  /// high-priority widget resolves a URL that is still queued at low priority,
+  /// [obtainKey] promotes it immediately to [ImageFetchPriority.high].
+  final ImageFetchPriority priority;
+
   @override
   Future<CachedPostImageProvider> obtainKey(ImageConfiguration configuration) {
+    if (priority == ImageFetchPriority.high) {
+      cacheService.promoteToHighPriority(url);
+    }
     return SynchronousFuture<CachedPostImageProvider>(this);
   }
 
@@ -82,6 +96,7 @@ class CachedPostImageProvider extends ImageProvider<CachedPostImageProvider> {
       final bytes = await key.cacheService.getImageBytes(
         key.url,
         headers: key.headers,
+        priority: key.priority,
         onProgress: (received, total) {
           if (!chunkEvents.isClosed) {
             chunkEvents.add(
@@ -128,7 +143,8 @@ class CachedPostImageProvider extends ImageProvider<CachedPostImageProvider> {
       '${objectRuntimeType(this, 'CachedPostImageProvider')}("$url", scale: $scale)';
 }
 
-/// Renders a network post image via [CachedPostImageProvider] with optional
+/// Renders a network post image via [CachedPostImageProvider] with a smooth
+/// Gemini-style [ExpressiveImageGlowPlaceholder] while loading and optional
 /// progressive upgrade from an already-cached [placeholderUrl] (for example,
 /// showing the main grid's cached preview/sample image immediately while the
 /// higher-resolution post viewer image loads).
@@ -142,19 +158,56 @@ class CachedPostImage extends StatelessWidget {
     this.showProgressIndicator = false,
     this.cacheService,
     this.cacheWidth,
+    this.cacheHeight,
+    this.priority = ImageFetchPriority.high,
+    this.placeholderBorderRadius,
     this.errorBuilder,
   });
 
+  /// Maximum height-to-width ratio applied when height-bounding decoded
+  /// bitmaps via [ResizeImagePolicy.fit] so ultra-tall vertical comic strips
+  /// never decode multi-thousand-pixel GPU textures and trigger OOMs.
+  static const int maxAspectHeightMultiplier = 3;
+
   /// Builds the exact [ImageProvider] used by [CachedPostImage] so
   /// `precacheImage` and grid tiles share identical [ImageCache] keys.
+  ///
+  /// When [cacheWidth] is specified, applies height-bounded decoding via
+  /// [ResizeImagePolicy.fit] (`height: cacheHeight ?? cacheWidth * 3`,
+  /// `allowUpscaling: false`) so normal aspect ratios decode identically while
+  /// ultra-tall comics stay within a memory-safe texture cap.
   static ImageProvider providerFor(
     String url, {
     ImageCacheService? cacheService,
     int? cacheWidth,
+    int? cacheHeight,
+    ImageFetchPriority priority = ImageFetchPriority.high,
   }) {
-    final base = CachedPostImageProvider(url, cacheService: cacheService);
-    if (cacheWidth != null && cacheWidth > 0) {
-      return ResizeImage(base, width: cacheWidth, allowUpscaling: false);
+    final base = CachedPostImageProvider(
+      url,
+      cacheService: cacheService,
+      priority: priority,
+    );
+    final hasWidth = cacheWidth != null && cacheWidth > 0;
+    final hasHeight = cacheHeight != null && cacheHeight > 0;
+    if (hasWidth) {
+      return ResizeImage(
+        base,
+        width: cacheWidth,
+        height: hasHeight
+            ? cacheHeight
+            : cacheWidth * maxAspectHeightMultiplier,
+        policy: ResizeImagePolicy.fit,
+        allowUpscaling: false,
+      );
+    }
+    if (hasHeight) {
+      return ResizeImage(
+        base,
+        height: cacheHeight,
+        policy: ResizeImagePolicy.fit,
+        allowUpscaling: false,
+      );
     }
     return base;
   }
@@ -166,6 +219,9 @@ class CachedPostImage extends StatelessWidget {
   final bool showProgressIndicator;
   final ImageCacheService? cacheService;
   final int? cacheWidth;
+  final int? cacheHeight;
+  final ImageFetchPriority priority;
+  final BorderRadiusGeometry? placeholderBorderRadius;
   final ImageErrorWidgetBuilder? errorBuilder;
 
   @override
@@ -182,30 +238,36 @@ class CachedPostImage extends StatelessWidget {
         url,
         cacheService: cacheService,
         cacheWidth: cacheWidth,
+        cacheHeight: cacheHeight,
+        priority: priority,
       ),
       fit: fit,
       alignment: alignment,
       gaplessPlayback: true,
-      frameBuilder: effectivePlaceholder == null && !showProgressIndicator
-          ? null
-          : (context, child, frame, wasSynchronouslyLoaded) {
-              if (wasSynchronouslyLoaded || frame != null) {
-                return child;
-              }
-              return _PlaceholderLayer(
-                placeholderUrl: effectivePlaceholder,
-                fit: fit,
-                alignment: alignment,
-                cacheService: cacheService,
-                showProgressBar: showProgressIndicator,
-                progress: null,
-              );
-            },
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (wasSynchronouslyLoaded) {
+          return child;
+        }
+        if (frame == null) {
+          return _PlaceholderLayer(
+            placeholderUrl: effectivePlaceholder,
+            fit: fit,
+            alignment: alignment,
+            cacheService: cacheService,
+            priority: priority,
+            borderRadius: placeholderBorderRadius,
+            showProgressBar: showProgressIndicator,
+            progress: null,
+          );
+        }
+        return _SmoothImageFadeIn(child: child);
+      },
       loadingBuilder: !showProgressIndicator && effectivePlaceholder == null
           ? null
           : (context, child, loadingProgress) {
               if (loadingProgress == null) return child;
-              final progress = loadingProgress.expectedTotalBytes != null &&
+              final progress =
+                  loadingProgress.expectedTotalBytes != null &&
                       loadingProgress.expectedTotalBytes! > 0
                   ? (loadingProgress.cumulativeBytesLoaded /
                             loadingProgress.expectedTotalBytes!)
@@ -216,11 +278,49 @@ class CachedPostImage extends StatelessWidget {
                 fit: fit,
                 alignment: alignment,
                 cacheService: cacheService,
+                priority: priority,
+                borderRadius: placeholderBorderRadius,
                 showProgressBar: showProgressIndicator,
                 progress: progress,
               );
             },
       errorBuilder: errorBuilder,
+    );
+  }
+}
+
+class _SmoothImageFadeIn extends StatefulWidget {
+  const _SmoothImageFadeIn({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SmoothImageFadeIn> createState() => _SmoothImageFadeInState();
+}
+
+class _SmoothImageFadeInState extends State<_SmoothImageFadeIn> {
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    scheduleMicrotask(() {
+      if (mounted && !_visible) {
+        setState(() => _visible = true);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return widget.child;
+    }
+    return AnimatedOpacity(
+      opacity: _visible ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      child: widget.child,
     );
   }
 }
@@ -231,6 +331,8 @@ class _PlaceholderLayer extends StatelessWidget {
     required this.fit,
     required this.alignment,
     required this.cacheService,
+    required this.priority,
+    required this.borderRadius,
     required this.showProgressBar,
     required this.progress,
   });
@@ -239,21 +341,32 @@ class _PlaceholderLayer extends StatelessWidget {
   final BoxFit fit;
   final AlignmentGeometry alignment;
   final ImageCacheService? cacheService;
+  final ImageFetchPriority priority;
+  final BorderRadiusGeometry? borderRadius;
   final bool showProgressBar;
   final double? progress;
 
   @override
   Widget build(BuildContext context) {
+    final glow = ExpressiveImageGlowPlaceholder(
+      key: const ValueKey('cached_post_image_glow_placeholder'),
+      borderRadius: borderRadius,
+    );
+    if (placeholderUrl == null && !showProgressBar) {
+      return glow;
+    }
     return Stack(
       fit: StackFit.expand,
       alignment: Alignment.center,
       children: [
+        glow,
         if (placeholderUrl != null)
           Image(
             key: const ValueKey('cached_post_image_placeholder'),
             image: CachedPostImageProvider(
               placeholderUrl!,
               cacheService: cacheService,
+              priority: priority,
             ),
             fit: fit,
             alignment: alignment,

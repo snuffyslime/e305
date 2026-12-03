@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'ai_tagger_models.dart';
 import 'desktop_onnx_ffi.dart';
@@ -22,8 +23,10 @@ class DecodedRgbaImage {
 }
 
 /// Callback signature for decoding an image file into raw RGBA8888 pixels.
-typedef DesktopImageDecoder =
-    Future<DecodedRgbaImage> Function(String imagePath, {int maxDecodeSide});
+typedef DesktopImageDecoder = Future<DecodedRgbaImage> Function(
+  String imagePath, {
+  int maxDecodeSide,
+});
 
 /// Desktop [NativeAiTaggerBridge] backed by bundled MIT Microsoft ONNX Runtime
 /// via pure `dart:ffi` (`libonnxruntime.so` / `onnxruntime.dll` / `libonnxruntime.dylib`).
@@ -36,12 +39,16 @@ class DesktopOnnxAiTaggerBridge implements NativeAiTaggerBridge {
     NativeAiTaggerBridge? fallbackBridge,
     DesktopOnnxWorker? worker,
     DesktopImageDecoder? imageDecoder,
+    Future<Directory> Function()? allowedModelRootProvider,
     bool? isDesktopOverride,
     String? explicitLibraryPath,
   }) : _fallbackBridge = fallbackBridge ?? MethodChannelAiTaggerBridge(),
        _worker =
-           worker ?? DesktopOnnxWorker(explicitLibraryPath: explicitLibraryPath),
+           worker ??
+           DesktopOnnxWorker(explicitLibraryPath: explicitLibraryPath),
        _imageDecoder = imageDecoder ?? decodeImageFileToRgba,
+       _allowedModelRootProvider =
+           allowedModelRootProvider ?? getApplicationSupportDirectory,
        _isDesktop =
            isDesktopOverride ??
            (!kIsWeb &&
@@ -50,6 +57,7 @@ class DesktopOnnxAiTaggerBridge implements NativeAiTaggerBridge {
   final NativeAiTaggerBridge _fallbackBridge;
   final DesktopOnnxWorker _worker;
   final DesktopImageDecoder _imageDecoder;
+  final Future<Directory> Function() _allowedModelRootProvider;
   final bool _isDesktop;
 
   /// Returns `true` when running on a desktop OS with Dart FFI desktop ONNX support.
@@ -167,10 +175,33 @@ class DesktopOnnxAiTaggerBridge implements NativeAiTaggerBridge {
       );
     }
 
-    final modelFile = File(modelPath);
-    if (!modelFile.existsSync()) {
+    if (modelPath.trim().isEmpty ||
+        FileSystemEntity.isLinkSync(modelPath) ||
+        FileSystemEntity.typeSync(modelPath, followLinks: false) !=
+            FileSystemEntityType.file) {
       throw const AiTaggerException(
         'ONNX model file not found on disk. Download the model again in Settings → AI Auto-Tagging.',
+        code: 'MODEL_NOT_FOUND',
+        needsConfiguration: true,
+      );
+    }
+
+    final String allowedModelRoot;
+    try {
+      allowedModelRoot = (await _allowedModelRootProvider()).path;
+      DesktopOnnxRuntime.validateModelPath(
+        modelPath,
+        allowedModelRoot: allowedModelRoot,
+      );
+    } on OnnxRuntimeException catch (e) {
+      throw AiTaggerException(
+        e.message,
+        code: e.code,
+        needsConfiguration: e.code == 'MODEL_NOT_FOUND',
+      );
+    } catch (_) {
+      throw const AiTaggerException(
+        'ONNX model file must reside inside application support storage.',
         code: 'MODEL_NOT_FOUND',
         needsConfiguration: true,
       );
@@ -192,6 +223,7 @@ class DesktopOnnxAiTaggerBridge implements NativeAiTaggerBridge {
         threshold: threshold,
         maxTags: maxTags,
         alwaysIncludeCount: 6,
+        allowedModelRoot: allowedModelRoot,
       );
     } on OnnxRuntimeException catch (e) {
       throw AiTaggerException(

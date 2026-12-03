@@ -140,7 +140,8 @@ bool _isAllowedSearchBarIconButton(Element element, IconButton button) {
   if (icon is Icon &&
       (icon.icon == Icons.refresh ||
           icon.icon == Icons.refresh_rounded ||
-          icon.icon == Icons.refresh_outlined)) {
+          icon.icon == Icons.refresh_outlined ||
+          icon.icon == Icons.send_rounded)) {
     return true;
   }
   return false;
@@ -185,12 +186,14 @@ Future<void> _expectSearchBarPlacementCompliant(
       expect(
         widget,
         isNot(isA<PopupMenuButton>()),
-        reason: '$contextLabel ($phase): PopupMenuButton forbidden inside SearchBar',
+        reason:
+            '$contextLabel ($phase): PopupMenuButton forbidden inside SearchBar',
       );
       expect(
         widget,
         isNot(isA<ListingCreateButton>()),
-        reason: '$contextLabel ($phase): ListingCreateButton forbidden inside SearchBar',
+        reason:
+            '$contextLabel ($phase): ListingCreateButton forbidden inside SearchBar',
       );
       expect(
         widget,
@@ -225,27 +228,32 @@ Future<void> _expectSearchBarPlacementCompliant(
       expect(
         widget,
         isNot(isA<OutlinedButton>()),
-        reason: '$contextLabel ($phase): OutlinedButton forbidden inside SearchBar',
+        reason:
+            '$contextLabel ($phase): OutlinedButton forbidden inside SearchBar',
       );
       expect(
         widget,
         isNot(isA<FilledButton>()),
-        reason: '$contextLabel ($phase): FilledButton forbidden inside SearchBar',
+        reason:
+            '$contextLabel ($phase): FilledButton forbidden inside SearchBar',
       );
       expect(
         widget,
         isNot(isA<ElevatedButton>()),
-        reason: '$contextLabel ($phase): ElevatedButton forbidden inside SearchBar',
+        reason:
+            '$contextLabel ($phase): ElevatedButton forbidden inside SearchBar',
       );
       expect(
         widget is DropdownButton,
         isFalse,
-        reason: '$contextLabel ($phase): DropdownButton forbidden inside SearchBar',
+        reason:
+            '$contextLabel ($phase): DropdownButton forbidden inside SearchBar',
       );
       expect(
         widget is SegmentedButton,
         isFalse,
-        reason: '$contextLabel ($phase): SegmentedButton forbidden inside SearchBar',
+        reason:
+            '$contextLabel ($phase): SegmentedButton forbidden inside SearchBar',
       );
       if (widget is IconButton) {
         expect(
@@ -262,7 +270,8 @@ Future<void> _expectSearchBarPlacementCompliant(
   checkBarDescendants('initial');
 
   // Verify clear button appears inside SearchBar when text is entered.
-  final currentText = tester.widget<SearchBar>(barFinder).controller?.text ?? '';
+  final currentText =
+      tester.widget<SearchBar>(barFinder).controller?.text ?? '';
   if (currentText.isEmpty) {
     await tester.enterText(barFinder, 'fox');
     await tester.pump();
@@ -338,7 +347,8 @@ void _expectBottomChromeSizingUniform(
     expect(
       button.visualDensity,
       isNot(VisualDensity.compact),
-      reason: '$contextLabel: ${button.key} inside AppActionPill must not use VisualDensity.compact',
+      reason:
+          '$contextLabel: ${button.key} inside AppActionPill must not use VisualDensity.compact',
     );
     expect(
       box.size.width,
@@ -349,13 +359,15 @@ void _expectBottomChromeSizingUniform(
       expect(
         box.size.height,
         equals(44.0),
-        reason: '$contextLabel: ${element.widget.key} height != 44dp (${box.size})',
+        reason:
+            '$contextLabel: ${element.widget.key} height != 44dp (${box.size})',
       );
     } else {
       expect(
         box.size.height,
         greaterThanOrEqualTo(44.0),
-        reason: '$contextLabel: ${element.widget.key} height < 44dp (${box.size})',
+        reason:
+            '$contextLabel: ${element.widget.key} height < 44dp (${box.size})',
       );
     }
   }
@@ -367,24 +379,28 @@ void _expectBottomChromeSizingUniform(
     expect(
       popup.padding,
       equals(EdgeInsets.zero),
-      reason: '$contextLabel: ${popup.key} PopupMenuButton inside AppActionPill must use padding: EdgeInsets.zero',
+      reason:
+          '$contextLabel: ${popup.key} PopupMenuButton inside AppActionPill must use padding: EdgeInsets.zero',
     );
     expect(
       box.size.width,
       greaterThanOrEqualTo(44.0),
-      reason: '$contextLabel: ${element.widget.key} PopupMenuButton width < 44dp (${box.size})',
+      reason:
+          '$contextLabel: ${element.widget.key} PopupMenuButton width < 44dp (${box.size})',
     );
     if (isUnscaled) {
       expect(
         box.size.height,
         equals(44.0),
-        reason: '$contextLabel: ${element.widget.key} PopupMenuButton height != 44dp (${box.size})',
+        reason:
+            '$contextLabel: ${element.widget.key} PopupMenuButton height != 44dp (${box.size})',
       );
     } else {
       expect(
         box.size.height,
         greaterThanOrEqualTo(44.0),
-        reason: '$contextLabel: ${element.widget.key} PopupMenuButton height < 44dp (${box.size})',
+        reason:
+            '$contextLabel: ${element.widget.key} PopupMenuButton height < 44dp (${box.size})',
       );
     }
   }
@@ -410,9 +426,10 @@ void _expectBottomChromeSizingUniform(
       final filterRect = tester.getRect(filterBtn);
       final saveRect = tester.getRect(saveBtn);
       expect(
-        (filterRect.center.dx - saveRect.center.dx).abs(),
+        (filterRect.center.dy - saveRect.center.dy).abs(),
         lessThanOrEqualTo(0.5),
-        reason: '$contextLabel: badged filters_button misaligned horizontally vs save_search_button in vertical AppActionPill',
+        reason:
+            '$contextLabel: badged filters_button misaligned vertically vs save_search_button in horizontal AppActionPill',
       );
     }
   }
@@ -434,12 +451,14 @@ void _expectBottomChromeSizingUniform(
       expect(
         box.size.width,
         greaterThanOrEqualTo(40.0),
-        reason: '$contextLabel: SearchBar IconButton ${element.widget.key} width < 40dp',
+        reason:
+            '$contextLabel: SearchBar IconButton ${element.widget.key} width < 40dp',
       );
       expect(
         box.size.height,
         greaterThanOrEqualTo(40.0),
-        reason: '$contextLabel: SearchBar IconButton ${element.widget.key} height < 40dp',
+        reason:
+            '$contextLabel: SearchBar IconButton ${element.widget.key} height < 40dp',
       );
     }
   }
@@ -465,13 +484,18 @@ Future<void> _expectDrawerTextConsistent(
   final destWeights = <FontWeight?>{};
   final seenLabels = <String>{};
 
-  void verifyItem(Finder itemFinder, String kind, {required bool collectWeights}) {
+  void verifyItem(
+    Finder itemFinder,
+    String kind, {
+    required bool collectWeights,
+  }) {
     for (final element in itemFinder.evaluate()) {
       final singleFinder = find.byWidget(element.widget);
       expect(
         find.descendant(of: singleFinder, matching: find.byType(FittedBox)),
         findsNothing,
-        reason: '$contextLabel ($kind): drawer item must not wrap text in FittedBox',
+        reason:
+            '$contextLabel ($kind): drawer item must not wrap text in FittedBox',
       );
       final textFinder = find.descendant(
         of: singleFinder,
@@ -494,19 +518,24 @@ Future<void> _expectDrawerTextConsistent(
         expect(
           richTextFinder.evaluate().isNotEmpty,
           isTrue,
-          reason: '$contextLabel ($kind): expected RichText inside label Text "${textWidget.data}"',
+          reason:
+              '$contextLabel ($kind): expected RichText inside label Text "${textWidget.data}"',
         );
-        final paragraph = tester.renderObject<RenderParagraph>(richTextFinder.first);
+        final paragraph = tester.renderObject<RenderParagraph>(
+          richTextFinder.first,
+        );
         final style = paragraph.text.style;
         expect(
           style?.fontSize,
           equals(expectedBodyLarge),
-          reason: '$contextLabel ($kind "${textWidget.data}"): fontSize != bodyLarge ($expectedBodyLarge)',
+          reason:
+              '$contextLabel ($kind "${textWidget.data}"): fontSize != bodyLarge ($expectedBodyLarge)',
         );
         expect(
           paragraph.textScaler,
           equals(activeScaler),
-          reason: '$contextLabel ($kind "${textWidget.data}"): paragraph textScaler mismatch',
+          reason:
+              '$contextLabel ($kind "${textWidget.data}"): paragraph textScaler mismatch',
         );
         final transform = paragraph.getTransformTo(drawerBox);
         final p0 = MatrixUtils.transformPoint(transform, Offset.zero);
@@ -515,7 +544,8 @@ Future<void> _expectDrawerTextConsistent(
         expect(
           MatrixUtils.getAsScale(transform) ?? effectiveScaleX,
           closeTo(1.0, 0.001),
-          reason: '$contextLabel ($kind "${textWidget.data}"): label visually scaled down ($effectiveScaleX)',
+          reason:
+              '$contextLabel ($kind "${textWidget.data}"): label visually scaled down ($effectiveScaleX)',
         );
         if (collectWeights) {
           destWeights.add(style?.fontWeight);
@@ -533,7 +563,11 @@ Future<void> _expectDrawerTextConsistent(
       of: drawerFinder,
       matching: find.byType(ListTile),
     );
-    verifyItem(destinations, 'NavigationDrawerDestination', collectWeights: true);
+    verifyItem(
+      destinations,
+      'NavigationDrawerDestination',
+      collectWeights: true,
+    );
     verifyItem(tiles, 'ListTile', collectWeights: false);
   }
 
@@ -568,13 +602,15 @@ Future<void> _expectDrawerTextConsistent(
     destWeights.isNotEmpty &&
         destWeights.every((w) => w == FontWeight.w400 || w == FontWeight.w600),
     isTrue,
-    reason: '$contextLabel: unexpected drawer destination fontWeights $destWeights',
+    reason:
+        '$contextLabel: unexpected drawer destination fontWeights $destWeights',
   );
   for (final expected in expectedLabelsSeen) {
     expect(
       seenLabels,
       contains(expected),
-      reason: '$contextLabel: expected drawer scroll audit to reach "$expected" (saw $seenLabels)',
+      reason:
+          '$contextLabel: expected drawer scroll audit to reach "$expected" (saw $seenLabels)',
     );
   }
 }
@@ -616,7 +652,8 @@ void _expectDesignAuditClean(
       expect(
         tile.dense,
         isNot(true),
-        reason: '$contextLabel: dense: true CheckboxListTile found (${tile.key})',
+        reason:
+            '$contextLabel: dense: true CheckboxListTile found (${tile.key})',
       );
     }
   }
@@ -625,10 +662,7 @@ void _expectDesignAuditClean(
       final box = element.widget as FittedBox;
       if (box.fit == BoxFit.scaleDown) {
         final hasText = find
-            .descendant(
-              of: find.byWidget(box),
-              matching: find.byType(Text),
-            )
+            .descendant(of: find.byWidget(box), matching: find.byType(Text))
             .evaluate()
             .isNotEmpty;
         expect(
@@ -648,7 +682,8 @@ void _expectDesignAuditClean(
         expect(
           size,
           greaterThanOrEqualTo(11.0),
-          reason: '$contextLabel: Text "${text.data}" has fontSize $size < 11.0',
+          reason:
+              '$contextLabel: Text "${text.data}" has fontSize $size < 11.0',
         );
       }
     }
@@ -700,7 +735,10 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('save_search_button')));
         await tester.pumpAndSettle();
 
-        final posts = h.server.requestsFor('/saved_searches.json', method: 'POST');
+        final posts = h.server.requestsFor(
+          '/saved_searches.json',
+          method: 'POST',
+        );
         expect(posts, hasLength(1));
         expect(find.textContaining('Saved search'), findsOneWidget);
       },
@@ -779,8 +817,16 @@ void main() {
 
         // 2. Default-visible drawer listing screens
         for (final drawerListing in const [
-          (key: 'pools', barKey: ValueKey('pools_search_input'), pillKeys: [ValueKey('pools_sort_button')]),
-          (key: 'forums', barKey: ValueKey('forums_search_input'), pillKeys: <Key>[]),
+          (
+            key: 'pools',
+            barKey: ValueKey('pools_search_input'),
+            pillKeys: [ValueKey('pools_sort_button')],
+          ),
+          (
+            key: 'forums',
+            barKey: ValueKey('forums_search_input'),
+            pillKeys: <Key>[],
+          ),
         ]) {
           await h.navigateDrawerSection(tester, drawerListing.key);
           expect(
@@ -799,125 +845,136 @@ void main() {
         }
 
         // 3. Hidden Site Map listing screens via Quick-Jump
-        final quickJumpListings = <({String query, String storageKey, Key barKey, List<Key> pillKeys})>[
-          (
-            query: 'artists',
-            storageKey: 'artists',
-            barKey: const ValueKey('artists_search_input'),
-            pillKeys: const [ValueKey('artists_find_by_url_button'), ValueKey('new_artist_fab')],
-          ),
-          (
-            query: 'tags',
-            storageKey: 'tags',
-            barKey: const ValueKey('tags_search_input'),
-            pillKeys: const [ValueKey('tags_category_history_button')],
-          ),
-          (
-            query: 'wiki',
-            storageKey: 'wiki',
-            barKey: const ValueKey('wiki_search_input'),
-            pillKeys: const [ValueKey('new_wiki_fab')],
-          ),
-          (
-            query: 'sets',
-            storageKey: 'sets',
-            barKey: const ValueKey('sets_search_input'),
-            pillKeys: const [ValueKey('new_set_fab')],
-          ),
-          (
-            query: 'comments',
-            storageKey: 'comments',
-            barKey: const ValueKey('comments_search_input'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'blips',
-            storageKey: 'blips',
-            barKey: const ValueKey('blips_search_input'),
-            pillKeys: const [ValueKey('new_blip_button')],
-          ),
-          (
-            query: 'users',
-            storageKey: 'users',
-            barKey: const ValueKey('users_search_input'),
-            pillKeys: const [ValueKey('users_sort_menu')],
-          ),
-          (
-            query: 'dmails',
-            storageKey: 'dmails',
-            barKey: const ValueKey('dmails_search_input'),
-            pillKeys: const [ValueKey('dmails_mark_all_read_button')],
-          ),
-          (
-            query: 'saved searches',
-            storageKey: 'saved_searches',
-            barKey: const ValueKey('saved_searches_search_input'),
-            pillKeys: const [
-              ValueKey('saved_searches_mark_all_seen_button'),
-              ValueKey('saved_searches_add_button'),
-            ],
-          ),
-          (
-            query: 'post events',
-            storageKey: 'post_events',
-            barKey: const ValueKey('post_events_filter_input'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'notes',
-            storageKey: 'notes',
-            barKey: const ValueKey('notes_search_input'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'bans',
-            storageKey: 'bans',
-            barKey: const ValueKey('bans_search_input'),
-            pillKeys: const [ValueKey('bans_sort_menu')],
-          ),
-          (
-            query: 'avoid posting',
-            storageKey: 'avoid_postings',
-            barKey: const ValueKey('avoid_postings_search_field'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'mod actions',
-            storageKey: 'mod_actions',
-            barKey: const ValueKey('mod_actions_creator_field'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'takedowns',
-            storageKey: 'takedowns',
-            barKey: const ValueKey('takedowns_vericode_field'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'site news',
-            storageKey: 'news_updates',
-            barKey: const ValueKey('news_updates_search_input'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'trends',
-            storageKey: 'search_trends',
-            barKey: const ValueKey('rising_trends_search_field'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'help',
-            storageKey: 'help_pages',
-            barKey: const ValueKey('help_pages_search_field'),
-            pillKeys: const [],
-          ),
-          (
-            query: 'whitelist',
-            storageKey: 'upload_whitelists',
-            barKey: const ValueKey('whitelist_domain_search_field'),
-            pillKeys: const [ValueKey('whitelist_check_url_button')],
-          ),
-        ];
+        final quickJumpListings =
+            <
+              ({
+                String query,
+                String storageKey,
+                Key barKey,
+                List<Key> pillKeys,
+              })
+            >[
+              (
+                query: 'artists',
+                storageKey: 'artists',
+                barKey: const ValueKey('artists_search_input'),
+                pillKeys: const [
+                  ValueKey('artists_find_by_url_button'),
+                  ValueKey('new_artist_fab'),
+                ],
+              ),
+              (
+                query: 'tags',
+                storageKey: 'tags',
+                barKey: const ValueKey('tags_search_input'),
+                pillKeys: const [ValueKey('tags_category_history_button')],
+              ),
+              (
+                query: 'wiki',
+                storageKey: 'wiki',
+                barKey: const ValueKey('wiki_search_input'),
+                pillKeys: const [ValueKey('new_wiki_fab')],
+              ),
+              (
+                query: 'sets',
+                storageKey: 'sets',
+                barKey: const ValueKey('sets_search_input'),
+                pillKeys: const [ValueKey('new_set_fab')],
+              ),
+              (
+                query: 'comments',
+                storageKey: 'comments',
+                barKey: const ValueKey('comments_search_input'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'blips',
+                storageKey: 'blips',
+                barKey: const ValueKey('blips_search_input'),
+                pillKeys: const [ValueKey('new_blip_button')],
+              ),
+              (
+                query: 'users',
+                storageKey: 'users',
+                barKey: const ValueKey('users_search_input'),
+                pillKeys: const [ValueKey('users_sort_menu')],
+              ),
+              (
+                query: 'dmails',
+                storageKey: 'dmails',
+                barKey: const ValueKey('dmails_search_input'),
+                pillKeys: const [ValueKey('dmails_mark_all_read_button')],
+              ),
+              (
+                query: 'saved searches',
+                storageKey: 'saved_searches',
+                barKey: const ValueKey('saved_searches_search_input'),
+                pillKeys: const [
+                  ValueKey('saved_searches_mark_all_seen_button'),
+                  ValueKey('saved_searches_add_button'),
+                ],
+              ),
+              (
+                query: 'post events',
+                storageKey: 'post_events',
+                barKey: const ValueKey('post_events_filter_input'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'notes',
+                storageKey: 'notes',
+                barKey: const ValueKey('notes_search_input'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'bans',
+                storageKey: 'bans',
+                barKey: const ValueKey('bans_search_input'),
+                pillKeys: const [ValueKey('bans_sort_menu')],
+              ),
+              (
+                query: 'avoid posting',
+                storageKey: 'avoid_postings',
+                barKey: const ValueKey('avoid_postings_search_field'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'mod actions',
+                storageKey: 'mod_actions',
+                barKey: const ValueKey('mod_actions_creator_field'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'takedowns',
+                storageKey: 'takedowns',
+                barKey: const ValueKey('takedowns_vericode_field'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'site news',
+                storageKey: 'news_updates',
+                barKey: const ValueKey('news_updates_search_input'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'trends',
+                storageKey: 'search_trends',
+                barKey: const ValueKey('rising_trends_search_field'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'help',
+                storageKey: 'help_pages',
+                barKey: const ValueKey('help_pages_search_field'),
+                pillKeys: const [],
+              ),
+              (
+                query: 'whitelist',
+                storageKey: 'upload_whitelists',
+                barKey: const ValueKey('whitelist_domain_search_field'),
+                pillKeys: const [ValueKey('whitelist_check_url_button')],
+              ),
+            ];
 
         for (final entry in quickJumpListings) {
           // HelpPagesScreen has a baseline 0.7px Row overflow in its grouped
@@ -948,7 +1005,8 @@ void main() {
             expect(
               find.byKey(const ValueKey('daily_trends_search_field')),
               findsOneWidget,
-              reason: 'QuickJump[search_trends_daily] did not switch to Daily tab',
+              reason:
+                  'QuickJump[search_trends_daily] did not switch to Daily tab',
             );
             expect(
               tester.takeException(),
@@ -958,7 +1016,9 @@ void main() {
             await _expectSearchBarPlacementCompliant(
               tester,
               contextLabel: 'QuickJump[search_trends_daily]',
-              searchBarFinder: find.byKey(const ValueKey('daily_trends_search_field')),
+              searchBarFinder: find.byKey(
+                const ValueKey('daily_trends_search_field'),
+              ),
             );
           }
           await tester.pageBack();
@@ -971,7 +1031,9 @@ void main() {
         await _expectSearchBarPlacementCompliant(
           tester,
           contextLabel: 'TagProposals[Aliases]',
-          searchBarFinder: find.byKey(const ValueKey('tag_proposals_aliases_search')),
+          searchBarFinder: find.byKey(
+            const ValueKey('tag_proposals_aliases_search'),
+          ),
           expectedAbovePillKeys: const [
             ValueKey('tag_proposals_help_button'),
             ValueKey('new_tag_proposal_fab'),
@@ -1030,12 +1092,16 @@ void main() {
         await h.navigateViaQuickJump(tester, 'tickets', 'tickets');
         expect(tester.takeException(), isNull, reason: 'Tickets');
         expect(find.byType(SearchBar), findsNothing);
-        final ticketsPill = find.byKey(const ValueKey('listing_floating_actions_pill'));
+        final ticketsPill = find.byKey(
+          const ValueKey('listing_floating_actions_pill'),
+        );
         expect(ticketsPill, findsOneWidget);
         expect(
           find.descendant(
             of: ticketsPill,
-            matching: find.byKey(const ValueKey('tickets_report_helper_button')),
+            matching: find.byKey(
+              const ValueKey('tickets_report_helper_button'),
+            ),
           ),
           findsOneWidget,
         );
@@ -1072,23 +1138,40 @@ void main() {
             expect(
               find.byKey(const ValueKey('listing_floating_actions_pill')),
               findsOneWidget,
-              reason: '${extra.key}: expected ListingFloatingBottomActions pill',
+              reason:
+                  '${extra.key}: expected ListingFloatingBottomActions pill',
             );
           }
           await tester.pageBack();
           await tester.pumpAndSettle();
         }
 
-        // Staff workbench & queue screens (with staffPreviewOverride)
+        // Staff workbench & queue screens (with real Admin account permissions)
+        h.server.e926.seedUser(
+          id: 42,
+          username: 'alice',
+          apiKey: 'secret_key',
+          level: 80,
+        );
         final staffPermissions = UserPermissionsController(
           accountRepository: h.accountRepository,
           fetchPermissions: (a) => h.apiClient.fetchCurrentUser(account: a),
-          staffPreviewOverride: true,
         );
-        await h.launchSearchScreen(tester, permissionsController: staffPermissions);
-        for (final staffFloating in const ['replacements_queue', 'appeals_desk']) {
+        addTearDown(staffPermissions.dispose);
+        await h.launchSearchScreen(
+          tester,
+          permissionsController: staffPermissions,
+        );
+        for (final staffFloating in const [
+          'replacements_queue',
+          'appeals_desk',
+        ]) {
           await h.navigateDrawerSection(tester, staffFloating);
-          expect(tester.takeException(), isNull, reason: 'Staff[$staffFloating]');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Staff[$staffFloating]',
+          );
           expect(find.byType(SearchBar), findsNothing);
           expect(
             find.byKey(const ValueKey('listing_floating_actions_pill')),
@@ -1140,7 +1223,9 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        final ticketsModTile = find.byKey(const ValueKey('staff_hub_tile_tickets'));
+        final ticketsModTile = find.byKey(
+          const ValueKey('staff_hub_tile_tickets'),
+        );
         await tester.scrollUntilVisible(
           ticketsModTile,
           -200,
@@ -1156,7 +1241,11 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(ticketsModTile);
         await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: 'Staff[TicketModeration]');
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Staff[TicketModeration]',
+        );
         expect(find.byType(SearchBar), findsNothing);
         expect(
           find.byKey(const ValueKey('listing_floating_actions_pill')),
@@ -1198,7 +1287,11 @@ void main() {
             surfaceSize: c.surfaceSize,
             textScaler: c.textScaler,
           );
-          expect(tester.takeException(), isNull, reason: 'SearchScreen @ ${c.label}');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'SearchScreen @ ${c.label}',
+          );
 
           // Verify harness textScaler & AMOLED surface wiring.
           final searchCtx = tester.element(find.byType(SearchScreen));
@@ -1209,7 +1302,11 @@ void main() {
           }
 
           await h.openDrawer(tester);
-          expect(tester.takeException(), isNull, reason: 'Drawer open @ ${c.label}');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Drawer open @ ${c.label}',
+          );
 
           // Verify textScaler propagates into NavigationDrawer.
           final drawerCtx = tester.element(find.byType(NavigationDrawer));
@@ -1221,11 +1318,17 @@ void main() {
           );
           if (scrollable.evaluate().isNotEmpty) {
             for (var step = 0; step < 8; step++) {
-              final pos = tester.state<ScrollableState>(scrollable.first).position;
+              final pos = tester
+                  .state<ScrollableState>(scrollable.first)
+                  .position;
               if (pos.pixels >= pos.maxScrollExtent - 1.0) break;
               await tester.drag(scrollable.first, const Offset(0, -240));
               await tester.pumpAndSettle();
-              expect(tester.takeException(), isNull, reason: 'Drawer scroll @ ${c.label}');
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: 'Drawer scroll @ ${c.label}',
+              );
             }
           }
         }
@@ -1240,11 +1343,17 @@ void main() {
           textScaler: const TextScaler.linear(2.0),
         );
         expect(tester.takeException(), isNull);
-        final searchScaffold = tester.state<ScaffoldState>(find.byType(Scaffold).first);
+        final searchScaffold = tester.state<ScaffoldState>(
+          find.byType(Scaffold).first,
+        );
         expect(searchScaffold.hasEndDrawer, isTrue);
         expect(searchScaffold.hasDrawer, isFalse);
-        final menuBtnRect = tester.getRect(find.byKey(const ValueKey('drawer_menu_button')));
-        final searchBarRect = tester.getRect(find.byKey(const ValueKey('search_bar_input')));
+        final menuBtnRect = tester.getRect(
+          find.byKey(const ValueKey('drawer_menu_button')),
+        );
+        final searchBarRect = tester.getRect(
+          find.byKey(const ValueKey('search_bar_input')),
+        );
         expect(menuBtnRect.center.dx, greaterThan(searchBarRect.center.dx));
 
         await h.openDrawer(tester);
@@ -1258,7 +1367,9 @@ void main() {
         );
         if (endDrawerScrollable.evaluate().isNotEmpty) {
           for (var step = 0; step < 8; step++) {
-            final pos = tester.state<ScrollableState>(endDrawerScrollable.first).position;
+            final pos = tester
+                .state<ScrollableState>(endDrawerScrollable.first)
+                .position;
             if (pos.pixels >= pos.maxScrollExtent - 1.0) break;
             await tester.drag(endDrawerScrollable.first, const Offset(0, -240));
             await tester.pumpAndSettle();
@@ -1306,7 +1417,8 @@ void main() {
         expect(tester.view.systemGestureInsets.bottom, 0.0);
 
         final h = await E2EAppHarness.create(tester);
-        final logicalSize = tester.view.physicalSize / tester.view.devicePixelRatio;
+        final logicalSize =
+            tester.view.physicalSize / tester.view.devicePixelRatio;
         expect(logicalSize, equals(const Size(412, 900)));
         await h.launchSearchScreen(tester);
         expect(tester.takeException(), isNull);
@@ -1390,10 +1502,26 @@ void main() {
         );
 
         const smokePoints = [
-          (size: Size(320, 568), scale: TextScaler.linear(1.0), tag: '320x568@1.0x'),
-          (size: Size(412, 915), scale: TextScaler.linear(1.0), tag: '412x915@1.0x'),
-          (size: Size(412, 915), scale: TextScaler.linear(1.3), tag: '412x915@1.3x'),
-          (size: Size(320, 568), scale: TextScaler.linear(2.0), tag: '320x568@2.0x'),
+          (
+            size: Size(320, 568),
+            scale: TextScaler.linear(1.0),
+            tag: '320x568@1.0x',
+          ),
+          (
+            size: Size(412, 915),
+            scale: TextScaler.linear(1.0),
+            tag: '412x915@1.0x',
+          ),
+          (
+            size: Size(412, 915),
+            scale: TextScaler.linear(1.3),
+            tag: '412x915@1.3x',
+          ),
+          (
+            size: Size(320, 568),
+            scale: TextScaler.linear(2.0),
+            tag: '320x568@2.0x',
+          ),
         ];
 
         for (final themeCfg in const [
@@ -1416,11 +1544,14 @@ void main() {
               isNull,
               reason: 'PostViewer @ ${themeCfg.name} ${pt.tag}',
             );
-            final phoneScroll = find.byKey(const ValueKey('post_viewer_phone_layout'));
+            final phoneScroll = find.byKey(
+              const ValueKey('post_viewer_phone_layout'),
+            );
             expect(
               phoneScroll,
               findsOneWidget,
-              reason: 'Expected post_viewer_phone_layout @ ${themeCfg.name} ${pt.tag}',
+              reason:
+                  'Expected post_viewer_phone_layout @ ${themeCfg.name} ${pt.tag}',
             );
             for (var step = 0; step < 3; step++) {
               await tester.drag(phoneScroll.first, const Offset(0, -400));
@@ -1440,9 +1571,15 @@ void main() {
 
   group('Group 3 — Strict R3/R4 Design Compliance & Narrow-2.0x Gates (Awaiting M1-M4)', () {
     testWidgets(
-      'E2E-M-STRICT-1 (M2): NavigationDrawer text uniformity across 12-condition matrix with staffPreviewOverride',
+      'E2E-M-STRICT-1 (M2): NavigationDrawer text uniformity across 12-condition matrix with real Admin permissions',
       (tester) async {
         final h = await E2EAppHarness.create(tester);
+        h.server.e926.seedUser(
+          id: 42,
+          username: 'alice',
+          apiKey: 'secret_key',
+          level: 80,
+        );
         await h.seedActiveAccount(
           host: 'https://e926.net',
           username: 'alice',
@@ -1451,8 +1588,8 @@ void main() {
         final staffPermissions = UserPermissionsController(
           accountRepository: h.accountRepository,
           fetchPermissions: (a) => h.apiClient.fetchCurrentUser(account: a),
-          staffPreviewOverride: true,
         );
+        addTearDown(staffPermissions.dispose);
 
         for (final c in _matrix12) {
           await h.launchSearchScreen(
@@ -1626,7 +1763,11 @@ void main() {
           );
           await tester.tap(find.byKey(const ValueKey('filters_button')));
           await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull, reason: 'Filters root @ ${c.label}');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Filters root @ ${c.label}',
+          );
           _expectDesignAuditClean(
             tester,
             contextLabel: 'Filters root @ ${c.label}',
@@ -1637,13 +1778,19 @@ void main() {
           );
 
           // Expand more filters via top handle bar and inspect Post Status subpage.
-          await tester.tap(find.byKey(const ValueKey('filters_drag_handle_bar')));
+          await tester.tap(
+            find.byKey(const ValueKey('filters_drag_handle_bar')),
+          );
           await tester.pumpAndSettle();
           final statusItem = find.text('Post Status');
           await tester.ensureVisible(statusItem);
           await tester.tap(statusItem);
           await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull, reason: 'Filters Post Status @ ${c.label}');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Filters Post Status @ ${c.label}',
+          );
           _expectDesignAuditClean(
             tester,
             contextLabel: 'Filters Post Status @ ${c.label}',
@@ -1671,7 +1818,11 @@ void main() {
             textScaler: c.textScaler,
           );
           await h.openSettings(tester);
-          expect(tester.takeException(), isNull, reason: 'Settings root @ ${c.label}');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Settings root @ ${c.label}',
+          );
           _expectDesignAuditClean(
             tester,
             contextLabel: 'Settings root @ ${c.label}',
@@ -1708,14 +1859,21 @@ void main() {
           expect(
             browsingParagraph.text.style?.fontSize,
             equals(expectedTitleMedium),
-            reason: 'Settings category header must use titleMedium @ ${c.label}',
+            reason:
+                'Settings category header must use titleMedium @ ${c.label}',
           );
 
-          final browsingTile = find.byKey(const ValueKey('settings_category_browsing'));
+          final browsingTile = find.byKey(
+            const ValueKey('settings_category_browsing'),
+          );
           await tester.ensureVisible(browsingTile);
           await tester.tap(browsingTile);
           await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull, reason: 'Settings Browsing @ ${c.label}');
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Settings Browsing @ ${c.label}',
+          );
           _expectDesignAuditClean(
             tester,
             contextLabel: 'Settings Browsing @ ${c.label}',
@@ -1926,7 +2084,8 @@ void main() {
             expect(
               button.visualDensity,
               isNot(VisualDensity.compact),
-              reason: '$phaseLabel: ${button.key} must not use VisualDensity.compact',
+              reason:
+                  '$phaseLabel: ${button.key} must not use VisualDensity.compact',
             );
             expect(
               box.size.width,
@@ -2001,7 +2160,9 @@ void main() {
           verifyPostViewerIconButtons('PostViewer top @ ${c.label}');
 
           // Scroll down to audit PostDetailsPanel, PostCommentsSection & SimilarPostsCarousel.
-          final phoneScroll = find.byKey(const ValueKey('post_viewer_phone_layout'));
+          final phoneScroll = find.byKey(
+            const ValueKey('post_viewer_phone_layout'),
+          );
           if (phoneScroll.evaluate().isNotEmpty) {
             for (var step = 0; step < 3; step++) {
               await tester.drag(phoneScroll.first, const Offset(0, -400));
@@ -2017,7 +2178,9 @@ void main() {
                 checkDenseListTile: true,
                 checkNoScaleDownFittedBox: true,
               );
-              verifyPostViewerIconButtons('PostViewer details $step @ ${c.label}');
+              verifyPostViewerIconButtons(
+                'PostViewer details $step @ ${c.label}',
+              );
             }
           }
         }
@@ -2045,7 +2208,10 @@ void main() {
 
         // 1. Verify Drawer consistency
         await h.openDrawer(tester);
-        await _expectDrawerTextConsistent(tester, contextLabel: 'Journey Drawer');
+        await _expectDrawerTextConsistent(
+          tester,
+          contextLabel: 'Journey Drawer',
+        );
         final searchItem = h.findDrawerItem('search');
         await tester.ensureVisible(searchItem);
         await tester.tap(searchItem);
@@ -2066,11 +2232,17 @@ void main() {
         expect(find.textContaining('Saved search'), findsNothing);
 
         // 3. Quick-jump to SavedSearches & Pools
-        await h.navigateViaQuickJump(tester, 'saved searches', 'saved_searches');
+        await h.navigateViaQuickJump(
+          tester,
+          'saved searches',
+          'saved_searches',
+        );
         await _expectSearchBarPlacementCompliant(
           tester,
           contextLabel: 'Journey SavedSearches',
-          searchBarFinder: find.byKey(const ValueKey('saved_searches_search_input')),
+          searchBarFinder: find.byKey(
+            const ValueKey('saved_searches_search_input'),
+          ),
         );
         _expectBottomChromeSizingUniform(
           tester,

@@ -47,7 +47,8 @@ class AvoidPostingsScreen extends StatefulWidget {
   State<AvoidPostingsScreen> createState() => _AvoidPostingsScreenState();
 }
 
-class _AvoidPostingsScreenState extends State<AvoidPostingsScreen> {
+class _AvoidPostingsScreenState extends State<AvoidPostingsScreen>
+    with AppScrollToTopStateMixin {
   late final TaggerUploaderToolsApi _toolsApi = TaggerUploaderToolsApi(
     widget.apiClient,
   );
@@ -238,6 +239,7 @@ class _AvoidPostingsScreenState extends State<AvoidPostingsScreen> {
                 setState(() => _filter = filter);
                 _loadPage(1);
               },
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
@@ -252,6 +254,7 @@ class _AvoidPostingsScreenState extends State<AvoidPostingsScreen> {
                   child: RefreshIndicator(
                     onRefresh: () => _loadPage(_page, forceRefresh: true),
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(
                         12,
                         8,
@@ -825,7 +828,8 @@ class ModActionsScreen extends StatefulWidget {
   State<ModActionsScreen> createState() => _ModActionsScreenState();
 }
 
-class _ModActionsScreenState extends State<ModActionsScreen> {
+class _ModActionsScreenState extends State<ModActionsScreen>
+    with AppScrollToTopStateMixin {
   late final TaggerUploaderToolsApi _toolsApi = TaggerUploaderToolsApi(
     widget.apiClient,
   );
@@ -998,6 +1002,7 @@ class _ModActionsScreenState extends State<ModActionsScreen> {
               ],
               selectedValue: _category,
               onSelected: (category) => setState(() => _category = category),
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
@@ -1012,6 +1017,7 @@ class _ModActionsScreenState extends State<ModActionsScreen> {
                   child: RefreshIndicator(
                     onRefresh: () => _loadPage(_page, forceRefresh: true),
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(
                         12,
                         8,
@@ -1482,11 +1488,12 @@ class _ModActionCard extends StatelessWidget {
     final rawKeysByLabel = <String, String>{
       for (final rawKey in item.values.keys)
         rawKey
-                .split('_')
-                .where((p) => p.isNotEmpty)
-                .map((p) => '${p[0].toUpperCase()}${p.substring(1)}')
-                .join(' '):
-            rawKey.trim().toLowerCase(),
+            .split('_')
+            .where((p) => p.isNotEmpty)
+            .map((p) => '${p[0].toUpperCase()}${p.substring(1)}')
+            .join(' '): rawKey
+            .trim()
+            .toLowerCase(),
     };
     final entityChips = _buildEntityActionChips();
 
@@ -1658,7 +1665,8 @@ class TakedownsScreen extends StatefulWidget {
   State<TakedownsScreen> createState() => _TakedownsScreenState();
 }
 
-class _TakedownsScreenState extends State<TakedownsScreen> {
+class _TakedownsScreenState extends State<TakedownsScreen>
+    with AppScrollToTopStateMixin {
   late final TaggerUploaderToolsApi _toolsApi = TaggerUploaderToolsApi(
     widget.apiClient,
   );
@@ -1854,6 +1862,7 @@ class _TakedownsScreenState extends State<TakedownsScreen> {
                 setState(() => _statusFilter = filter);
                 _loadPage(1);
               },
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
@@ -1868,6 +1877,7 @@ class _TakedownsScreenState extends State<TakedownsScreen> {
                   child: RefreshIndicator(
                     onRefresh: () => _loadPage(_page, forceRefresh: true),
                     child: ListView.separated(
+                      controller: primaryScrollController,
                       padding: EdgeInsets.fromLTRB(
                         12,
                         8,
@@ -2227,7 +2237,9 @@ class _TakedownDetailContentState extends State<_TakedownDetailContent> {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: ActionChip(
-                              key: ValueKey('takedown_source_search_${item.id}'),
+                              key: ValueKey(
+                                'takedown_source_search_${item.id}',
+                              ),
                               avatar: const Icon(
                                 Icons.search_rounded,
                                 size: 16,

@@ -10,7 +10,10 @@ import '../keyboard/app_keyboard_shortcuts.dart';
 import '../onboarding/keyboard_shortcuts_guide_sheet.dart';
 import '../widgets/bottom_chrome.dart';
 import '../widgets/expressive_ui.dart';
+import '../widgets/glow_shimmer.dart';
 import '../widgets/horizontal_swipe_scope.dart';
+import '../widgets/page_transition_switcher.dart';
+import '../widgets/scroll_to_top_scope.dart';
 
 export '../widgets/expressive_ui.dart'
     show
@@ -20,6 +23,8 @@ export '../widgets/expressive_ui.dart'
         ListingFilterOption,
         ListingSortMenuButton,
         ListingSortOption;
+export '../widgets/glow_shimmer.dart' show ListingSkeletonVariant;
+export '../widgets/scroll_to_top_scope.dart';
 
 /// Uniform top-of-screen container for filter chip strips (e.g. Pools
 /// category filters, Forum categories, status filters) placed directly under
@@ -191,10 +196,8 @@ Future<void> _openListingJumpToPageDialog({
 }) async {
   final targetPage = await showDialog<int>(
     context: context,
-    builder: (_) => _ListingJumpToPageDialog(
-      currentPage: currentPage,
-      maxPage: maxPage,
-    ),
+    builder: (_) =>
+        _ListingJumpToPageDialog(currentPage: currentPage, maxPage: maxPage),
   );
   if (!context.mounted || targetPage == null) return;
   onJumpToPage(targetPage);
@@ -538,8 +541,7 @@ _ListingPagerCallbacks? _extractPagerCallbacks(
 void _toggleDrawerForContext(BuildContext context) {
   FocusManager.instance.primaryFocus?.unfocus();
   final scaffold = Scaffold.maybeOf(context);
-  if (scaffold != null &&
-      (scaffold.isDrawerOpen || scaffold.isEndDrawerOpen)) {
+  if (scaffold != null && (scaffold.isDrawerOpen || scaffold.isEndDrawerOpen)) {
     Navigator.of(context).maybePop();
     return;
   }
@@ -596,11 +598,7 @@ bool _handleListingChromeKeyEvent({
   final key = event.logicalKey;
 
   // Esc unfocuses the listing search bar first when it owns focus.
-  if (key == LogicalKeyboardKey.escape &&
-      !control &&
-      !meta &&
-      !alt &&
-      !shift) {
+  if (key == LogicalKeyboardKey.escape && !control && !meta && !alt && !shift) {
     if (searchFocusNode != null && searchFocusNode.hasFocus) {
       searchFocusNode.unfocus();
       return true;
@@ -615,8 +613,7 @@ bool _handleListingChromeKeyEvent({
   }
 
   final scaffold = Scaffold.maybeOf(context);
-  if (scaffold != null &&
-      (scaffold.isDrawerOpen || scaffold.isEndDrawerOpen)) {
+  if (scaffold != null && (scaffold.isDrawerOpen || scaffold.isEndDrawerOpen)) {
     return false;
   }
 
@@ -691,7 +688,11 @@ bool _handleListingChromeKeyEvent({
             !shift &&
             !alt &&
             key == LogicalKeyboardKey.arrowLeft) ||
-        (alt && !control && !meta && !shift && key == LogicalKeyboardKey.arrowLeft);
+        (alt &&
+            !control &&
+            !meta &&
+            !shift &&
+            key == LogicalKeyboardKey.arrowLeft);
     if (isPrevPage) {
       if (pagerCallbacks.canGoPrevious) {
         pagerCallbacks.onPrevious();
@@ -710,7 +711,11 @@ bool _handleListingChromeKeyEvent({
             !shift &&
             !alt &&
             key == LogicalKeyboardKey.arrowRight) ||
-        (alt && !control && !meta && !shift && key == LogicalKeyboardKey.arrowRight);
+        (alt &&
+            !control &&
+            !meta &&
+            !shift &&
+            key == LogicalKeyboardKey.arrowRight);
     if (isNextPage) {
       if (pagerCallbacks.canGoNext) {
         pagerCallbacks.onNext();
@@ -1003,8 +1008,9 @@ class _ListingBottomSearchDockState extends State<ListingBottomSearchDock> {
               )
             : null;
 
-        final visiblePager =
-            shouldShowPageSwitcher(context) ? widget.pager : null;
+        final visiblePager = shouldShowPageSwitcher(context)
+            ? widget.pager
+            : null;
         final hasTopRow = visiblePager != null || actionsPill != null;
 
         final effectiveLeading =
@@ -1146,9 +1152,21 @@ class _ListingBottomSearchDockState extends State<ListingBottomSearchDock> {
   }
 }
 
-/// Floating bottom-right action cluster & pager bar for screens without a
-/// bottom search bar (e.g. `Post Changes`, `Tickets`, `My Uploads`,
-/// `Site Stats`, `Mascots`, and searchless Staff queues).
+/// Whether searchless [ListingFloatingBottomActions] should dock at the
+/// top-right instead of the bottom-right.
+///
+/// On desktop platforms (`Linux`, `Windows`, `macOS`), menus without a bottom
+/// search bar place their floating action pill in the top-right corner rather
+/// than floating over the bottom edge.
+bool shouldDockFloatingActionsTopRight(BuildContext context) =>
+    isDesktopPlatform(Theme.of(context).platform);
+
+/// Floating action cluster & pager bar for screens without a bottom search bar
+/// (e.g. `Post Changes`, `Tickets`, `My Uploads`, `Site Stats`, `Mascots`,
+/// `Popular Archive`, `DB Exports`, and searchless Staff queues).
+///
+/// Renders at the bottom-right on mobile and docks to the top-right on desktop
+/// (`shouldDockFloatingActionsTopRight`).
 ///
 /// Uses the same [AppBottomUtilityRow] / [AppActionPill] templates as
 /// [ListingBottomSearchDock] so pills are identical in height everywhere.
@@ -1292,6 +1310,11 @@ class _ListingFloatingBottomActionsState
         ),
       );
 
+      final dockTopRight =
+          widget.floating &&
+          widget.filterStrip == null &&
+          shouldDockFloatingActionsTopRight(context);
+
       if (!widget.floating) {
         body = Material(
           color: colors.surfaceContainerLow,
@@ -1307,6 +1330,19 @@ class _ListingFloatingBottomActionsState
               ),
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
               child: constrainedContent,
+            ),
+          ),
+        );
+      } else if (dockTopRight) {
+        body = SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Align(
+              alignment: Alignment.topRight,
+              widthFactor: 1.0,
+              heightFactor: 1.0,
+              child: trailingCluster ?? const SizedBox.shrink(),
             ),
           ),
         );
@@ -1385,60 +1421,65 @@ class ListingSignInGate extends StatelessWidget {
         final theme = Theme.of(context);
         final colors = theme.colorScheme;
         return Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Card(
-                elevation: 0,
-                color: colors.surfaceContainerLow,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Material(
-                        color: colors.primaryContainer,
-                        shape: MaterialShapeBorder(
-                          shape: MaterialShapes.clover4Leaf,
-                          side: amoledHairlineBorderSide(context),
-                        ),
-                        child: SizedBox(
-                          width: 56,
-                          height: 56,
-                          child: Icon(
-                            Icons.lock_outline_rounded,
-                            size: 28,
-                            color: colors.onPrimaryContainer,
+          child: AppScrollToTopBuilder(
+            builder: (context, scrollController) => SingleChildScrollView(
+              controller: scrollController,
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Card(
+                  elevation: 0,
+                  color: colors.surfaceContainerLow,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Material(
+                          color: colors.primaryContainer,
+                          shape: MaterialShapeBorder(
+                            shape: MaterialShapes.clover4Leaf,
+                            side: amoledHairlineBorderSide(context),
+                          ),
+                          child: SizedBox(
+                            width: 56,
+                            height: 56,
+                            child: Icon(
+                              Icons.lock_outline_rounded,
+                              size: 28,
+                              color: colors.onPrimaryContainer,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Sign in for $sectionTitle',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        const SizedBox(height: 12),
+                        Text(
+                          'Sign in for $sectionTitle',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        description,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
+                        const SizedBox(height: 8),
+                        Text(
+                          description,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                      if (onOpenAccountSwitcher != null) ...[
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          key: const ValueKey('listing_switch_account_button'),
-                          onPressed: onOpenAccountSwitcher,
-                          icon: const Icon(Icons.switch_account_rounded),
-                          label: const Text('Switch account'),
-                        ),
+                        if (onOpenAccountSwitcher != null) ...[
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            key: const ValueKey(
+                              'listing_switch_account_button',
+                            ),
+                            onPressed: onOpenAccountSwitcher,
+                            icon: const Icon(Icons.switch_account_rounded),
+                            label: const Text('Switch account'),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -1451,6 +1492,12 @@ class ListingSignInGate extends StatelessWidget {
 }
 
 /// Shared loading / error / empty state helper for listing bodies.
+///
+/// Opens immediately with a realistic glowing skeleton
+/// ([ExpressiveListingSkeleton] / [ExpressiveGridSkeleton]) while initial data
+/// loads instead of a blocking centered spinner, and applies a smooth
+/// directional slide + fade transition ([DirectionalPageTransitionSwitcher])
+/// whenever [page] changes.
 class ListingStateBody extends StatelessWidget {
   const ListingStateBody({
     super.key,
@@ -1465,6 +1512,10 @@ class ListingStateBody extends StatelessWidget {
     this.emptyAction,
     this.errorIcon = Icons.cloud_off_outlined,
     this.retryLabel = 'Retry',
+    this.skeletonVariant = ListingSkeletonVariant.cards,
+    this.loadingSkeleton,
+    this.page,
+    this.pageScopeKey,
   });
 
   final bool isLoading;
@@ -1478,23 +1529,37 @@ class ListingStateBody extends StatelessWidget {
   final Widget? emptyAction;
   final IconData errorIcon;
   final String retryLabel;
+  final ListingSkeletonVariant skeletonVariant;
+  final Widget? loadingSkeleton;
+
+  /// Optional current page number for directional slide + fade page-switching
+  /// animations on paginated listings.
+  final int? page;
+
+  /// Optional scope key (e.g. active filter or mode) so changing filters does
+  /// not trigger a left/right page slide.
+  final Object? pageScopeKey;
 
   @override
   Widget build(BuildContext context) {
     if (isLoading && isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return loadingSkeleton ??
+          ExpressiveListingSkeleton(variant: skeletonVariant);
     }
     if (error != null && isEmpty) {
       return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: ExpressiveErrorCard(
-              message: error!,
-              icon: errorIcon,
-              onRetry: onRetry,
-              retryLabel: retryLabel,
+        child: AppScrollToTopBuilder(
+          builder: (context, scrollController) => SingleChildScrollView(
+            controller: scrollController,
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: ExpressiveErrorCard(
+                message: error!,
+                icon: errorIcon,
+                onRetry: onRetry,
+                retryLabel: retryLabel,
+              ),
             ),
           ),
         ),
@@ -1502,18 +1567,29 @@ class ListingStateBody extends StatelessWidget {
     }
     if (isEmpty) {
       return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: ExpressiveEmptyState(
-              icon: emptyIcon,
-              title: emptyLabel,
-              subtitle: emptySubtitle,
-              action: emptyAction,
+        child: AppScrollToTopBuilder(
+          builder: (context, scrollController) => SingleChildScrollView(
+            controller: scrollController,
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: ExpressiveEmptyState(
+                icon: emptyIcon,
+                title: emptyLabel,
+                subtitle: emptySubtitle,
+                action: emptyAction,
+              ),
             ),
           ),
         ),
+      );
+    }
+    if (page != null) {
+      return DirectionalPageTransitionSwitcher(
+        key: const ValueKey('listing_page_transition_switcher'),
+        pageIndex: page!,
+        scopeKey: pageScopeKey,
+        child: child,
       );
     }
     return child;

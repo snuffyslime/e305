@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../post_viewer/tag_category_colors.dart';
 import 'horizontal_swipe_scope.dart';
+import 'scroll_to_top_scope.dart';
 
 /// Returns `true` when [Theme.of(context)] is running in pure-black AMOLED
 /// dark mode (`brightness == Brightness.dark` and `surface == Colors.black`).
@@ -24,7 +25,8 @@ BorderSide amoledHairlineBorderSide(
 }) {
   if (!isAmoledDarkTheme(context)) return BorderSide.none;
   return BorderSide(
-    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: alpha),
+    color: Theme.of(context).colorScheme.outlineVariant
+        .withValues(alpha: alpha),
   );
 }
 
@@ -367,10 +369,7 @@ class ExpressiveHeaderBar extends StatelessWidget {
       padding: padding,
       child: Row(
         children: [
-          if (leading != null) ...[
-            leading!,
-            const SizedBox(width: 4),
-          ],
+          if (leading != null) ...[leading!, const SizedBox(width: 4)],
           Material(
             color: bg,
             shape: MaterialShapeBorder(shape: MaterialShapes.cookie4Sided),
@@ -581,10 +580,7 @@ class ExpressiveEmptyState extends StatelessWidget {
             ),
           ),
         ],
-        if (action != null) ...[
-          const SizedBox(height: 16),
-          action!,
-        ],
+        if (action != null) ...[const SizedBox(height: 16), action!],
       ],
     );
   }
@@ -717,10 +713,8 @@ class _ExpressiveSpringScaleState extends State<ExpressiveSpringScale>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _controller,
-      builder: (context, child) => Transform.scale(
-        scale: _controller.value,
-        child: child,
-      ),
+      builder: (context, child) =>
+          Transform.scale(scale: _controller.value, child: child),
       child: widget.child,
     );
   }
@@ -857,11 +851,7 @@ class AppMetaPill extends StatelessWidget {
 /// Shared WCAG AA post rating badge (`S`/`Q`/`E` or `Safe`/`Questionable`/`Explicit`)
 /// using `12dp` corner radius and `labelSmall` (`>= 11sp`).
 class AppRatingBadge extends StatelessWidget {
-  const AppRatingBadge({
-    super.key,
-    required this.rating,
-    this.compact = true,
-  });
+  const AppRatingBadge({super.key, required this.rating, this.compact = true});
 
   final String rating;
   final bool compact;
@@ -1109,11 +1099,7 @@ class AppSectionHeader extends StatelessWidget {
             gap: 8,
             textDirection: textDirection,
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: accentColor ?? colors.primary,
-              ),
+              Icon(icon, size: 20, color: accentColor ?? colors.primary),
               titleWidget,
             ],
           );
@@ -1167,8 +1153,10 @@ class _LeadingIconTitleWidget extends MultiChildRenderObjectWidget {
 class _RenderLeadingIconTitle extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _LeadingIconTitleParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox,
-            _LeadingIconTitleParentData> {
+        RenderBoxContainerDefaultsMixin<
+          RenderBox,
+          _LeadingIconTitleParentData
+        > {
   _RenderLeadingIconTitle({
     required double gap,
     required TextDirection textDirection,
@@ -1503,7 +1491,10 @@ class _RenderSectionHeader extends RenderBox
         trailing.getMinIntrinsicHeight(width),
       );
     }
-    final trailingW = math.min(width, trailing.getMaxIntrinsicWidth(double.infinity));
+    final trailingW = math.min(
+      width,
+      trailing.getMaxIntrinsicWidth(double.infinity),
+    );
     final remaining = width - _gap - trailingW;
     if (remaining >= _minLeadingWidth(width)) {
       return math.max(
@@ -1534,7 +1525,10 @@ class _RenderSectionHeader extends RenderBox
         trailing.getMaxIntrinsicHeight(width),
       );
     }
-    final trailingW = math.min(width, trailing.getMaxIntrinsicWidth(double.infinity));
+    final trailingW = math.min(
+      width,
+      trailing.getMaxIntrinsicWidth(double.infinity),
+    );
     final remaining = width - _gap - trailingW;
     if (remaining >= _minLeadingWidth(width)) {
       return math.max(
@@ -1596,7 +1590,9 @@ class _RenderSectionHeader extends RenderBox
       );
     }
     final maxWidth = constraints.maxWidth;
-    final trailingSize = trailing.getDryLayout(BoxConstraints(maxWidth: maxWidth));
+    final trailingSize = trailing.getDryLayout(
+      BoxConstraints(maxWidth: maxWidth),
+    );
     final remaining = maxWidth - _gap - trailingSize.width;
     if (remaining >= _minLeadingWidth(maxWidth)) {
       final leadingSize = leading.getDryLayout(
@@ -1985,10 +1981,7 @@ class AppTagDiffChip extends StatelessWidget {
         side: amoledHairlineBorderSide(context, alpha: 0.35),
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: content,
-      ),
+      child: InkWell(onTap: onTap, child: content),
     );
   }
 }
@@ -2024,12 +2017,14 @@ class AppSegmentedPillBar<T> extends StatefulWidget {
     required this.options,
     required this.selectedValue,
     required this.onSelected,
+    this.onReselected,
     this.padding = const EdgeInsets.fromLTRB(12, 4, 12, 8),
   });
 
   final List<AppSegmentedPillOption<T>> options;
   final T selectedValue;
   final ValueChanged<T> onSelected;
+  final ValueChanged<T>? onReselected;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -2125,8 +2120,13 @@ class _AppSegmentedPillBarState<T> extends State<AppSegmentedPillBar<T>> {
                     option: widget.options[i],
                     selected: widget.options[i].value == widget.selectedValue,
                     onTap: () {
-                      if (widget.options[i].value != widget.selectedValue) {
-                        widget.onSelected(widget.options[i].value);
+                      final value = widget.options[i].value;
+                      if (value != widget.selectedValue) {
+                        widget.onSelected(value);
+                      } else if (widget.onReselected != null) {
+                        widget.onReselected!(value);
+                      } else {
+                        AppScrollToTopScope.scrollToTop(context);
                       }
                     },
                   ),
@@ -2227,6 +2227,7 @@ class ListingFilterChipStrip<T> extends StatefulWidget {
     required List<ListingFilterOption<T>> this.options,
     required T this.selectedValue,
     required ValueChanged<T> this.onSelected,
+    this.onReselected,
     this.padding = EdgeInsets.zero,
     this.spacing = 8,
   }) : chips = null;
@@ -2238,11 +2239,13 @@ class ListingFilterChipStrip<T> extends StatefulWidget {
     this.spacing = 8,
   }) : options = null,
        selectedValue = null,
-       onSelected = null;
+       onSelected = null,
+       onReselected = null;
 
   final List<ListingFilterOption<T>>? options;
   final T? selectedValue;
   final ValueChanged<T>? onSelected;
+  final ValueChanged<T>? onReselected;
   final List<Widget>? chips;
   final EdgeInsetsGeometry padding;
   final double spacing;
@@ -2409,7 +2412,15 @@ class _ListingFilterChipStripState<T> extends State<ListingFilterChipStrip<T>> {
               selected: option.value == widget.selectedValue,
               backgroundColor: colors.surfaceContainerHigh,
               onSelected: (selected) {
-                if (selected) widget.onSelected!(option.value);
+                if (selected) {
+                  widget.onSelected!(option.value);
+                } else if (option.value == widget.selectedValue) {
+                  if (widget.onReselected != null) {
+                    widget.onReselected!(option.value);
+                  } else {
+                    AppScrollToTopScope.scrollToTop(context);
+                  }
+                }
               },
             ),
         ];

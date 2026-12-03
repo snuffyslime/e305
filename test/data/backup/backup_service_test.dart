@@ -162,6 +162,11 @@ void main() {
       await settingsA.setThemeMode(AppThemeMode.dark);
       await settingsA.setDoubleTapAction(DoubleTapAction.upvote);
       await settingsA.setUpvoteOnFavorite(true);
+      await settingsA.setDownloadOnFavorite(true);
+      await settingsA.setVideoLongPressSpeed(2.5);
+      await settingsA.setShowNewPostPills(false);
+      await settingsA.setAutoRotateWidescreenVideos(true);
+      await settingsA.setAutoRotateWidescreenImages(true);
       await settingsA.setDownloadDirectory('/custom/media/dir');
       await settingsA.setDownloadFilenameTemplate('{artist}-{id}_{score}');
       await settingsA.setFollowedTagsSyncMode(FollowedTagsSyncMode.local);
@@ -217,6 +222,7 @@ void main() {
       final settingsB = SettingsRepository(prefsB);
       await settingsB.load();
       await settingsB.setBackupDirectory(backupDir.path);
+      await settingsB.setFollowedTagsSyncMode(FollowedTagsSyncMode.local);
 
       final followedDbB = FollowedTagsDatabase.inMemory();
       final followedB = FollowedTagsRepository(
@@ -257,7 +263,13 @@ void main() {
       expect(settingsB.settings.themeMode, AppThemeMode.dark);
       expect(settingsB.settings.doubleTapAction, DoubleTapAction.upvote);
       expect(settingsB.settings.upvoteOnFavorite, isTrue);
-      expect(settingsB.settings.downloadDirectory, '/custom/media/dir');
+      expect(settingsB.settings.downloadOnFavorite, isTrue);
+      expect(settingsB.settings.videoLongPressSpeed, 2.5);
+      expect(settingsB.settings.showNewPostPills, isFalse);
+      expect(settingsB.settings.autoRotateWidescreenVideos, isTrue);
+      expect(settingsB.settings.autoRotateWidescreenImages, isTrue);
+      // Local device downloadDirectory must NOT be overwritten by untrusted backup paths.
+      expect(settingsB.settings.downloadDirectory, isNull);
       expect(
         settingsB.settings.downloadFilenameTemplate,
         '{artist}-{id}_{score}',
@@ -396,13 +408,16 @@ void main() {
         username: 'bob',
         apiKey: 'bob-key',
       );
-      final acctAnon = await accountsA.saveAndActivate(host: 'https://e926.net');
+      final acctAnon = await accountsA.saveAndActivate(
+        host: 'https://e926.net',
+      );
       await accountsA.activate(acctBob.id);
 
       final settingsA = SettingsRepository(prefsA);
       await settingsA.load();
       await settingsA.setBackupDirectory(backupDir.path);
       await settingsA.setIncludeApiKeysInBackup(true);
+      await settingsA.setFollowedTagsSyncMode(FollowedTagsSyncMode.local);
 
       final apiClient = E621ApiClient(
         rateLimiter: ApiRateLimiter(minInterval: Duration.zero),
@@ -428,8 +443,16 @@ void main() {
       await blacklistA.setDisplayMode(BlacklistDisplayMode.blur);
       await blacklistA.setLocalOnly(true);
       await blacklistA.saveRules(acctAnon, 'politics', syncToServer: false);
-      await blacklistA.saveRules(acctBob, 'gore\nfox feral', syncToServer: false);
-      await blacklistA.applyServerSettings(acctBob, blacklistedTags: 'ignored', userId: 777);
+      await blacklistA.saveRules(
+        acctBob,
+        'gore\nfox feral',
+        syncToServer: false,
+      );
+      await blacklistA.applyServerSettings(
+        acctBob,
+        blacklistedTags: 'ignored',
+        userId: 777,
+      );
 
       final storage = DefaultAppStorageService(
         platformOverride: TargetPlatform.linux,
@@ -463,6 +486,7 @@ void main() {
       final settingsB = SettingsRepository(prefsB);
       await settingsB.load();
       await settingsB.setBackupDirectory(backupDir.path);
+      await settingsB.setFollowedTagsSyncMode(FollowedTagsSyncMode.local);
 
       final followedDbB = FollowedTagsDatabase.inMemory();
       final followedB = FollowedTagsRepository(
@@ -505,7 +529,9 @@ void main() {
       expect(prefsB.getInt('e305.blacklist.user_id.${acctBob.id}'), 777);
 
       // --- Legacy backup without 'blacklist' key preserves existing blacklist ---
-      final backupFile = File('${backupDir.path}/${BackupService.backupFileName}');
+      final backupFile = File(
+        '${backupDir.path}/${BackupService.backupFileName}',
+      );
       final rawJson =
           jsonDecode(await backupFile.readAsString()) as Map<String, dynamic>;
       rawJson.remove('blacklist');
@@ -539,13 +565,16 @@ void main() {
         username: 'bob',
         apiKey: 'bob-key',
       );
-      final acctAnon = await accountsA.saveAndActivate(host: 'https://e926.net');
+      final acctAnon = await accountsA.saveAndActivate(
+        host: 'https://e926.net',
+      );
       await accountsA.activate(acctBob.id);
 
       final settingsA = SettingsRepository(prefsA);
       await settingsA.load();
       await settingsA.setBackupDirectory(backupDir.path);
       await settingsA.setIncludeApiKeysInBackup(true);
+      await settingsA.setFollowedTagsSyncMode(FollowedTagsSyncMode.local);
 
       await prefsA.setBool('e305.blacklist.enabled', false);
       await prefsA.setString('e305.blacklist.display_mode', 'blur');
@@ -611,6 +640,7 @@ void main() {
       final settingsB = SettingsRepository(prefsB);
       await settingsB.load();
       await settingsB.setBackupDirectory(backupDir.path);
+      await settingsB.setFollowedTagsSyncMode(FollowedTagsSyncMode.local);
 
       final followedDbB = FollowedTagsDatabase.inMemory();
       final followedB = FollowedTagsRepository(
@@ -812,6 +842,7 @@ void main() {
       final settingsA = SettingsRepository(prefsA, secretStore: storeA);
       await settingsA.load();
       await settingsA.setBackupDirectory(backupDir.path);
+      await settingsA.setFollowedTagsSyncMode(FollowedTagsSyncMode.local);
       await settingsA.setGeminiCloudConfig(apiKey: 'AIzaGeminiSecret');
       await settingsA.setClaudeConfig(apiKey: 'sk-ant-ClaudeSecret');
 
@@ -870,6 +901,7 @@ void main() {
       final settingsB = SettingsRepository(prefsB, secretStore: storeB);
       await settingsB.load();
       await settingsB.setBackupDirectory(backupDir.path);
+      await settingsB.setFollowedTagsSyncMode(FollowedTagsSyncMode.local);
       final followedDbB = FollowedTagsDatabase.inMemory();
       final followedB = FollowedTagsRepository(
         accountRepository: accountsB,
@@ -898,12 +930,18 @@ void main() {
       expect(accountsB.activeAccount?.apiKey, 'alice_key_secret');
       expect(settingsB.settings.geminiApiKey, 'AIzaGeminiSecret');
       expect(settingsB.settings.claudeApiKey, 'sk-ant-ClaudeSecret');
-      expect(secretsB.values, containsAll([
-        'alice_key_secret',
-        'AIzaGeminiSecret',
-        'sk-ant-ClaudeSecret',
-      ]));
-      expect(prefsB.getString('e305.accounts.v1'), isNot(contains('alice_key_secret')));
+      expect(
+        secretsB.values,
+        containsAll([
+          'alice_key_secret',
+          'AIzaGeminiSecret',
+          'sk-ant-ClaudeSecret',
+        ]),
+      );
+      expect(
+        prefsB.getString('e305.accounts.v1'),
+        isNot(contains('alice_key_secret')),
+      );
       expect(prefsB.getString('e305.settings.ai_gemini_api_key.v1'), isNull);
       expect(prefsB.getString('e305.settings.ai_claude_api_key.v1'), isNull);
 

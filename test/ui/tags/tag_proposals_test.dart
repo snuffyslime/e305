@@ -92,23 +92,21 @@ class _TagProposalsMockAdapter implements HttpClientAdapter {
 
     if (options.method == 'POST' &&
         options.uri.path == '/bulk_update_requests.json') {
-      return _json(
-        {
-          'id': 44,
-          'title': 'Batch cleanup',
-          'script': 'create alias a -> b',
-          'status': 'pending',
-          'reason': 'Cleanup.',
-        },
-        status: 201,
-      );
+      return _json({
+        'id': 44,
+        'title': 'Batch cleanup',
+        'script': 'create alias a -> b',
+        'status': 'pending',
+        'reason': 'Cleanup.',
+      }, status: 201);
     }
 
     if (options.method == 'POST' && options.uri.path == '/wiki_pages.json') {
       return _json({'id': 55, 'title': 'fluffy_ears'}, status: 201);
     }
 
-    if (options.method == 'DELETE' && options.uri.path == '/tag_aliases/11.json') {
+    if (options.method == 'DELETE' &&
+        options.uri.path == '/tag_aliases/11.json') {
       return ResponseBody.fromString('', 204);
     }
 
@@ -140,9 +138,10 @@ void main() {
       AppSectionId.tagProposals,
     );
     expect(
-      AppSectionRegistry.matchQuery('rename tag', canModerateQueue: false)
-          .first
-          .id,
+      AppSectionRegistry.matchQuery(
+        'rename tag',
+        canModerateQueue: false,
+      ).first.id,
       AppSectionId.tagProposals,
     );
     expect(
@@ -278,7 +277,9 @@ void main() {
             .bottom,
         lessThanOrEqualTo(
           tester
-              .getRect(find.byKey(const ValueKey('tag_proposals_aliases_search')))
+              .getRect(
+                find.byKey(const ValueKey('tag_proposals_aliases_search')),
+              )
               .top,
         ),
       );
@@ -286,7 +287,9 @@ void main() {
         tester.getRect(find.widgetWithText(ChoiceChip, 'Pending')).bottom,
         lessThanOrEqualTo(
           tester
-              .getRect(find.byKey(const ValueKey('tag_proposals_aliases_search')))
+              .getRect(
+                find.byKey(const ValueKey('tag_proposals_aliases_search')),
+              )
               .top,
         ),
       );
@@ -314,9 +317,8 @@ void main() {
 
       // Dismiss any active SnackBar from the previous withdrawal before tapping
       // the bottom search bar's circular + button.
-      ScaffoldMessenger.of(
-        tester.element(find.byType(Scaffold)),
-      ).clearSnackBars();
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold)))
+          .clearSnackBars();
       await tester.pumpAndSettle();
 
       // Open composer and submit a Bulk Update Request.
@@ -337,15 +339,13 @@ void main() {
 
       expect(
         adapter.requests.any(
-          (r) =>
-              r.method == 'POST' && r.path == '/bulk_update_requests.json',
+          (r) => r.method == 'POST' && r.path == '/bulk_update_requests.json',
         ),
         isTrue,
       );
       expect(find.text('Bulk update request submitted!'), findsOneWidget);
-      ScaffoldMessenger.of(
-        tester.element(find.byType(Scaffold)),
-      ).clearSnackBars();
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold)))
+          .clearSnackBars();
       await tester.pumpAndSettle();
 
       // Open composer and create a New Tag Wiki page.
@@ -409,10 +409,7 @@ void main() {
       expect(find.byType(TabBar), findsNothing);
       final pillBar = find.byKey(const ValueKey('tag_proposals_mode_selector'));
       expect(pillBar, findsOneWidget);
-      expect(
-        tester.widget(pillBar),
-        isA<AppSegmentedPillBar<int>>(),
-      );
+      expect(tester.widget(pillBar), isA<AppSegmentedPillBar<int>>());
       final trackRect = tester.getRect(
         find.descendant(of: pillBar, matching: find.byType(Material)).first,
       );
@@ -472,9 +469,10 @@ void main() {
         expect(pills, findsWidgets, reason: '$label: expected AppActionPill');
         final activePill = pills.last;
         expect(tester.getSize(activePill).height, greaterThanOrEqualTo(48.0));
-        for (final element in find
-            .descendant(of: activePill, matching: find.byType(IconButton))
-            .evaluate()) {
+        for (final element
+            in find
+                .descendant(of: activePill, matching: find.byType(IconButton))
+                .evaluate()) {
           final btn = element.widget as IconButton;
           final box = element.renderObject! as RenderBox;
           expect(btn.visualDensity, isNot(VisualDensity.compact));
@@ -484,9 +482,10 @@ void main() {
         final bars = find.byType(SearchBar);
         expect(bars, findsWidgets, reason: '$label: expected SearchBar');
         final activeBar = bars.last;
-        for (final element in find
-            .descendant(of: activeBar, matching: find.byType(IconButton))
-            .evaluate()) {
+        for (final element
+            in find
+                .descendant(of: activeBar, matching: find.byType(IconButton))
+                .evaluate()) {
           final btn = element.widget as IconButton;
           expect(btn.visualDensity, isNot(VisualDensity.compact));
           final icon = btn.icon;
@@ -494,9 +493,10 @@ void main() {
               btn.key == const ValueKey('listing_search_menu_button') ||
               btn.tooltip == 'Open navigation menu';
           final isRefresh = icon is Icon && icon.icon == Icons.refresh_rounded;
+          final isSend = icon is Icon && icon.icon == Icons.send_rounded;
           final isClear = btn.tooltip == 'Clear search';
           expect(
-            isMenu || isRefresh || isClear,
+            isMenu || isRefresh || isSend || isClear,
             isTrue,
             reason: '$label: disallowed SearchBar btn',
           );
@@ -506,7 +506,10 @@ void main() {
       final themes = [
         ('Light', buildAppTheme(brightness: Brightness.light)),
         ('Dark', buildAppTheme(brightness: Brightness.dark)),
-        ('AMOLED', buildAppTheme(brightness: Brightness.dark, useAmoledDark: true)),
+        (
+          'AMOLED',
+          buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+        ),
       ];
 
       for (final (themeName, theme) in themes) {
@@ -534,9 +537,8 @@ void main() {
             MaterialApp(
               theme: theme,
               builder: (ctx, child) => MediaQuery(
-                data: MediaQuery.of(ctx).copyWith(
-                  textScaler: TextScaler.linear(scale),
-                ),
+                data: MediaQuery.of(ctx)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
                 child: child!,
               ),
               home: TagProposalsScreen(
@@ -565,7 +567,9 @@ void main() {
           expectActionPillAndSearchBar(tester, 'BulkUpdates $label');
 
           // Open help ExpressiveDialog
-          await tester.tap(find.byKey(const ValueKey('tag_proposals_help_button')));
+          await tester.tap(
+            find.byKey(const ValueKey('tag_proposals_help_button')),
+          );
           await tester.pumpAndSettle();
           expect(find.text('How tag proposals work'), findsOneWidget);
           expect(tester.takeException(), isNull, reason: 'HelpDialog $label');
@@ -599,7 +603,10 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+          theme: buildAppTheme(
+            brightness: Brightness.dark,
+            useAmoledDark: true,
+          ),
           home: TagProposalsScreen(
             accountRepository: accounts,
             apiClient: apiClient,

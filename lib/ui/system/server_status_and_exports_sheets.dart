@@ -252,8 +252,7 @@ class _ServerDiagnosticsSheetState extends State<ServerDiagnosticsSheet> {
                   key: ValueKey('secure_storage_fallback_notice'),
                   tone: ExpressiveBannerTone.secondary,
                   icon: Icons.info_outline_rounded,
-                  message:
-                      'OS secure credential storage is unavailable on this platform. API keys are stored in local app preferences.',
+                  message: 'OS secure credential storage is unavailable on this platform. API keys are stored in local app preferences.',
                   padding: EdgeInsets.all(16),
                 ),
                 const SizedBox(height: 12),
@@ -319,12 +318,11 @@ class DbExportDownloadResult {
 }
 
 /// Callback signature for natively downloading a [DbExportEntry] archive.
-typedef DbExportDownloader =
-    Future<DbExportDownloadResult> Function(
-      DbExportEntry entry, {
-      void Function(double? progress)? onProgress,
-      CancelToken? cancelToken,
-    });
+typedef DbExportDownloader = Future<DbExportDownloadResult> Function(
+  DbExportEntry entry, {
+  void Function(double? progress)? onProgress,
+  CancelToken? cancelToken,
+});
 
 /// Native cross-platform downloader for e621 Daily DB Export `.csv.gz` files.
 ///
@@ -462,7 +460,9 @@ class DefaultDbExportDownloader {
 
     void reportProgress(double? fraction) {
       onProgress?.call(fraction);
-      final pct = fraction != null ? (fraction * 100).round().clamp(0, 100) : null;
+      final pct = fraction != null
+          ? (fraction * 100).round().clamp(0, 100)
+          : null;
       unawaited(
         _notifier.updateJob(
           jobId: jobId,
@@ -864,7 +864,8 @@ class DbExportsBrowserScreen extends StatefulWidget {
   State<DbExportsBrowserScreen> createState() => _DbExportsBrowserScreenState();
 }
 
-class _DbExportsBrowserScreenState extends State<DbExportsBrowserScreen> {
+class _DbExportsBrowserScreenState extends State<DbExportsBrowserScreen>
+    with AppScrollToTopStateMixin {
   late final SystemDiagnosticsApi _api;
   late final DefaultDbExportDownloader _defaultDownloader;
   CancelToken? _cancelToken;
@@ -998,9 +999,7 @@ class _DbExportsBrowserScreenState extends State<DbExportsBrowserScreen> {
       });
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
-        ..showSnackBar(
-          SnackBar(content: Text(result.destinationDescription)),
-        );
+        ..showSnackBar(SnackBar(content: Text(result.destinationDescription)));
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -1087,9 +1086,10 @@ class _DbExportsBrowserScreenState extends State<DbExportsBrowserScreen> {
         children: [
           _buildBody(context),
           Positioned(
-            left: 0,
+            left: shouldDockFloatingActionsTopRight(context) ? null : 0,
             right: 0,
-            bottom: 0,
+            top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+            bottom: shouldDockFloatingActionsTopRight(context) ? null : 0,
             child: ListingFloatingBottomActions(
               actions: [
                 IconButton(
@@ -1121,6 +1121,7 @@ class _DbExportsBrowserScreenState extends State<DbExportsBrowserScreen> {
         onRefresh: _loadExports,
         child: ListView.separated(
           key: const ValueKey('db_exports_list_view'),
+          controller: primaryScrollController,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             12,
@@ -1244,11 +1245,7 @@ class _DbExportCard extends StatelessWidget {
                 if (constraints.maxWidth < 340 || textScale >= 1.5) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      titleColumn,
-                      const SizedBox(height: 8),
-                      pill,
-                    ],
+                    children: [titleColumn, const SizedBox(height: 8), pill],
                   );
                 }
                 return Row(
@@ -1533,8 +1530,7 @@ class _ApiKeysViewerSheetState extends State<ApiKeysViewerSheet> {
                       child: ExpressiveEmptyState(
                         icon: Icons.vpn_key_off_outlined,
                         title: 'No API keys',
-                        subtitle:
-                            'No API keys were returned for this account.',
+                        subtitle: 'No API keys were returned for this account.',
                         action: FilledButton.tonalIcon(
                           key: const ValueKey('api_keys_open_web_button'),
                           onPressed: _openWebApiKeys,
@@ -1562,7 +1558,9 @@ class _ApiKeysViewerSheetState extends State<ApiKeysViewerSheet> {
                   key: const ValueKey('api_keys_open_web_button'),
                   onPressed: _openWebApiKeys,
                   icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                  label: Text('Manage on ${widget.account.displayHost}/api_keys'),
+                  label: Text(
+                    'Manage on ${widget.account.displayHost}/api_keys',
+                  ),
                 ),
               ],
             ],
@@ -1722,10 +1720,7 @@ class _ApiKeyCard extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   for (final perm in entry.permissions)
-                    AppStatusPill(
-                      label: perm,
-                      tone: AppStatusTone.neutral,
-                    ),
+                    AppStatusPill(label: perm, tone: AppStatusTone.neutral),
                 ],
               ),
             ],
@@ -1738,7 +1733,9 @@ class _ApiKeyCard extends StatelessWidget {
 
 String _formatClockDrift(Duration drift) {
   final absMs = drift.inMilliseconds.abs();
-  if (absMs < 1000) return 'In sync (${drift.inMilliseconds >= 0 ? '+' : ''}${drift.inMilliseconds} ms)';
+  if (absMs < 1000) {
+    return 'In sync (${drift.inMilliseconds >= 0 ? '+' : ''}${drift.inMilliseconds} ms)';
+  }
   final sign = drift.isNegative ? '-' : '+';
   final absSec = absMs / 1000.0;
   if (absSec < 60) return '$sign${absSec.toStringAsFixed(1)}s';

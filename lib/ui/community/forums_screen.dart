@@ -33,10 +33,13 @@ class ForumsScreen extends StatefulWidget {
   State<ForumsScreen> createState() => _ForumsScreenState();
 }
 
-class _ForumsScreenState extends State<ForumsScreen> {
+class _ForumsScreenState extends State<ForumsScreen>
+    with AppScrollToTopStateMixin {
   final _searchController = TextEditingController();
   final _preloader =
-      ListingPagePreloader<({List<ForumTopic> topics, List<ForumPost> posts})>();
+      ListingPagePreloader<
+        ({List<ForumTopic> topics, List<ForumPost> posts})
+      >();
   CancelToken? _cancelToken;
 
   List<ForumTopic> _topics = const [];
@@ -486,6 +489,7 @@ class _ForumsScreenState extends State<ForumsScreen> {
               setState(() => _searchPostsMode = next);
               _loadPage(1);
             },
+            onReselected: (_) => scrollToTop(),
             options: const [
               AppSegmentedPillOption(
                 value: false,
@@ -516,231 +520,253 @@ class _ForumsScreenState extends State<ForumsScreen> {
                 setState(() => _categoryId = value);
                 _loadPage(1);
               },
+              onReselected: (_) => scrollToTop(),
             ),
           ),
           Expanded(
             child: Stack(
               children: [
                 Positioned.fill(
-            child: ListingStateBody(
-              isLoading: _isLoading,
-              isEmpty: isEmptyResults,
-              error: _error,
-              emptyLabel: _searchPostsMode
-                  ? 'No forum posts found.'
-                  : 'No forum topics found.',
-              onRetry: () => _loadPage(_page, forceRefresh: true),
-              child: RefreshIndicator(
-                onRefresh: () => _loadPage(_page, forceRefresh: true),
-                child: _searchPostsMode
-                    ? ListView.separated(
-                        padding: EdgeInsets.fromLTRB(
-                          12,
-                          8,
-                          12,
-                          bottomClearance,
-                        ),
-                        itemCount: _postResults.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final post = _postResults[index];
-                          return Card(
-                            key: ValueKey('forum_search_post_${post.id}'),
-                            elevation: 0,
-                            margin: EdgeInsets.zero,
-                            color: colors.surfaceContainerLow,
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () => _openTopic(
-                                ForumTopic(
-                                  id: post.topicId,
-                                  title: 'Topic #${post.topicId}',
-                                  categoryId: _categoryId ?? 0,
-                                  responseCount: 0,
-                                ),
+                  child: ListingStateBody(
+                    isLoading: _isLoading,
+                    isEmpty: isEmptyResults,
+                    error: _error,
+                    emptyLabel: _searchPostsMode
+                        ? 'No forum posts found.'
+                        : 'No forum topics found.',
+                    onRetry: () => _loadPage(_page, forceRefresh: true),
+                    page: _page,
+                    pageScopeKey: Object.hash(_searchPostsMode, _categoryId),
+                    child: RefreshIndicator(
+                      onRefresh: () => _loadPage(_page, forceRefresh: true),
+                      child: _searchPostsMode
+                          ? ListView.separated(
+                              controller: primaryScrollController,
+                              padding: EdgeInsets.fromLTRB(
+                                12,
+                                8,
+                                12,
+                                bottomClearance,
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SizedBox(
-                                      width: double.infinity,
-                                      child: Wrap(
-                                        spacing: 8,
-                                        runSpacing: 4,
-                                        alignment: WrapAlignment.spaceBetween,
+                              itemCount: _postResults.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) {
+                                final post = _postResults[index];
+                                return Card(
+                                  key: ValueKey('forum_search_post_${post.id}'),
+                                  elevation: 0,
+                                  margin: EdgeInsets.zero,
+                                  color: colors.surfaceContainerLow,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () => _openTopic(
+                                      ForumTopic(
+                                        id: post.topicId,
+                                        title: 'Topic #${post.topicId}',
+                                        categoryId: _categoryId ?? 0,
+                                        responseCount: 0,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Column(
                                         crossAxisAlignment:
-                                            WrapCrossAlignment.center,
+                                            CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            post.creatorName ??
-                                                (post.creatorId != null
-                                                    ? 'User #${post.creatorId}'
-                                                    : 'Unknown'),
-                                            style: theme.textTheme.labelLarge
-                                                ?.copyWith(
-                                                  color: colors.primary,
-                                                  fontWeight: FontWeight.w700,
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: Wrap(
+                                              spacing: 8,
+                                              runSpacing: 4,
+                                              alignment:
+                                                  WrapAlignment.spaceBetween,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                Text(
+                                                  post.creatorName ??
+                                                      (post.creatorId != null
+                                                          ? 'User #${post.creatorId}'
+                                                          : 'Unknown'),
+                                                  style: theme
+                                                      .textTheme
+                                                      .labelLarge
+                                                      ?.copyWith(
+                                                        color: colors.primary,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
                                                 ),
+                                                Text(
+                                                  'Topic #${post.topicId} • #${post.id}',
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                          Text(
-                                            'Topic #${post.topicId} • #${post.id}',
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      colors.onSurfaceVariant,
-                                                ),
+                                          const SizedBox(height: 8),
+                                          DTextView(
+                                            text: post.body,
+                                            baseHost: host,
+                                            onOpenTagSearch:
+                                                widget.onSearchTagQuery,
                                           ),
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    DTextView(
-                                      text: post.body,
-                                      baseHost: host,
-                                      onOpenTagSearch: widget.onSearchTagQuery,
-                                    ),
-                                  ],
-                                ),
+                                  ),
+                                );
+                              },
+                            )
+                          : ListView.separated(
+                              controller: primaryScrollController,
+                              padding: EdgeInsets.fromLTRB(
+                                12,
+                                8,
+                                12,
+                                bottomClearance,
                               ),
-                            ),
-                          );
-                        },
-                      )
-                    : ListView.separated(
-                        padding: EdgeInsets.fromLTRB(
-                          12,
-                          8,
-                          12,
-                          bottomClearance,
-                        ),
-                        itemCount: _topics.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final topic = _topics[index];
-                          return Card(
-                            key: ValueKey('forum_topic_${topic.id}'),
-                            elevation: 0,
-                            margin: EdgeInsets.zero,
-                            color: topic.isSticky
-                                ? colors.secondaryContainer.withValues(
-                                    alpha: 0.45,
-                                  )
-                                : colors.surfaceContainerLow,
-                            child: ListTile(
-                              onTap: () => _openTopic(topic),
-                              title: Row(
-                                children: [
-                                  if (topic.isSticky) ...[
-                                    Icon(
-                                      Icons.push_pin_rounded,
-                                      size: 16,
-                                      color: colors.primary,
-                                    ),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  if (topic.isLocked) ...[
-                                    Icon(
-                                      Icons.lock_outline_rounded,
-                                      size: 16,
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  Expanded(
-                                    child: Text(
-                                      topic.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
+                              itemCount: _topics.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (context, index) {
+                                final topic = _topics[index];
+                                return Card(
+                                  key: ValueKey('forum_topic_${topic.id}'),
+                                  elevation: 0,
+                                  margin: EdgeInsets.zero,
+                                  color: topic.isSticky
+                                      ? colors.secondaryContainer.withValues(
+                                          alpha: 0.45,
+                                        )
+                                      : colors.surfaceContainerLow,
+                                  child: ListTile(
+                                    onTap: () => _openTopic(topic),
+                                    title: Row(
+                                      children: [
+                                        if (topic.isSticky) ...[
+                                          Icon(
+                                            Icons.push_pin_rounded,
+                                            size: 16,
+                                            color: colors.primary,
                                           ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        if (topic.isLocked) ...[
+                                          Icon(
+                                            Icons.lock_outline_rounded,
+                                            size: 16,
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Expanded(
+                                          child: Text(
+                                            topic.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    subtitle: Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        '${topic.categoryName} • ${topic.responseCount} replies'
+                                        '${topic.creatorName != null ? ' • by ${topic.creatorName}' : ''}',
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.chevron_right_rounded,
                                     ),
                                   ),
-                                ],
-                              ),
-                              subtitle: Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  '${topic.categoryName} • ${topic.responseCount} replies'
-                                  '${topic.creatorName != null ? ' • by ${topic.creatorName}' : ''}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              trailing: const Icon(Icons.chevron_right_rounded),
+                                );
+                              },
                             ),
-                          );
-                        },
-                      ),
-              ),
-            ),
-          ),
-          if (_isLoading && !isEmptyResults)
-            const Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: LinearProgressIndicator(minHeight: 2),
-            ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: ListingBottomSearchDock(
-              searchBarKey: const ValueKey('forums_search_input'),
-              controller: _searchController,
-              hintText: _searchPostsMode
-                  ? 'Search forum post text…'
-                  : 'Search forum topic titles…',
-              onSubmitted: (_) => _loadPage(1),
-              trailingActions: [
-                if (_isSignedIn && _categoryId != null)
-                  IconButton(
-                    key: const ValueKey('forums_mark_category_read_button'),
-                    tooltip: 'Mark category read',
-                    onPressed: _isMarkingCategoryRead
-                        ? null
-                        : _markCategoryRead,
-                    icon: _isMarkingCategoryRead
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.done_all_rounded),
+                    ),
                   ),
-                IconButton(
-                  tooltip: 'Refresh',
-                  onPressed: _isLoading
-                      ? null
-                      : () => _loadPage(_page, forceRefresh: true),
-                  icon: const Icon(Icons.refresh_rounded),
+                ),
+                if (_isLoading && !isEmptyResults)
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: LinearProgressIndicator(minHeight: 2),
+                  ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: ListingBottomSearchDock(
+                    searchBarKey: const ValueKey('forums_search_input'),
+                    controller: _searchController,
+                    hintText: _searchPostsMode
+                        ? 'Search forum post text…'
+                        : 'Search forum topic titles…',
+                    onSubmitted: (_) => _loadPage(1),
+                    trailingActions: [
+                      if (_isSignedIn && _categoryId != null)
+                        IconButton(
+                          key: const ValueKey(
+                            'forums_mark_category_read_button',
+                          ),
+                          tooltip: 'Mark category read',
+                          onPressed: _isMarkingCategoryRead
+                              ? null
+                              : _markCategoryRead,
+                          icon: _isMarkingCategoryRead
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.done_all_rounded),
+                        ),
+                      IconButton(
+                        tooltip: 'Refresh',
+                        onPressed: _isLoading
+                            ? null
+                            : () => _loadPage(_page, forceRefresh: true),
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                    ],
+                    pager: ListingPagerBar(
+                      page: _page,
+                      canGoPrevious: _page > 1 && !_isLoading,
+                      canGoNext: _hasNextPage && !_isLoading,
+                      isLoading: _isLoading,
+                      onPrevious: () => _loadPage(_page - 1),
+                      onNext: () => _loadPage(_page + 1),
+                      onJumpToPage: (target) => _loadPage(target),
+                    ),
+                    createButton: _isSignedIn
+                        ? ListingCreateButton(
+                            key: const ValueKey('forums_new_topic_button'),
+                            label: 'New Topic',
+                            onPressed: _openCreateTopicDialog,
+                          )
+                        : null,
+                  ),
                 ),
               ],
-              pager: ListingPagerBar(
-                page: _page,
-                canGoPrevious: _page > 1 && !_isLoading,
-                canGoNext: _hasNextPage && !_isLoading,
-                isLoading: _isLoading,
-                onPrevious: () => _loadPage(_page - 1),
-                onNext: () => _loadPage(_page + 1),
-                onJumpToPage: (target) => _loadPage(target),
-              ),
-              createButton: _isSignedIn
-                  ? ListingCreateButton(
-                      key: const ValueKey('forums_new_topic_button'),
-                      label: 'New Topic',
-                      onPressed: _openCreateTopicDialog,
-                    )
-                  : null,
             ),
-          ),
-        ],
-      ),
           ),
         ],
       ),
@@ -768,7 +794,8 @@ class ForumTopicDetailScreen extends StatefulWidget {
   State<ForumTopicDetailScreen> createState() => _ForumTopicDetailScreenState();
 }
 
-class _ForumTopicDetailScreenState extends State<ForumTopicDetailScreen> {
+class _ForumTopicDetailScreenState extends State<ForumTopicDetailScreen>
+    with AppScrollToTopStateMixin {
   final _replyController = TextEditingController();
   final _preloader = ListingPagePreloader<List<ForumPost>>();
   CancelToken? _cancelToken;
@@ -1241,9 +1268,7 @@ class _ForumTopicDetailScreenState extends State<ForumTopicDetailScreen> {
                     ),
                   ),
                   MarkdownDTextHelper(
-                    key: ValueKey(
-                      'edit_forum_post_markdown_helper_${post.id}',
-                    ),
+                    key: ValueKey('edit_forum_post_markdown_helper_${post.id}'),
                     controller: bodyController,
                     enabled: !isSaving,
                     padding: const EdgeInsets.only(top: 8),
@@ -1270,9 +1295,8 @@ class _ForumTopicDetailScreenState extends State<ForumTopicDetailScreen> {
                           );
                           return;
                         }
-                        final trimmed = resolveDTextForSubmit(
-                          rawTrimmed,
-                        ).dtext.trim();
+                        final trimmed = resolveDTextForSubmit(rawTrimmed).dtext
+                            .trim();
                         if (trimmed.isEmpty) {
                           setDialogState(
                             () => formError = 'Post body cannot be empty.',
@@ -1361,10 +1385,7 @@ class _ForumTopicDetailScreenState extends State<ForumTopicDetailScreen> {
     if (!confirmed || !mounted) return;
 
     try {
-      await _interactionsApi.hideForumPost(
-        account: account,
-        postId: post.id,
-      );
+      await _interactionsApi.hideForumPost(account: account, postId: post.id);
       if (!mounted) return;
       _preloader.clear();
       setState(() {
@@ -1535,6 +1556,7 @@ class _ForumTopicDetailScreenState extends State<ForumTopicDetailScreen> {
                           ),
                         )
                       : ListView.separated(
+                          controller: primaryScrollController,
                           padding: EdgeInsets.fromLTRB(
                             12,
                             12,
@@ -1600,9 +1622,8 @@ class _ForumTopicDetailScreenState extends State<ForumTopicDetailScreen> {
                                           widget.onSearchTagQuery == null
                                           ? null
                                           : (query) {
-                                              Navigator.of(
-                                                context,
-                                              ).popUntil((r) => r.isFirst);
+                                              Navigator.of(context)
+                                                  .popUntil((r) => r.isFirst);
                                               widget.onSearchTagQuery!(query);
                                             },
                                     ),
@@ -1768,9 +1789,8 @@ class _ForumTopicDetailScreenState extends State<ForumTopicDetailScreen> {
                         ),
                         LayoutBuilder(
                           builder: (context, constraints) {
-                            final scaledBase = MediaQuery.textScalerOf(
-                              context,
-                            ).scale(14);
+                            final scaledBase = MediaQuery.textScalerOf(context)
+                                .scale(14);
                             final stackReply =
                                 constraints.maxWidth < 360 && scaledBase >= 21;
                             final field = TextField(

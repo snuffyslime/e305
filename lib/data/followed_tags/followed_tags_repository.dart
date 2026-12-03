@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -83,6 +84,8 @@ class FollowedTagsRepository extends ChangeNotifier {
   FollowedTagsSyncProgress _syncProgress = const FollowedTagsSyncProgress();
   FollowedTagsSyncResult? _lastSyncResult;
   DateTime? _lastSyncedAt;
+  Set<int> _newPostIds = <int>{};
+  bool _newPostIdsLoaded = false;
 
   String? _lastAccountId;
   FollowedTagsSyncMode _lastSyncMode = FollowedTagsSyncMode.server;
@@ -133,7 +136,8 @@ class FollowedTagsRepository extends ChangeNotifier {
     return configuredSyncMode;
   }
 
-  bool get isUsingServerSync => effectiveSyncMode == FollowedTagsSyncMode.server;
+  bool get isUsingServerSync =>
+      effectiveSyncMode == FollowedTagsSyncMode.server;
 
   bool get isForcedLocalBecauseAnonymous =>
       activeAccount?.isAnonymous == true &&
@@ -163,6 +167,93 @@ class FollowedTagsRepository extends ChangeNotifier {
     return _tagNames.contains(normalized);
   }
 
+  /// Read-only set of post IDs newly discovered during Followed Tags syncs for
+  /// the active account that have not yet been viewed or cleared.
+  Set<int> get newPostIds => UnmodifiableSetView<int>(_newPostIds);
+
+  /// O(1) check for whether [postId] currently carries a persisted `NEW` flag
+  /// for the active account.
+  bool isPostNew(int postId) => _newPostIds.contains(postId);
+
+  /// Reloads the active account's persisted `NEW` post IDs from SQLite (for
+  /// example after background WorkManager sync updates the shared database).
+  Future<void> refreshNewPostIds() async {
+    final account = activeAccount;
+    if (account == null) {
+      if (_newPostIds.isNotEmpty) {
+        _newPostIds = <int>{};
+        _newPostIdsLoaded = true;
+        _notifySafe();
+      }
+      return;
+    }
+    await _database.open();
+    if (_disposed || activeAccount?.id != account.id) return;
+    final next = _database.getNewPostIds(account.id);
+    final changed =
+        !_newPostIdsLoaded ||
+        next.length != _newPostIds.length ||
+        !next.containsAll(_newPostIds);
+    _newPostIds = next;
+    _newPostIdsLoaded = true;
+    if (changed) {
+      _notifySafe();
+    }
+  }
+
+  /// Clears the persisted `NEW` flag for a single [postId] under the active
+  /// account.
+  Future<void> clearNewFlag(int postId) => clearNewFlags([postId]);
+
+  /// Clears the persisted `NEW` flags for [postIds] under the active account.
+  Future<void> clearNewFlags(Iterable<int> postIds) async {
+    final account = activeAccount;
+    if (account == null) return;
+    final ids = postIds.toSet();
+    if (ids.isEmpty) return;
+    if (_newPostIdsLoaded && !ids.any(_newPostIds.contains)) {
+      return;
+    }
+    await _database.open();
+    if (_disposed || activeAccount?.id != account.id) return;
+    _database.clearNewPostIds(account.id, ids);
+    if (_newPostIdsLoaded) {
+      final before = _newPostIds.length;
+      _newPostIds.removeAll(ids);
+      if (_newPostIds.length != before) {
+        _notifySafe();
+      }
+    } else {
+      _newPostIds = _database.getNewPostIds(account.id);
+      _newPostIdsLoaded = true;
+      _notifySafe();
+    }
+  }
+
+  /// Clears every persisted `NEW` flag for the active account.
+  Future<void> markAllNewAsViewed() async {
+    final account = activeAccount;
+    if (account == null) return;
+    await _database.open();
+    if (_disposed || activeAccount?.id != account.id) return;
+    final hadAny = !_newPostIdsLoaded || _newPostIds.isNotEmpty;
+    _database.clearAllNewPostIds(account.id);
+    _newPostIds = <int>{};
+    _newPostIdsLoaded = true;
+    if (hadAny) {
+      _notifySafe();
+    }
+  }
+
+  /// Returns all locally cached Followed Tags posts for the active account.
+  Future<List<PostSummary>> loadAllCachedPosts() async {
+    final account = activeAccount;
+    if (account == null) return const [];
+    await _database.open();
+    if (_disposed || activeAccount?.id != account.id) return const [];
+    return _database.getAllCachedPosts(account.id);
+  }
+
   /// Opens the local SQLite store and loads followed tags for the active account.
   Future<void> initialize() async {
     await _database.open();
@@ -186,6 +277,8 @@ class FollowedTagsRepository extends ChangeNotifier {
     _totalSavedSearchCount = 0;
     _tagsError = null;
     _lastSyncResult = null;
+    _newPostIds = <int>{};
+    _newPostIdsLoaded = false;
     _notifySafe();
     unawaited(loadTags());
   }
@@ -200,6 +293,8 @@ class FollowedTagsRepository extends ChangeNotifier {
       _managedSavedSearches = const [];
       _totalSavedSearchCount = 0;
       _isLoadingTags = false;
+      _newPostIds = <int>{};
+      _newPostIdsLoaded = true;
       _setTags(const []);
       return;
     }
@@ -208,6 +303,8 @@ class FollowedTagsRepository extends ChangeNotifier {
     if (_disposed || generation != _loadGeneration) return;
     final meta = _database.getSyncMeta(account.id);
     _lastSyncedAt = meta.lastSyncedAt;
+    _newPostIds = _database.getNewPostIds(account.id);
+    _newPostIdsLoaded = true;
 
     if (!useServer) {
       final localTags = _database.getLocalTags(account.id);
@@ -228,11 +325,7 @@ class FollowedTagsRepository extends ChangeNotifier {
       _officialServerTags = cachedServer.officialTags;
       _managedSavedSearches = [
         for (final saved in cachedServer.managedSavedSearches)
-          SavedSearchItem(
-            id: saved.id,
-            name: saved.name,
-            query: saved.query,
-          ),
+          SavedSearchItem(id: saved.id, name: saved.name, query: saved.query),
       ];
       _rebuildServerMergedTags(persist: false);
     } else {
@@ -560,8 +653,11 @@ class FollowedTagsRepository extends ChangeNotifier {
 
       if (touchesSavedSearches) {
         await _refreshManagedSavedSearchesStrict(account);
-        final otherCount = (_totalSavedSearchCount - _managedSavedSearches.length)
-            .clamp(0, serverSavedSearchLimit);
+        final otherCount =
+            (_totalSavedSearchCount - _managedSavedSearches.length).clamp(
+              0,
+              serverSavedSearchLimit,
+            );
         final availableSlots = serverSavedSearchLimit - otherCount;
         if (desiredManaged.length > availableSlots) {
           return FollowActionFeedback(
@@ -578,7 +674,9 @@ class FollowedTagsRepository extends ChangeNotifier {
       for (final removed in officialToRemove) {
         var target = removed;
         if (target.subscriptionId == null) {
-          final fresh = await _apiClient.fetchTagSubscriptions(account: account);
+          final fresh = await _apiClient.fetchTagSubscriptions(
+            account: account,
+          );
           for (final f in fresh) {
             if (f.name.toLowerCase() == removed.name.toLowerCase()) {
               target = f;
@@ -1025,12 +1123,15 @@ class FollowedTagsRepository extends ChangeNotifier {
 
         final newPosts = _dedupeNewPosts(fetched, previousLastSeenId);
         final maxId = _maxPostId(fetched, fallback: previousLastSeenId);
-        _database.saveSyncMeta(
+        _database.saveSyncResult(
           account.id,
           lastSeenPostId: maxId,
           lastSyncedAt: now,
+          newPostIds: newPosts.map((p) => p.summary.id),
         );
         _lastSyncedAt = now;
+        _newPostIds = _database.getNewPostIds(account.id);
+        _newPostIdsLoaded = true;
         final artistCounts = tallyArtistPostCounts(
           newPosts,
           followedTags: _tagNames,
@@ -1186,17 +1287,19 @@ class FollowedTagsRepository extends ChangeNotifier {
       }
 
       final fetchedList = collectedById.values.toList();
-      final maxId = _maxPostId(fetchedList, fallback: previousLastSeenId);
-      _database.saveSyncMeta(
-        account.id,
-        lastSeenPostId: maxId,
-        lastSyncedAt: now,
-      );
-      _lastSyncedAt = now;
-
       final newPosts = previousLastSeenId > 0
           ? _dedupeNewPosts(fetchedList, previousLastSeenId)
           : const <SyncedPost>[];
+      final maxId = _maxPostId(fetchedList, fallback: previousLastSeenId);
+      _database.saveSyncResult(
+        account.id,
+        lastSeenPostId: maxId,
+        lastSyncedAt: now,
+        newPostIds: newPosts.map((p) => p.summary.id),
+      );
+      _lastSyncedAt = now;
+      _newPostIds = _database.getNewPostIds(account.id);
+      _newPostIdsLoaded = true;
       final artistCounts = tallyArtistPostCounts(
         newPosts,
         followedTags: _tagNames,
@@ -1222,6 +1325,12 @@ class FollowedTagsRepository extends ChangeNotifier {
         ),
         token,
       );
+    } finally {
+      if (identical(_activeSyncCancelToken, token)) {
+        _activeSyncCancelToken = null;
+        _syncProgress = const FollowedTagsSyncProgress();
+        _notifySafe();
+      }
     }
   }
 
@@ -1239,6 +1348,19 @@ class FollowedTagsRepository extends ChangeNotifier {
     final account = activeAccount;
     if (account == null) return const [];
     await _database.open();
+    if (_disposed || activeAccount?.id != account.id) return const [];
+    if (page == 1) {
+      final latestNew = _database.getNewPostIds(account.id);
+      final changed =
+          !_newPostIdsLoaded ||
+          latestNew.length != _newPostIds.length ||
+          !latestNew.containsAll(_newPostIds);
+      _newPostIds = latestNew;
+      _newPostIdsLoaded = true;
+      if (changed) {
+        _notifySafe();
+      }
+    }
 
     String buildServerTags(SearchQuery query) {
       final base = query.buildTagsParam().trim();
@@ -1247,6 +1369,12 @@ class FollowedTagsRepository extends ChangeNotifier {
       }
       return base.isEmpty ? 'status:active' : '$base status:active';
     }
+
+    final shouldTrackServerNewPosts =
+        page == 1 &&
+        (pageParam == null || pageParam == '1') &&
+        extraQuery.trim().isEmpty &&
+        filters.activeCount == 0;
 
     if (isUsingServerSync) {
       if (_managedSavedSearches.isEmpty) {
@@ -1269,6 +1397,11 @@ class FollowedTagsRepository extends ChangeNotifier {
         final visible = approvedOnly
             ? fetched.where((p) => !p.isPending).toList(growable: false)
             : fetched;
+        if (shouldTrackServerNewPosts &&
+            !_disposed &&
+            activeAccount?.id == account.id) {
+          _recordServerFeedPageNewPosts(account.id, visible);
+        }
         return visible;
       }
 
@@ -1309,6 +1442,11 @@ class FollowedTagsRepository extends ChangeNotifier {
         final visible = approvedOnly
             ? fetched.where((p) => !p.isPending).toList(growable: false)
             : fetched;
+        if (shouldTrackServerNewPosts &&
+            !_disposed &&
+            activeAccount?.id == account.id) {
+          _recordServerFeedPageNewPosts(account.id, visible);
+        }
         return visible;
       }
 
@@ -1424,6 +1562,11 @@ class FollowedTagsRepository extends ChangeNotifier {
 
       _multiPartFeedSession = working;
 
+      if (shouldTrackServerNewPosts &&
+          !_disposed &&
+          activeAccount?.id == account.id) {
+        _recordServerFeedPageNewPosts(account.id, pageResults);
+      }
       return List<PostSummary>.unmodifiable(pageResults);
     }
 
@@ -1452,6 +1595,38 @@ class FollowedTagsRepository extends ChangeNotifier {
     return approvedOnly
         ? localPosts.where((p) => !p.isPending).toList(growable: false)
         : localPosts;
+  }
+
+  /// Marks any newly arrived followed posts (`id > lastSeenPostId`) discovered
+  /// during an unfiltered page-1 Server Sync feed fetch so the `NEW` badge
+  /// appears immediately without advancing `lastSeenPostId` (which remains
+  /// owned by [syncNewPosts]).
+  void _recordServerFeedPageNewPosts(
+    String accountId,
+    List<PostSummary> posts,
+  ) {
+    if (!_database.isOpen || posts.isEmpty) return;
+    final meta = _database.getSyncMeta(accountId);
+    final previousLastSeenId = meta.lastSeenPostId;
+    if (previousLastSeenId <= 0) return;
+
+    final newlyArrivedIds = <int>[
+      for (final post in posts)
+        if (!post.isPending && post.id > previousLastSeenId) post.id,
+    ];
+    if (newlyArrivedIds.isEmpty) return;
+
+    _database.markPostsNew(accountId, newlyArrivedIds, discoveredAt: _now());
+    final latestNew = _database.getNewPostIds(accountId);
+    final changed =
+        !_newPostIdsLoaded ||
+        latestNew.length != _newPostIds.length ||
+        !latestNew.containsAll(_newPostIds);
+    _newPostIds = latestNew;
+    _newPostIdsLoaded = true;
+    if (changed) {
+      _notifySafe();
+    }
   }
 
   /// Reflects live vote/favorite updates from the Post Viewer in the local
@@ -1511,9 +1686,8 @@ class FollowedTagsRepository extends ChangeNotifier {
     SiteAccount account, {
     CancelToken? cancelToken,
   }) async {
-    final all = await SiteListingsApi(
-      _apiClient,
-    ).fetchSavedSearches(account: account, cancelToken: cancelToken);
+    final all = await SiteListingsApi(_apiClient)
+        .fetchSavedSearches(account: account, cancelToken: cancelToken);
     if (cancelToken?.isCancelled ?? false) return;
     _totalSavedSearchCount = all.length;
     _managedSavedSearches =
@@ -1713,10 +1887,7 @@ class FollowedTagsRepository extends ChangeNotifier {
     return chunks;
   }
 
-  static String _buildLocalBatchQuery(
-    List<String> batch, {
-    int? afterPostId,
-  }) {
+  static String _buildLocalBatchQuery(List<String> batch, {int? afterPostId}) {
     final tagExpr = batch.length == 1
         ? batch.single
         : batch.map((t) => '~$t').join(' ');
@@ -1775,7 +1946,8 @@ class FollowedTagsRepository extends ChangeNotifier {
         if (cancelToken?.isCancelled ?? false) return null;
         final indicesToRefill = <int>[
           for (var i = 0; i < working.parts.length; i++)
-            if (working.parts[i].queue.isEmpty && !working.parts[i].exhausted) i,
+            if (working.parts[i].queue.isEmpty && !working.parts[i].exhausted)
+              i,
         ];
         if (indicesToRefill.isEmpty) break;
 

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -7,6 +8,34 @@ import 'package:e305/data/ai_tagger/desktop_onnx_bridge.dart';
 import 'package:e305/data/ai_tagger/desktop_onnx_ffi.dart';
 import 'package:e305/data/ai_tagger/native_ai_tagger_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+void _exitingOnCommandWorker((SendPort, String?, String?) init) {
+  final (hostPort, _, _) = init;
+  final inbox = ReceivePort();
+  hostPort.send(inbox.sendPort);
+  inbox.listen((dynamic _) {
+    inbox.close();
+    Isolate.exit();
+  });
+}
+
+void _crashingOnCommandWorker((SendPort, String?, String?) init) {
+  final (hostPort, _, _) = init;
+  final inbox = ReceivePort();
+  hostPort.send(inbox.sendPort);
+  inbox.listen((dynamic _) {
+    Future<void>.microtask(() => throw StateError('simulated native crash'));
+  });
+}
+
+void _stallingWorker((SendPort, String?, String?) init) {
+  final (hostPort, _, _) = init;
+  final inbox = ReceivePort();
+  hostPort.send(inbox.sendPort);
+  inbox.listen((dynamic _) {
+    // Intentionally never responds to test commandTimeout.
+  });
+}
 
 class _RecordingFallbackBridge implements NativeAiTaggerBridge {
   int isOnnxSupportedCalls = 0;
@@ -176,34 +205,28 @@ void main() {
       // Row 0 (top pad) -> white
       for (var x = 0; x < 4; x++) {
         final idx = x * 4;
-        expect([out[idx], out[idx + 1], out[idx + 2], out[idx + 3]], [
-          255,
-          255,
-          255,
-          255,
-        ]);
+        expect(
+          [out[idx], out[idx + 1], out[idx + 2], out[idx + 3]],
+          [255, 255, 255, 255],
+        );
       }
       // Rows 1 & 2 -> red
       for (var y = 1; y <= 2; y++) {
         for (var x = 0; x < 4; x++) {
           final idx = (y * 4 + x) * 4;
-          expect([out[idx], out[idx + 1], out[idx + 2], out[idx + 3]], [
-            200,
-            50,
-            20,
-            255,
-          ]);
+          expect(
+            [out[idx], out[idx + 1], out[idx + 2], out[idx + 3]],
+            [200, 50, 20, 255],
+          );
         }
       }
       // Row 3 (bottom pad) -> white
       for (var x = 0; x < 4; x++) {
         final idx = (3 * 4 + x) * 4;
-        expect([out[idx], out[idx + 1], out[idx + 2], out[idx + 3]], [
-          255,
-          255,
-          255,
-          255,
-        ]);
+        expect(
+          [out[idx], out[idx + 1], out[idx + 2], out[idx + 3]],
+          [255, 255, 255, 255],
+        );
       }
     });
 
@@ -466,29 +489,240 @@ void main() {
   });
 
   group('DesktopOnnxLibraryLocator & DesktopOnnxAiTaggerBridge', () {
-    test('resolves expected bundle paths for Linux, Windows, and macOS', () {
+    test('resolves strictly bundled absolute paths without bare names or user-writable dirs', () {
       final linuxPaths = DesktopOnnxLibraryLocator.resolveCandidatePaths(
         executablePath: '/opt/e305/e305',
         platformOverride: 'linux',
       );
-      expect(linuxPaths.first, '/opt/e305/lib/libonnxruntime.so');
-      expect(linuxPaths, contains('/opt/e305/lib/libonnxruntime.so.1'));
-      expect(linuxPaths, contains('libonnxruntime.so'));
+      expect(linuxPaths, [
+        '/opt/e305/lib/libonnxruntime.so',
+        '/opt/e305/lib/libonnxruntime.so.1',
+      ]);
+      expect(linuxPaths, isNot(contains('libonnxruntime.so')));
+      expect(linuxPaths, isNot(contains('libonnxruntime.so.1')));
+      expect(linuxPaths, isNot(contains('/usr/local/lib/libonnxruntime.so')));
 
       final winPaths = DesktopOnnxLibraryLocator.resolveCandidatePaths(
-        executablePath: '/app/e305.exe',
+        executablePath: r'C:\app\e305.exe',
         platformOverride: 'windows',
       );
-      expect(winPaths.first, endsWith('onnxruntime.dll'));
-      expect(winPaths, contains('onnxruntime.dll'));
+      expect(winPaths, [r'C:\app\onnxruntime.dll']);
+      expect(winPaths, isNot(contains('onnxruntime.dll')));
 
       final macPaths = DesktopOnnxLibraryLocator.resolveCandidatePaths(
         executablePath: '/Applications/e305.app/Contents/MacOS/e305',
         platformOverride: 'macos',
       );
-      expect(macPaths.first, contains('Frameworks'));
-      expect(macPaths.first, endsWith('libonnxruntime.dylib'));
-      expect(macPaths, contains('/opt/homebrew/lib/libonnxruntime.dylib'));
+      expect(macPaths, [
+        '/Applications/e305.app/Contents/Frameworks/libonnxruntime.dylib',
+      ]);
+      expect(macPaths, isNot(contains('libonnxruntime.dylib')));
+      expect(
+        macPaths,
+        isNot(contains('/opt/homebrew/lib/libonnxruntime.dylib')),
+      );
+      expect(macPaths, isNot(contains('/usr/local/lib/libonnxruntime.dylib')));
+
+      // Explicit test override is honored first when provided.
+      final overridden = DesktopOnnxLibraryLocator.resolveCandidatePaths(
+        executablePath: '/opt/e305/e305',
+        explicitLibraryPath: '/custom/test/libonnxruntime.so',
+        platformOverride: 'linux',
+      );
+      expect(overridden.first, '/custom/test/libonnxruntime.so');
+    });
+
+    test('DesktopOnnxRuntime validates tensor bounds, -1 output counts, and model path containment', () {
+      // Valid tensor shapes pass.
+      expect(
+        DesktopOnnxRuntime.checkedTensorElementCount([
+          1,
+          3,
+          448,
+          448,
+        ], maxElements: DesktopOnnxRuntime.maxInputTensorElements),
+        3 * 448 * 448,
+      );
+      expect(
+        DesktopOnnxRuntime.checkedTensorElementCount([
+          1,
+          4096,
+          4096,
+          3,
+        ], maxElements: DesktopOnnxRuntime.maxInputTensorElements),
+        4096 * 4096 * 3,
+      );
+
+      // Overflow, oversized, empty, non-positive, and excessive-rank shapes are rejected.
+      for (final badShape in [
+        <int>[],
+        [1, 0, 448, 3],
+        [1, -1, 448, 3],
+        [1, 4097, 4097, 3],
+        [1000000, 1000000, 1000000],
+        List<int>.filled(DesktopOnnxRuntime.maxTensorRank + 1, 1),
+      ]) {
+        expect(
+          () => DesktopOnnxRuntime.checkedTensorElementCount(
+            badShape,
+            maxElements: DesktopOnnxRuntime.maxInputTensorElements,
+          ),
+          throwsA(
+            isA<OnnxRuntimeException>().having(
+              (e) => e.code,
+              'code',
+              'ONNX_INVALID_TENSOR',
+            ),
+          ),
+        );
+      }
+
+      // Output element count validation rejects -1 (UintPtr symbolic dim), 0, and > maxOutputScores.
+      expect(DesktopOnnxRuntime.validateOutputElementCount(1), 1);
+      expect(
+        DesktopOnnxRuntime.validateOutputElementCount(
+          DesktopOnnxRuntime.maxOutputScores,
+        ),
+        DesktopOnnxRuntime.maxOutputScores,
+      );
+      for (final badCount in [
+        -1,
+        -100,
+        0,
+        DesktopOnnxRuntime.maxOutputScores + 1,
+      ]) {
+        expect(
+          () => DesktopOnnxRuntime.validateOutputElementCount(badCount),
+          throwsA(
+            isA<OnnxRuntimeException>().having(
+              (e) => e.code,
+              'code',
+              'ONNX_INVALID_TENSOR',
+            ),
+          ),
+        );
+      }
+
+      // Model path containment rejects symlinks and files outside app support root.
+      final tmp = Directory.systemTemp.createTempSync('e305_onnx_model_sec_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final appRoot = Directory('${tmp.path}/support')..createSync();
+      final outside = Directory('${tmp.path}/outside')..createSync();
+      final insideModel = File('${appRoot.path}/hf/model.onnx')
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync([1, 2, 3]);
+      final outsideModel = File('${outside.path}/evil.onnx')
+        ..writeAsBytesSync([1, 2, 3]);
+      final symlinkModel = Link('${appRoot.path}/link.onnx')
+        ..createSync(insideModel.path);
+
+      expect(
+        DesktopOnnxRuntime.validateModelPath(
+          insideModel.path,
+          allowedModelRoot: appRoot.path,
+        ),
+        insideModel.resolveSymbolicLinksSync(),
+      );
+      expect(
+        () => DesktopOnnxRuntime.validateModelPath(
+          outsideModel.path,
+          allowedModelRoot: appRoot.path,
+        ),
+        throwsA(
+          isA<OnnxRuntimeException>().having(
+            (e) => e.code,
+            'code',
+            'MODEL_NOT_FOUND',
+          ),
+        ),
+      );
+      expect(
+        () => DesktopOnnxRuntime.validateModelPath(
+          symlinkModel.path,
+          allowedModelRoot: appRoot.path,
+        ),
+        throwsA(
+          isA<OnnxRuntimeException>().having(
+            (e) => e.code,
+            'code',
+            'MODEL_NOT_FOUND',
+          ),
+        ),
+      );
+    });
+
+    test('DesktopOnnxWorker fails promptly on isolate exit, uncaught error, and command timeout', () async {
+      final exitingWorker = DesktopOnnxWorker(
+        workerEntryPointOverride: _exitingOnCommandWorker,
+        commandTimeout: const Duration(seconds: 5),
+      );
+      addTearDown(exitingWorker.dispose);
+      await expectLater(
+        () => exitingWorker.runTagger(
+          modelPath: '/tmp/m.onnx',
+          rgbaBytes: Uint8List(4),
+          imageWidth: 1,
+          imageHeight: 1,
+          preprocess: const OnnxPreprocessConfig(),
+          threshold: 0.5,
+          maxTags: 5,
+        ),
+        throwsA(
+          isA<OnnxRuntimeException>().having(
+            (e) => e.code,
+            'code',
+            'ONNX_WORKER_EXITED',
+          ),
+        ),
+      );
+
+      final crashingWorker = DesktopOnnxWorker(
+        workerEntryPointOverride: _crashingOnCommandWorker,
+        commandTimeout: const Duration(seconds: 5),
+      );
+      addTearDown(crashingWorker.dispose);
+      await expectLater(
+        () => crashingWorker.runTagger(
+          modelPath: '/tmp/m.onnx',
+          rgbaBytes: Uint8List(4),
+          imageWidth: 1,
+          imageHeight: 1,
+          preprocess: const OnnxPreprocessConfig(),
+          threshold: 0.5,
+          maxTags: 5,
+        ),
+        throwsA(
+          isA<OnnxRuntimeException>().having(
+            (e) => e.code,
+            'code',
+            anyOf('ONNX_WORKER_ERROR', 'ONNX_WORKER_EXITED'),
+          ),
+        ),
+      );
+
+      final stallingWorker = DesktopOnnxWorker(
+        workerEntryPointOverride: _stallingWorker,
+        commandTimeout: const Duration(milliseconds: 150),
+      );
+      addTearDown(stallingWorker.dispose);
+      await expectLater(
+        () => stallingWorker.runTagger(
+          modelPath: '/tmp/m.onnx',
+          rgbaBytes: Uint8List(4),
+          imageWidth: 1,
+          imageHeight: 1,
+          preprocess: const OnnxPreprocessConfig(),
+          threshold: 0.5,
+          maxTags: 5,
+        ),
+        throwsA(
+          isA<OnnxRuntimeException>().having(
+            (e) => e.code,
+            'code',
+            'ONNX_TIMEOUT',
+          ),
+        ),
+      );
     });
 
     test('delegates non-ONNX methods to fallback bridge on desktop', () async {
@@ -502,10 +736,7 @@ void main() {
         await bridge.checkGeminiNanoStatus(),
         NativeAiAvailability.downloadable,
       );
-      expect(
-        await bridge.downloadGeminiNano(),
-        NativeAiAvailability.available,
-      );
+      expect(await bridge.downloadGeminiNano(), NativeAiAvailability.available);
       expect(
         await bridge.analyzeWithGeminiNano(imagePath: 'a.png', prompt: 'p'),
         contains('fox'),
@@ -552,26 +783,33 @@ void main() {
       expect(fallback.unloadCalls, 1);
     });
 
-    test('throws MODEL_NOT_FOUND when model file is missing on desktop', () async {
-      final bridge = DesktopOnnxAiTaggerBridge(
-        fallbackBridge: _RecordingFallbackBridge(),
-        isDesktopOverride: true,
-      );
-      await expectLater(
-        () => bridge.runOnnxTagger(
-          modelPath: '/nonexistent/path/to/model.onnx',
-          imagePath: '/nonexistent/image.png',
-          preprocess: const OnnxPreprocessConfig(),
-          threshold: 0.35,
-          maxTags: 10,
-        ),
-        throwsA(
-          isA<AiTaggerException>()
-              .having((e) => e.code, 'code', 'MODEL_NOT_FOUND')
-              .having((e) => e.needsConfiguration, 'needsConfiguration', true),
-        ),
-      );
-    });
+    test(
+      'throws MODEL_NOT_FOUND when model file is missing on desktop',
+      () async {
+        final bridge = DesktopOnnxAiTaggerBridge(
+          fallbackBridge: _RecordingFallbackBridge(),
+          isDesktopOverride: true,
+        );
+        await expectLater(
+          () => bridge.runOnnxTagger(
+            modelPath: '/nonexistent/path/to/model.onnx',
+            imagePath: '/nonexistent/image.png',
+            preprocess: const OnnxPreprocessConfig(),
+            threshold: 0.35,
+            maxTags: 10,
+          ),
+          throwsA(
+            isA<AiTaggerException>()
+                .having((e) => e.code, 'code', 'MODEL_NOT_FOUND')
+                .having(
+                  (e) => e.needsConfiguration,
+                  'needsConfiguration',
+                  true,
+                ),
+          ),
+        );
+      },
+    );
   });
 
   group('Live Linux bundled ONNX Runtime FFI smoke test', () {
@@ -638,7 +876,10 @@ void main() {
 
       final tempDir = await Directory.systemTemp.createTemp('e305_onnx_test_');
       final modelFile = File('${tempDir.path}/identity.onnx');
-      await modelFile.writeAsBytes(_buildMinimalIdentityOnnxModel(), flush: true);
+      await modelFile.writeAsBytes(
+        _buildMinimalIdentityOnnxModel(),
+        flush: true,
+      );
 
       // 2x2 RGBA image with known normalized RGB values in [0, 1].
       final rgba = Uint8List.fromList([
@@ -651,6 +892,7 @@ void main() {
       final bridge = DesktopOnnxAiTaggerBridge(
         fallbackBridge: _RecordingFallbackBridge(),
         explicitLibraryPath: soPath,
+        allowedModelRootProvider: () async => tempDir,
         isDesktopOverride: true,
         imageDecoder: (imagePath, {int maxDecodeSide = 1024}) async =>
             DecodedRgbaImage(rgba: rgba, width: 2, height: 2),
@@ -674,10 +916,16 @@ void main() {
 
         expect(output.totalLabels, 12);
         expect(output.headScores.length, 6);
-        expect(output.headScores[0].$2, closeTo(1.0, 1e-4)); // index 0 = 255/255
+        expect(
+          output.headScores[0].$2,
+          closeTo(1.0, 1e-4),
+        ); // index 0 = 255/255
         expect(output.headScores[1].$2, closeTo(0.0, 1e-4)); // index 1 = 0/255
         expect(output.headScores[2].$2, closeTo(128 / 255.0, 1e-3));
-        expect(output.headScores[4].$2, closeTo(1.0, 1e-4)); // index 4 = 255/255
+        expect(
+          output.headScores[4].$2,
+          closeTo(1.0, 1e-4),
+        ); // index 4 = 255/255
 
         // Matches >= 0.5 sorted descending, capped at 5:
         // indices 0 (1.0), 4 (1.0), 9 (0.902), 8 (0.8), 10 (0.6)

@@ -52,10 +52,7 @@ void _assertDesignInvariants(WidgetTester tester, {required String label}) {
   for (final element in find.byType(FittedBox).evaluate()) {
     final box = element.widget as FittedBox;
     final hasText = find
-        .descendant(
-          of: find.byWidget(box),
-          matching: find.byType(Text),
-        )
+        .descendant(of: find.byWidget(box), matching: find.byType(Text))
         .evaluate()
         .isNotEmpty;
     if (hasText) {
@@ -90,10 +87,7 @@ void _assertBottomChromeUniformity(
 
   for (final element
       in find
-          .descendant(
-            of: actionPills,
-            matching: find.byType(IconButton),
-          )
+          .descendant(of: actionPills, matching: find.byType(IconButton))
           .evaluate()) {
     final btn = element.widget as IconButton;
     expect(
@@ -128,10 +122,7 @@ void _assertBottomChromeUniformity(
     expect(searchBars, findsOneWidget, reason: 'Expected SearchBar in $label');
     for (final element
         in find
-            .descendant(
-              of: searchBars,
-              matching: find.byType(IconButton),
-            )
+            .descendant(of: searchBars, matching: find.byType(IconButton))
             .evaluate()) {
       final btn = element.widget as IconButton;
       final tooltip = (btn.tooltip ?? '').toLowerCase();
@@ -230,7 +221,10 @@ class _MatrixCommunityAdapter implements HttpClientAdapter {
             'fav_count': 8,
             'is_favorited': false,
             'rating': 's',
-            'tags': {'general': ['fox'], 'artist': ['a']},
+            'tags': {
+              'general': ['fox'],
+              'artist': ['a'],
+            },
             'relationships': {
               'parent_id': null,
               'has_children': false,
@@ -258,7 +252,10 @@ class _MatrixCommunityAdapter implements HttpClientAdapter {
             'fav_count': 3,
             'is_favorited': false,
             'rating': 's',
-            'tags': {'general': ['fox'], 'artist': ['a']},
+            'tags': {
+              'general': ['fox'],
+              'artist': ['a'],
+            },
             'relationships': {
               'parent_id': null,
               'has_children': false,
@@ -582,7 +579,9 @@ void main() {
         );
         await tester.tap(find.text('SaveSet'));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('save_to_set_checkbox_101')));
+        await tester.tap(
+          find.byKey(const ValueKey('save_to_set_checkbox_101')),
+        );
         await tester.pumpAndSettle();
         _assertDesignInvariants(
           tester,
@@ -800,7 +799,10 @@ void main() {
           const ValueKey('pool_banner_next_500'),
           const ValueKey('pool_banner_remove_500'),
         ]) {
-          expect(tester.getSize(find.byKey(key)).height, greaterThanOrEqualTo(44.0));
+          expect(
+            tester.getSize(find.byKey(key)).height,
+            greaterThanOrEqualTo(44.0),
+          );
         }
         await tester.tap(find.byKey(const ValueKey('pool_banner_remove_500')));
         await tester.pumpAndSettle();
@@ -826,7 +828,10 @@ void main() {
                 viewInsets: EdgeInsets.only(bottom: bottomInset),
               ),
               child: MaterialApp(
-                theme: buildAppTheme(brightness: Brightness.dark, useAmoledDark: true),
+                theme: buildAppTheme(
+                  brightness: Brightness.dark,
+                  useAmoledDark: true,
+                ),
                 home: Scaffold(
                   body: Builder(
                     builder: (ctx) => FilledButton(
@@ -849,20 +854,31 @@ void main() {
       await tester.tap(find.text('DynamicInsets'));
       await tester.pumpAndSettle();
 
-      final filterFinder = find.byKey(const ValueKey('save_to_set_filter_input'));
+      final filterFinder = find.byKey(
+        const ValueKey('save_to_set_filter_input'),
+      );
       await tester.enterText(filterFinder, 'Set Number 3');
       await tester.pump();
-      expect(tester.widget<TextField>(filterFinder).controller?.text, 'Set Number 3');
+      expect(
+        tester.widget<TextField>(filterFinder).controller?.text,
+        'Set Number 3',
+      );
 
       setHostState(() => bottomInset = 220.0);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(tester.widget<TextField>(filterFinder).controller?.text, 'Set Number 3');
+      expect(
+        tester.widget<TextField>(filterFinder).controller?.text,
+        'Set Number 3',
+      );
 
       setHostState(() => bottomInset = 0.0);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(tester.widget<TextField>(filterFinder).controller?.text, 'Set Number 3');
+      expect(
+        tester.widget<TextField>(filterFinder).controller?.text,
+        'Set Number 3',
+      );
     },
   );
 
@@ -916,7 +932,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Open _openCreateTopicDialog via forums_new_topic_button.
-        final newTopicBtn = find.byKey(const ValueKey('forums_new_topic_button'));
+        final newTopicBtn = find.byKey(
+          const ValueKey('forums_new_topic_button'),
+        );
         await tester.ensureVisible(newTopicBtn);
         await tester.pumpAndSettle();
         await tester.tap(newTopicBtn);
@@ -1066,7 +1084,9 @@ void main() {
                   'SaveToSetSheet ${isError ? "error" : "empty"} ${t.name} ${viewport.width}x${viewport.height} @ 2.0x',
             );
 
-            await tester.tap(find.byKey(const ValueKey('save_to_set_done_button')));
+            await tester.tap(
+              find.byKey(const ValueKey('save_to_set_done_button')),
+            );
             await tester.pumpAndSettle();
           }
         }
@@ -1086,7 +1106,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: t.theme,
+            theme: t.theme.copyWith(platform: TargetPlatform.linux),
             home: MediaQuery(
               data: const MediaQueryData(size: Size(412, 915)),
               child: Scaffold(
@@ -1106,7 +1126,9 @@ void main() {
                       trailing: AppActionPill(
                         actions: [
                           IconButton(
-                            key: const ValueKey('forums_mark_category_read_button'),
+                            key: const ValueKey(
+                              'forums_mark_category_read_button',
+                            ),
                             tooltip: 'Mark category read',
                             onPressed: () {},
                             icon: const Icon(Icons.done_all_rounded),
@@ -1132,7 +1154,8 @@ void main() {
         expect(
           actionRect.center.dx,
           lessThan(pagerRect.center.dx),
-          reason: 'mirrored=true flips AppActionPill left of AppPagerPill (${t.name})',
+          reason:
+              'mirrored=true flips AppActionPill left of AppPagerPill (${t.name})',
         );
         _assertDesignInvariants(
           tester,

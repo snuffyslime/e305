@@ -335,9 +335,7 @@ class _PostVersionsScreenState extends State<PostVersionsScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: TextField(
-                      key: const ValueKey(
-                        'post_versions_filter_tags_removed',
-                      ),
+                      key: const ValueKey('post_versions_filter_tags_removed'),
                       controller: _tagsRemovedController,
                       textInputAction: TextInputAction.search,
                       decoration: const InputDecoration(
@@ -415,9 +413,10 @@ class _PostVersionsScreenState extends State<PostVersionsScreen> {
             ),
           ),
           Positioned(
-            left: 0,
+            left: shouldDockFloatingActionsTopRight(context) ? null : 0,
             right: 0,
-            bottom: 0,
+            top: shouldDockFloatingActionsTopRight(context) ? 0 : null,
+            bottom: shouldDockFloatingActionsTopRight(context) ? null : 0,
             child: ValueListenableBuilder<_PostVersionsPaginationState>(
               valueListenable: _paginationNotifier,
               builder: (context, pagination, _) {
@@ -509,7 +508,8 @@ class _PostVersionsTimeline extends StatefulWidget {
   State<_PostVersionsTimeline> createState() => _PostVersionsTimelineState();
 }
 
-class _PostVersionsTimelineState extends State<_PostVersionsTimeline> {
+class _PostVersionsTimelineState extends State<_PostVersionsTimeline>
+    with AppScrollToTopStateMixin {
   final _preloader = ListingPagePreloader<List<PostVersionItem>>();
   CancelToken? _cancelToken;
   final List<PostVersionItem> _versions = [];
@@ -687,11 +687,7 @@ class _PostVersionsTimelineState extends State<_PostVersionsTimeline> {
       });
       _syncPagination();
       if (widget.pagedMode && reset) {
-        _schedulePrefetch(
-          page: page,
-          scopeKey: scopeKey,
-          hasNextPage: hasMore,
-        );
+        _schedulePrefetch(page: page, scopeKey: scopeKey, hasNextPage: hasMore);
       }
     } on ApiException catch (error) {
       if (!mounted || token.isCancelled) return;
@@ -737,22 +733,19 @@ class _PostVersionsTimelineState extends State<_PostVersionsTimeline> {
       if (notifyMutated) {
         widget.onPostMutated?.call();
       }
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(successMessage)),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(successMessage)));
       if (reloadAfter) {
         await _loadPage(1, reset: true, forceRefresh: true);
       }
     } on ApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(error.message)));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('$error')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('$error')));
     } finally {
       if (mounted) {
         setState(() => _busyVersionIds.remove(item.id));
@@ -821,6 +814,7 @@ class _PostVersionsTimelineState extends State<_PostVersionsTimeline> {
           child: RefreshIndicator(
             onRefresh: () => _loadPage(_page, reset: true, forceRefresh: true),
             child: ListView.separated(
+              controller: primaryScrollController,
               padding: EdgeInsets.only(bottom: widget.bottomPadding),
               itemCount:
                   _versions.length + (!widget.pagedMode && _hasMore ? 1 : 0),
@@ -942,8 +936,8 @@ class _PostVersionCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    final ratingTransition = previousRatingCode != null &&
-            previousRatingCode != item.ratingCode
+    final ratingTransition =
+        previousRatingCode != null && previousRatingCode != item.ratingCode
         ? '$previousRatingCode → ${item.ratingCode}'
         : '→ ${item.ratingCode}';
 

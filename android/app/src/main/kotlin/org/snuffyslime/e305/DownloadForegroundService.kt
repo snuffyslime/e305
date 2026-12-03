@@ -404,6 +404,8 @@ class DownloadForegroundService : Service() {
             timeoutCallback = callback
         }
 
+        fun hasActiveJobs(): Boolean = synchronized(stateLock) { activeJobs.isNotEmpty() }
+
         fun ensureChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
