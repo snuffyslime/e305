@@ -759,7 +759,7 @@ void main() {
     );
 
     testWidgets(
-      'T1-G2: Theme mode switching updates MaterialApp live and supporter perks stay gated on fdroid',
+      'T1-G2: Theme mode switching updates MaterialApp live and supporter perks stay gated on direct source builds',
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         await h.seedActiveAccount(host: 'https://e926.net');

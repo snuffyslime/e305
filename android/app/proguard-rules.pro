@@ -21,3 +21,11 @@
 # Keep ONNX Runtime JNI classes for local HuggingFace e621 tagger models.
 -keep class ai.onnxruntime.** { *; }
 -dontwarn ai.onnxruntime.**
+
+# Keep ML Kit / Firebase ComponentRegistrar reflective constructors.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+}
+-keep class com.google.mlkit.common.internal.** {
+    public <init>();
+}

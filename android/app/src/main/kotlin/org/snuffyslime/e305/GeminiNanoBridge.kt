@@ -3,9 +3,7 @@ package org.snuffyslime.e305
 import android.graphics.Bitmap
 
 /**
- * Flavor-scoped bridge for Google ML Kit GenAI Prompt (Gemini Nano):
- *  - `full` flavor: links `com.google.mlkit:genai-prompt` for on-device Gemini Nano.
- *  - `foss` flavor: pure FOSS stub with zero proprietary Google SDK dependencies.
+ * Bridge for Google ML Kit GenAI Prompt (Gemini Nano) on-device AI tagging.
  */
 interface GeminiNanoBridge {
     suspend fun checkStatus(): String

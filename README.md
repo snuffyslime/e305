@@ -10,20 +10,19 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 [![Material 3 Expressive](https://img.shields.io/badge/Material%203-Expressive-B4BEFE?style=for-the-badge)](https://m3.material.io)
-[![FOSS Ready](https://img.shields.io/badge/Android-FOSS%20%26%20Full-3DDC84?style=for-the-badge&logo=android&logoColor=black)](#downloads--build-flavors)
 
 [![Patreon](https://img.shields.io/badge/Patreon-Support%20e305-FF424D?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/snuffyslime)
 
-[Beta Status](#beta-status) · [Features](#features) · [Downloads & Build Flavors](#downloads--build-flavors) · [Community Milestones](#community-milestones) · [Building from Source](#building-from-source) · [Support e305](#support-e305)
+[Beta Status](#beta-status) · [Features](#features) · [Downloads](#downloads) · [Community Milestones](#community-milestones) · [Building from Source](#building-from-source) · [Support e305](#support-e305)
 
 <br />
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="18%" alt="e305 justified post grid and floating search bar" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="18%" alt="e305 Pools browser with comic preview strips" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="18%" alt="e305 Forums topic viewer with DText and inline reply" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="18%" alt="e305 Reverse Image Search via IQDB" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="18%" alt="e305 Upload Post screen with Single/Batch Pool and AI Suggest" />
+  <img src="docs/screenshots/1.jpg" width="18%" alt="e305 justified post grid and floating search bar" />
+  <img src="docs/screenshots/2.jpg" width="18%" alt="e305 Pools browser with comic preview strips" />
+  <img src="docs/screenshots/3.jpg" width="18%" alt="e305 Forums topic viewer with DText and inline reply" />
+  <img src="docs/screenshots/4.png" width="18%" alt="e305 Reverse Image Search via IQDB" />
+  <img src="docs/screenshots/5.png" width="18%" alt="e305 Upload Post screen with Single/Batch Pool and AI Suggest" />
 </p>
 
 </div>
@@ -81,7 +80,7 @@
 - **Single & Batch / Pool Uploads:** Quota checking, one-tap URL whitelist & source auto-fixer, IQDB duplicate lookup, silent offline **Avoid Posting / Conditional DNP** enforcement, natural A–Z page sorting, 1-by-1 batch review, and automatic pool creation/appending.
 - **Opt-In AI Auto-Tagger** *(off by default, human-review enforced)*:
   - **Offline Local ONNX Runtime** *(Android, Linux, Windows, macOS)* with built-in presets (`Z3D-E621-Convnext`, `EVA02-Large-E621`, `JTP-3 Hydra`, `WD-SwinV2-v3`) or any custom Hugging Face repository, with resumable background downloads.
-  - **On-Device OS AI:** Google ML Kit **Gemini Nano** *(Android `full` flavor)* and **Apple Intelligence** (`FoundationModels` on supported Apple OS versions).
+  - **On-Device OS AI:** Google ML Kit **Gemini Nano** *(Android)* and **Apple Intelligence** (`FoundationModels` on supported Apple OS versions).
   - **Cloud / Local API:** Gemini Cloud, Claude, or any OpenAI-compatible endpoint (including local Ollama, LM Studio, or vLLM).
 
 ### Downloads, Cache & Backup
@@ -102,20 +101,19 @@
 
 ---
 
-## Downloads & Build Flavors
+## Downloads
 
-All app features are identical and **100% free** across every build. Grab binaries from the [Releases](https://github.com/snuffyslime/e305/releases) page:
+All app features are identical and **100% free** across every platform. Grab binaries from the [Releases](https://github.com/snuffyslime/e305/releases) page:
 
-> **Store Release Status:** Official **Google Play Store**, **F-Droid**, and **IzzyOnDroid** listings are currently **pending**. Until those store releases go live, install directly from GitHub Releases below.
+> **Store Release Status:** Official **Google Play Store** listing is currently **pending**. Until it goes live, install directly from GitHub Releases below.
 
-| Platform / Flavor | Package / Artifact | Store / Test Status | Proprietary SDKs | AI Auto-Tagger |
-| --- | --- | --- | --- | --- |
-| **Android — `foss`** *(GitHub / F-Droid / IzzyOnDroid)* | `e305-*-android-foss-<abi>.apk` | Tested on Android *(F-Droid & IzzyOnDroid pending)* | **None** (100% FOSS) | Local ONNX |
-| **Android — `full`** *(GitHub / Google Play)* | `e305-*-android-full-<abi>.apk` / `.aab` | Tested on Android *(Google Play pending)* | ML Kit Gemini Nano | Local ONNX + Gemini Nano |
-| **Linux (x64)** | `e305-*-linux-x64.tar.gz` | Tested on Linux | None | Local ONNX (bundled) |
-| **Windows (x64)** | `e305-*-windows-x64.zip` | **Untested** (CI build) | None | Local ONNX (bundled) |
-| **macOS *(Unofficial)*** | `e305-*-macos-unofficial.zip` | **Untested** (CI build) | None | Local ONNX + Apple FoundationModels |
-| **iOS *(Unofficial Sideload)*** | `e305-*-ios-unofficial-unsigned.ipa` | **Untested** (CI build) | None | Local ONNX / Apple FoundationModels |
+| Platform | Package / Artifact | Test / Store Status | AI Auto-Tagger |
+| --- | --- | --- | --- |
+| **Android** | `e305-*-android-<abi>.apk` | Tested on Android *(Google Play pending)* | Local ONNX + Gemini Nano |
+| **Linux (x64)** | `e305-*-linux-x64.tar.gz` | Tested on Linux | Local ONNX (bundled) |
+| **Windows (x64)** | `e305-*-windows-x64.zip` | **Untested** (CI build) | Local ONNX (bundled) |
+| **macOS *(Unofficial)*** | `e305-*-macos-unofficial.zip` | **Untested** (CI build) | Local ONNX + Apple FoundationModels |
+| **iOS *(Unofficial Sideload)*** | `e305-*-ios-unofficial-unsigned.ipa` | **Untested** (CI build) | Apple FoundationModels |
 
 > **Android ABI tip:** Almost all modern Android phones use **`arm64-v8a`**. Older 32-bit devices use `armeabi-v7a`, and emulators/x86 tablets use `x86_64`.
 >
@@ -155,17 +153,13 @@ Donations are **100% voluntary** — they never lock or gate features, and they 
 # Install dependencies
 flutter pub get
 
-# Android — Pure FOSS APKs (F-Droid / IzzyOnDroid, zero Google SDKs)
-flutter build apk --flavor foss --release --split-per-abi
-# Add -Pe305.unsigned=true for unsigned F-Droid server builds
-
-# Android — Full APKs for GitHub (includes ML Kit Gemini Nano)
-flutter build apk --flavor full --release --split-per-abi \
+# Android — Split APKs
+flutter build apk --release --split-per-abi \
   --obfuscate --split-debug-info=build/debug-info \
   --dart-define=E305_DISTRIBUTION=github
 
 # Android — Google Play Store App Bundle (.aab)
-flutter build appbundle --flavor full --release \
+flutter build appbundle --release \
   --obfuscate --split-debug-info=build/debug-info \
   --dart-define=E305_DISTRIBUTION=play_store
 

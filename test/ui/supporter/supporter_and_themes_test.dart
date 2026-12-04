@@ -433,10 +433,10 @@ void main() {
   );
 
   test(
-    'Feature flags default to F-Droid/source (monetization & store donations off) and always disable monetization on iOS',
+    'Feature flags default to direct source build (monetization & store donations off) and always disable monetization on iOS',
     () {
-      // Source defaults (F-Droid / IzzyOnDroid builds from source without --dart-define).
-      expect(kDistributionChannel, 'fdroid');
+      // Source defaults (builds from source without --dart-define).
+      expect(kDistributionChannel, 'direct');
       expect(kIsStoreBuild, isFalse);
       expect(kEnableMonetizedFeatures, isFalse);
       expect(kEnableStoreDonations, isFalse);

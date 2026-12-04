@@ -37,10 +37,6 @@ val hasReleaseKeystore =
         releaseKeyAlias != null &&
         releaseKeyPassword != null
 
-val unsignedRelease =
-    (findProperty("e305.unsigned") as? String)?.toBooleanStrictOrNull()
-        ?: (System.getenv("E305_UNSIGNED")?.toBooleanStrictOrNull() == true)
-
 android {
     namespace = "org.snuffyslime.e305"
     compileSdk = flutter.compileSdkVersion
@@ -54,26 +50,11 @@ android {
     defaultConfig {
         applicationId = "org.snuffyslime.e305"
         // Minimum Android 8.0 (API 26) for adaptive icons, notification channels,
-        // Android Keystore modern ciphers, and ML Kit GenAI Prompt API (full flavor).
+        // Android Keystore modern ciphers, and ML Kit GenAI Prompt API.
         minSdk = maxOf(flutter.minSdkVersion, 26)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-    }
-
-    // Separate proprietary Google libraries (Play Billing & ML Kit Gemini Nano)
-    // out of the default `foss` flavor so F-Droid & IzzyOnDroid builds contain
-    // zero proprietary Google SDKs.
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("foss") {
-            dimension = "distribution"
-            isDefault = true
-        }
-        create("full") {
-            dimension = "distribution"
-            proguardFile("proguard-rules-full.pro")
-        }
     }
 
     signingConfigs {
@@ -94,10 +75,10 @@ android {
 
     buildTypes {
         release {
-            signingConfig = when {
-                hasReleaseKeystore -> signingConfigs.getByName("release")
-                unsignedRelease -> null
-                else -> signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -117,18 +98,11 @@ android {
 
     packaging {
         jniLibs {
-            // Compress native .so libraries for direct APKs (F-Droid, IzzyOnDroid, GitHub)
-            // to cut download size by ~36 MB, while keeping Play Store .aab bundles
-            // uncompressed so Play handles wire compression without double-extracting on disk.
+            // Compress native .so libraries for direct APKs to cut download size
+            // by ~36 MB, while keeping Play Store .aab bundles uncompressed so
+            // Play handles wire compression without double-extracting on disk.
             useLegacyPackaging = compressJniLibs
         }
-    }
-
-    dependenciesInfo {
-        // Disables Google's encrypted dependency metadata Signing Block
-        // (DEPENDENCY_INFO_BLOCK) required by IzzyOnDroid & F-Droid scanners.
-        includeInApk = false
-        includeInBundle = false
     }
 
     testOptions {
@@ -150,24 +124,10 @@ flutter {
     source = "../.."
 }
 
-// Strip proprietary Google Play Billing, ML Kit, Play Services, and Firebase
-// artifacts from every `foss` configuration (compile + runtime + test).
-configurations.configureEach {
-    if (name.startsWith("foss", ignoreCase = true)) {
-        exclude(group = "io.flutter.plugins.inapppurchase")
-        exclude(module = "in_app_purchase_android")
-        exclude(group = "com.android.billingclient")
-        exclude(group = "com.google.android.gms")
-        exclude(group = "com.google.android.play")
-        exclude(group = "com.google.mlkit")
-        exclude(group = "com.google.firebase")
-    }
-}
-
 dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-    "fullImplementation"("com.google.mlkit:genai-prompt:1.0.0-beta5")
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     testImplementation("junit:junit:4.13.2")
 }

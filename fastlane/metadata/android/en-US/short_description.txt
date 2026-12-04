@@ -1,1 +1,0 @@
-Native Material 3 Expressive client for e621 and e926

@@ -1,7 +1,0 @@
-e305 0.7.0 — Initial Release
-
-- Material 3 Expressive UI with 20 free color palettes, Pure-Black AMOLED dark mode, Dynamic Color, and 6 free custom app icons.
-- Native e621/e926 browsing across Search, Personalized Feed, Hot, Favorites, History, Pools, Sets, Wiki, Tags, Artists, Comments, Forums, Blips, Notes, DMails, Popular Archive, Search Trends, and Reverse Image Search.
-- Followed Tags tracking with background sync and grouped artist notifications.
-- Smooth Post Viewer with instant swipe preloading, direct media sharing, native video playback, pinch-to-zoom, and full keyboard/desktop support.
-- Offline tag autocomplete database, semantic tag search, client-side blacklist, DText & Markdown composers, background resumable downloads with filename templates, single/batch uploads, and optional on-device ONNX AI auto-tagging.

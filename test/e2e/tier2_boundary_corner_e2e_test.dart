@@ -1098,12 +1098,12 @@ userid:99
     );
 
     testWidgets(
-      'T2-G5: Supporter monetization flags stay disabled on fdroid & iOS and SupportE305Screen renders cleanly',
+      'T2-G5: Supporter monetization flags stay disabled on direct source builds & iOS and SupportE305Screen renders cleanly',
       (tester) async {
         final h = await E2EAppHarness.create(tester);
         await h.settingsRepository.load();
 
-        expect(kDistributionChannel, 'fdroid');
+        expect(kDistributionChannel, 'direct');
         expect(kEnableMonetizedFeatures, isFalse);
         expect(
           isMonetizationEnabledForPlatform(platform: TargetPlatform.iOS),

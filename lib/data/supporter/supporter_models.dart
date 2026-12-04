@@ -3,40 +3,27 @@ import 'package:material_ui/material_ui.dart';
 
 /// Build-time distribution channel selector.
 ///
-/// Defaults to `'fdroid'` so direct source builds (F-Droid, IzzyOnDroid, and
-/// plain `flutter build` invocations with no `--dart-define`) ship with all
-/// monetized features disabled by default.
+/// Defaults to `'direct'` so local source builds keep store-specific billing
+/// disabled by default.
 ///
 /// Supported values:
-/// - `'fdroid'` / `'izzyondroid'` (default): No monetized features at all.
-/// - `'github'`: Monetized perks enabled with Google Play Billing (Android) +
-///   voluntary GitHub Sponsors & Patreon links.
-/// - `'play_store'`: Monetized perks enabled with Google Play Billing +
-///   voluntary GitHub Sponsors & Patreon links (with non-unlocking warning).
+/// - `'direct'` (default): Plain source build without store-specific billing.
+/// - `'github'`: Direct GitHub release build.
+/// - `'play_store'`: Google Play Store release build.
 const String kDistributionChannel = String.fromEnvironment(
   'E305_DISTRIBUTION',
-  defaultValue: 'fdroid',
+  defaultValue: 'direct',
 );
 
 /// Build-time flag indicating whether this binary is distributed through
 /// Google Play Store.
-///
-/// Play Store builds use native Google Play Billing only for unlocking digital
-/// perks (custom themes, AMOLED dark, custom app logos) to stay compliant with
-/// Google Play payment policies.
 const bool kIsStoreBuild = bool.fromEnvironment(
   'E305_STORE_BUILD',
   defaultValue: kDistributionChannel == 'play_store',
 );
 
-/// Build-time flag controlling whether monetized features (Support e305,
-/// custom themes, AMOLED dark, custom app logos, and donation UI) are compiled
-/// into the active UI.
-///
-/// Defaults to `false` for direct source builds (F-Droid / IzzyOnDroid), and
-/// activates automatically for Play Store (`E305_DISTRIBUTION=play_store` /
-/// `E305_STORE_BUILD=true`) and GitHub (`E305_DISTRIBUTION=github`) builds, or
-/// when explicitly enabled via `--dart-define=E305_ENABLE_MONETIZATION=true`.
+/// Build-time flag controlling whether store-linked supporter features are
+/// active in the UI.
 const bool kEnableMonetizedFeatures = bool.fromEnvironment(
   'E305_ENABLE_MONETIZATION',
   defaultValue: kIsStoreBuild || kDistributionChannel == 'github',
@@ -51,11 +38,9 @@ const bool kEnableStoreDonations = bool.fromEnvironment(
   defaultValue: false,
 );
 
-/// Whether monetized features (Support e305, custom themes, AMOLED dark,
-/// custom app logos, and donations) should be exposed on [platform].
+/// Whether store-linked supporter features should be exposed on [platform].
 ///
-/// Always `false` on iOS (monetized features are removed on iOS for now), and
-/// `false` by default on F-Droid / IzzyOnDroid source builds.
+/// Always `false` on iOS.
 bool isMonetizationEnabledForPlatform({
   TargetPlatform? platform,
   bool? enableMonetizedFeaturesOverride,
@@ -67,10 +52,6 @@ bool isMonetizationEnabledForPlatform({
 
 /// Whether native Google Play Billing donation UI should be active on
 /// [platform].
-///
-/// Enabled on Android Play Store and GitHub builds (where monetization and
-/// [kEnableStoreDonations] are both enabled), and disabled on iOS, F-Droid,
-/// IzzyOnDroid, and desktop platforms.
 bool isStoreDonationsEnabledForPlatform({
   TargetPlatform? platform,
   bool? enableMonetizedFeaturesOverride,
