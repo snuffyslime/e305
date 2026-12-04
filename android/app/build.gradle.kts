@@ -124,6 +124,13 @@ android {
         }
     }
 
+    dependenciesInfo {
+        // Disables Google's encrypted dependency metadata Signing Block
+        // (DEPENDENCY_INFO_BLOCK) required by IzzyOnDroid & F-Droid scanners.
+        includeInApk = false
+        includeInBundle = false
+    }
+
     testOptions {
         unitTests.all { test ->
             System.getenv("TMPDIR")?.takeIf { it.isNotBlank() }?.let { tmp ->

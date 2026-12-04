@@ -1,8 +1,10 @@
-e305 is a fast, open-source, Material 3 Expressive client for e621 and e926 built directly on the native API (no WebView wrappers).
+e305 is a fast, open-source, Material 3 Expressive native client for e621 and e926 (no WebView wrappers, no ads, no tracking, and no paywalls). Defaults to SFW e926.net on first launch.
+
+Note: e305 is currently in Beta and actively being polished.
 
 Features:
-* Browse Search, Personalized Feed, Hot, Favorites, History, Pools, Sets, Wiki, Tags, Artists, Comments, Forums, Blips, Notes, DMails, Popular Archive, Search Trends, and Reverse Image Search.
-* Followed Tags tracking with background sync and grouped notifications.
-* Native post, pool, and daily DB export downloading with Android SAF folder support and foreground progress notifications.
-* Local on-device ONNX AI auto-tagging support (bring your own model; no proprietary cloud SDKs in the FOSS build).
-* Offline tag autocomplete database, blacklist management, DText and Markdown composers, and Material You Dynamic Color theming.
+* All 20 color palettes, Pure-Black AMOLED dark mode, Dynamic Color, and 6 custom app icons are 100% free.
+* Browse 45 native sections: Search, Personalized Feed, Hot, Favorites, History, Pools, Sets, Wiki, Tags, Artists, Comments, Forums, Blips, Notes, DMails, Tag Proposals, Popular Archive, Search Trends, Reverse Image Search, Search Forks, Uploads, and Staff tools.
+* Followed Tags tracking (local or account-synced) with background sync, grouped per-artist notifications, and dismissible NEW badges.
+* Smooth Post Viewer with visible-first loading, instant swipe preloading, direct media file sharing, native video playback with YouTube-style long-press fast-forward, and optional download-on-favorite.
+* Offline tag autocomplete database, semantic tag search, client-side blacklist, DText and Markdown composers, resumable background downloads with Android SAF folder support, and optional on-device MIT ONNX AI auto-tagging (zero proprietary Google SDKs in the FOSS build).

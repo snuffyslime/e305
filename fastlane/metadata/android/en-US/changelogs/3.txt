@@ -1,0 +1,5 @@
+e305 0.7.0 (Beta)
+
+- Added Search Forks & saved fork sessions, download-on-favorite, YouTube-style video long-press fast-forward, and NEW badges on newly synced Followed Tags posts.
+- Added visible-first image priority loading, glowing placeholders, immediate skeleton menus, and directional page-switch animations.
+- Major performance & smooth-scrolling upgrades, Android high refresh rate support, and disabled Google dependenciesInfo signing block for F-Droid & IzzyOnDroid compatibility.

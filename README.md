@@ -16,6 +16,16 @@
 
 [Beta Status](#beta-status) · [Features](#features) · [Downloads & Build Flavors](#downloads--build-flavors) · [Community Milestones](#community-milestones) · [Building from Source](#building-from-source) · [Support e305](#support-e305)
 
+<br />
+
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="18%" alt="e305 justified post grid and floating search bar" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="18%" alt="e305 Pools browser with comic preview strips" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="18%" alt="e305 Forums topic viewer with DText and inline reply" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="18%" alt="e305 Reverse Image Search via IQDB" />
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="18%" alt="e305 Upload Post screen with Single/Batch Pool and AI Suggest" />
+</p>
+
 </div>
 
 ---
